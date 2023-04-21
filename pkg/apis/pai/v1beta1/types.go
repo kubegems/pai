@@ -14,30 +14,3 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 package v1beta1
-
-import (
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-)
-
-// +kubebuilder:object:root=true
-// +kubebuilder:resource:scope=Namespaced
-// +kubebuilder:subresource:status
-type Task struct {
-	metav1.TypeMeta   `json:",inline"`
-	metav1.ObjectMeta `json:"metadata,omitempty"`
-	Spec              TaskSpec   `json:"spec,omitempty"`
-	Status            TaskStatus `json:"status,omitempty"`
-}
-
-// TaskSpec
-type TaskSpec struct{}
-
-// TaskStatus
-type TaskStatus struct{}
-
-// +kubebuilder:object:root=true
-type TaskList struct {
-	metav1.TypeMeta `json:",inline"`
-	metav1.ListMeta `json:"metadata,omitempty"`
-	Items           []Task `json:"items"`
-}

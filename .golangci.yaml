@@ -10,6 +10,7 @@ linters:
     - wrapcheck
     - nlreturn
     - forbidigo
+    - nolintlint
   presets:
     - complexity
     - format

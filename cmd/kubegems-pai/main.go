@@ -1,10 +1,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/spf13/cobra"
+	"kubegems.io/kubegems/pkg/utils/config"
+	"kubegems.io/pai/pkg/api"
 	"kubegems.io/pai/pkg/version"
 )
 
@@ -24,6 +29,7 @@ func NewRootCmd() *cobra.Command {
 		Version: version.Get().String(),
 	}
 	cmd.AddCommand(
+		NewServerCmd(),
 		NewVersionCmd(),
 	)
 	return cmd
@@ -38,4 +44,19 @@ func NewVersionCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func NewServerCmd() *cobra.Command {
+	options := api.NewDefaultOptions()
+	cmd := &cobra.Command{
+		Use:   "server",
+		Short: "Start kubegems pai server",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer cancel()
+			return api.Run(ctx, options)
+		},
+	}
+	config.AutoRegisterFlags(cmd.Flags(), "", options)
+	return cmd
 }

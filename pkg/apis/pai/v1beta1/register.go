@@ -44,8 +44,5 @@ var (
 )
 
 func init() {
-	SchemeBuilder.Register(
-		&Task{},
-		&TaskList{},
-	)
+	SchemeBuilder.Register()
 }
