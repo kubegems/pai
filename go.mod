@@ -4,11 +4,7 @@ go 1.20
 
 require (
 	github.com/emicklei/go-restful/v3 v3.9.0
-	github.com/go-sql-driver/mysql v1.7.0
-	github.com/golang-migrate/migrate/v4 v4.15.2
 	github.com/spf13/cobra v1.7.0
-	gorm.io/driver/mysql v1.5.0
-	gorm.io/gorm v1.25.0
 	k8s.io/api v0.26.1
 	k8s.io/apimachinery v0.26.3
 	kubegems.io/kubegems v1.23.8
@@ -35,8 +31,6 @@ require (
 	github.com/gogo/protobuf v1.3.2 // indirect
 	github.com/golang/protobuf v1.5.2 // indirect
 	github.com/google/gofuzz v1.2.0 // indirect
-	github.com/hashicorp/errwrap v1.1.0 // indirect
-	github.com/hashicorp/go-multierror v1.1.1 // indirect
 	github.com/hashicorp/hcl v1.0.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
@@ -77,6 +71,7 @@ require (
 	gopkg.in/ini.v1 v1.66.2 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
+	gorm.io/gorm v1.25.0 // indirect
 	k8s.io/klog/v2 v2.80.1 // indirect
 	k8s.io/utils v0.0.0-20221128185143-99ec85e7a448 // indirect
 	sigs.k8s.io/json v0.0.0-20220713155537-f223a00ba0e2 // indirect
