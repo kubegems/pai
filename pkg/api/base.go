@@ -1,10 +1,5 @@
 package api
 
-import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+import "kubegems.io/pai/pkg/service"
 
-type Base struct {
-	Name       string      `json:"name"`
-	Creator    string      `json:"creator"`
-	CreateTime metav1.Time `json:"createTime"`
-	UpdateTime metav1.Time `json:"updateTime"`
-}
+type Base service.Base

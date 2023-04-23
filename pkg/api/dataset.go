@@ -1,11 +1,52 @@
 package api
 
-import "github.com/emicklei/go-restful/v3"
+import (
+	"github.com/emicklei/go-restful/v3"
+	"kubegems.io/kubegems/pkg/utils/httputil/response"
+	"kubegems.io/pai/pkg/service"
+)
 
-func (a *API) ListRegionTenantDataSets(req *restful.Request, resp *restful.Response) {}
+type Dataset = service.Dataset
 
-func (a *API) CreateUpdateRegionTenantDataSet(req *restful.Request, resp *restful.Response) {}
+func (a *API) ListRegionTenantDataSets(req *restful.Request, resp *restful.Response) {
+	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
+	list, err := a.service.ListDatasets(req.Request.Context(), region, tenant)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, list)
+}
 
-func (a *API) GetRegionTenantDataSet(req *restful.Request, resp *restful.Response) {}
+func (a *API) CreateUpdateRegionTenantDataSet(req *restful.Request, resp *restful.Response) {
+	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
+	dataset := &Dataset{}
+	if err := req.ReadEntity(dataset); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	if err := a.service.ApplyDataset(req.Request.Context(), region, tenant, dataset); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, dataset)
+}
 
-func (a *API) DeleteRegionTenantDataSet(req *restful.Request, resp *restful.Response) {}
+func (a *API) GetRegionTenantDataSet(req *restful.Request, resp *restful.Response) {
+	region, tenant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("name")
+	dataset, err := a.service.GetDataset(req.Request.Context(), region, tenant, name)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, dataset)
+}
+
+func (a *API) DeleteRegionTenantDataSet(req *restful.Request, resp *restful.Response) {
+	region, tenant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("name")
+	if err := a.service.DeleteDataset(req.Request.Context(), region, tenant, name); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, nil)
+}
