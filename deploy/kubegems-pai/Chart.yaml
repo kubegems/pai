@@ -4,6 +4,14 @@ dependencies:
   - name: common
     repository: https://charts.kubegems.io/kubegems
     version: 1.x.x
+  - name: mysql
+    repository: https://charts.kubegems.io/bitnami
+    condition: mysql.enabled
+    version: 9.7.2
+  - name: postgresql
+    repository: https://charts.kubegems.io/bitnami
+    condition: postgresql.enabled
+    version: 12.3.1
 description: KubeGems edge components
 home: kubegems.io
 keywords:

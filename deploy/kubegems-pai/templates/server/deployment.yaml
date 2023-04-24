@@ -81,8 +81,7 @@ spec:
             {{- end }}
           {{- end }}
           env:
-            - name: LOG_LEVEL
-              value: {{ .Values.api.logLevel }}
+            {{- include "kubegems-pai.common.env" . | indent 12 }}
             {{- if .Values.api.extraEnvVars }}
             {{- include "common.tplvalues.render" (dict "value" .Values.api.extraEnvVars "context" $) | nindent 12 }}
             {{- end }}

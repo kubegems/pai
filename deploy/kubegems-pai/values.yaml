@@ -126,3 +126,29 @@ ingress:
   extraPaths: []
   extraTls: []
   secrets: []
+
+mysql:
+  enabled: false
+  architecture: standalone
+  image:
+    repository: kubegems/mysql
+  auth:
+    rootPassword: "" # root password must be set in order upgradeable
+
+postgresql:
+  enabled: true
+  architecture: standalone
+  image:
+    repository: kubegems/postgresql
+  auth:
+    postgresPassword: "" # Password for the "postgres" admin user. Ignored if auth.existingSecret is provided
+
+externalDatabase:
+  enabled: false
+  host: mysql
+  port: 3306
+  database: "kubegems-pai"
+  username: "root"
+  password: ""
+  existingSecret: "mysql"
+  existingSecretPasswordKey: "mysql-root-password"
