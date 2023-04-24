@@ -1,0 +1,6 @@
+dependencies:
+- name: common
+  repository: https://charts.kubegems.io/kubegems
+  version: 1.0.0
+digest: sha256:c6170500a07df56bf0d6bea4282cf328cabfb7c6200e54d82ce94c06ae56682b
+generated: "2023-04-24T12:14:06.089163273+08:00"

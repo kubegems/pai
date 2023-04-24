@@ -5,7 +5,6 @@ GIT_BRANCH?=$(shell git symbolic-ref --short HEAD 2>/dev/null)
 VERSION?=$(shell echo "${GIT_VERSION}" | sed -e 's/^v//') # semver version without 'v' prefix
 
 BIN_DIR?=bin
-PLATFORM?=linux/amd64,linux/arm64
 IMAGE_REGISTRY?=harbor.cloudminds.com
 IMAGE_TAG=${GIT_VERSION}
 
@@ -16,7 +15,7 @@ ldflags+=-X '${GOPACKAGE}/pkg/version.gitCommit=${GIT_COMMIT}'
 ldflags+=-X '${GOPACKAGE}/pkg/version.buildDate=${BUILD_DATE}'
 
 ##@ All
-all: lint build image ## build all
+all: lint build ## build all
 
 ##@ General
 
@@ -41,7 +40,7 @@ generate-apis:
 	$(CONTROLLER_GEN) paths="./pkg/..." object
 
 .PHONY: license
-license:
+license: ## Add license header to all files.
 	docker run -it -v ${PWD}:/src ghcr.io/google/addlicense -f boilerplate.txt -ignore '**/**.yaml' -ignore Dockerfile  .
 
 lint: ## Static code check.
@@ -52,7 +51,7 @@ define go-build
 	@CGO_ENABLED=0 GOOS=${1} GOARCH=$(2) go build -gcflags=all="-N -l" -ldflags="${ldflags}" -o ${BIN_DIR}/kubegems-pai-$(1)-$(2) cmd/kubegems-pai/main.go
 endef
 ##@ Build
-build:
+build: ## Build local binary.
 	- mkdir -p ${BIN_DIR}
 	$(call go-build,linux,amd64)
 	$(call go-build,linux,arm64)
@@ -60,18 +59,34 @@ build:
 image: ## Build local container image.
 	docker build -t kubegems/kubegems-pai:$(IMAGE_TAG) --load -f Dockerfile ${BIN_DIR}
 
-image-push: ## Build multi platform container image and push.
-	docker build --platform=${PLATFORM} --push -t ${IMAGE_REGISTRY}/kubegems/kubegems-pai:$(IMAGE_TAG) -f Dockerfile ${BIN_DIR}
+.PHONY: helm
+helm: ## Package helm chart.
+	helm package -u -d ${BIN_DIR} --version ${VERSION} --app-version ${VERSION} deploy/kubegems-pai
 
-clean:
+clean: ## Clean up all generated and build files.
 	- rm -rf ${BIN_DIR}
 
+##@ Release
+release: release-image release-helm ## Release image and helm chart.
+
+PLATFORM?=linux/amd64,linux/arm64
+release-image: build ## Build multi platform container image and push.
+	docker build --platform=${PLATFORM} --push -t ${IMAGE_REGISTRY}/kubegems/kubegems-pai:$(IMAGE_TAG) -f Dockerfile ${BIN_DIR}
+
+HELM_REPO_USERNAME?=kubegems
+HELM_REPO_PASSWORD?=
+CHARTMUSEUM_ADDR?=https://${HELM_REPO_USERNAME}:${HELM_REPO_PASSWORD}@charts.kubegems.io/kubegems
+.PHONY: helm-release
+release-helm: helm ## Release helm chart.
+	curl -f --data-binary "@${BIN_DIR}/kubegems-pai-${VERSION}.tgz" ${CHARTMUSEUM_ADDR}/api/charts
+
+##@ Tools
 CONTROLLER_GEN = ${BIN_DIR}/controller-gen
 controller-gen: ## Download controller-gen locally if necessary.
 	GOBIN=$(abspath ${BIN_DIR}) go install sigs.k8s.io/controller-tools/cmd/controller-gen@v0.11.3
 
 LINTER = ${BIN_DIR}/golangci-lint
-linter: ## Download controller-gen locally if necessary.
+linter: ## Download linter locally if necessary.
 	GOBIN=$(abspath ${BIN_DIR}) go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.52.2
 
 K8S_VERSION = 1.25.0
