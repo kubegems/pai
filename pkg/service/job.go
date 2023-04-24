@@ -1,13 +1,35 @@
 package service
 
-import "context"
+import (
+	"context"
+	"fmt"
+
+	v1 "k8s.io/api/core/v1"
+	schdv1 "k8s.io/api/scheduling/v1"
+	"k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	batch "volcano.sh/apis/pkg/apis/batch/v1alpha1"
+
+	schd "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
+)
+
+/*
+NOTICE:
+VolcanoJob 和 VolumeSet 等资源都放在同一个namespace下，因为公共数据集存放在PVC下，
+如果跨namespace，pvc不支持跨namespace访问的。
+由于我们的资源都在一个namespace下, VolumeSet 就可能出现同名的情况，不同租户的数据需要加上租户前缀
+*/
 
 type Job struct {
-	Base   `json:",inline"`
-	Region string    `json:"region"`
-	Tenant string    `json:"tenant"`
-	Type   string    `json:"type"` // notebook or job
-	Config JobConfig `json:"config"`
+	Base     `json:",inline"`
+	Region   string    `json:"region"`
+	Tenant   string    `json:"tenant"`
+	Priotiry string    `json:"priority"`
+	Queue    string    `json:"queue"`
+	Type     string    `json:"type"` // notebook or job
+	Config   JobConfig `json:"config"`
 }
 
 type JobConfig struct {
@@ -17,16 +39,25 @@ type JobConfig struct {
 type JobRole struct {
 	Name         string            `json:"name,omitempty"`
 	Image        string            `json:"image,omitempty"`
+	Replicas     int64             `json:"replicas,omitempty"`
 	SKU          map[string]string `json:"sku,omitempty"`
 	Command      []string          `json:"command,omitempty"`
 	NodeSelector map[string]string `json:"nodeSelector,omitempty"`
-	DataSets     []DataSet         `json:"datasets,omitempty"`
+	VolumeSets   []VolumeSet       `json:"volumeSets,omitempty"`
 }
 
-type DataSet struct {
-	Kind       string `json:"kind,omitempty"`       // 数据卷类型， 输入/输出/code
-	Name       string `json:"name,omitempty"`       // 数据卷名字
-	TargetPath string `json:"targetPath,omitempty"` // 挂载路径
+type VolumeSetKind string
+
+var (
+	VolumeSetCodeSet  VolumeSetKind = "codeset"
+	VolumeSetDataSet  VolumeSetKind = "dataset"
+	VolumeSetModelSet VolumeSetKind = "modelset"
+)
+
+type VolumeSet struct {
+	Kind       VolumeSetKind `json:"kind,omitempty"`       // 数据卷类型 codeset dataset modeset
+	Name       string        `json:"name,omitempty"`       // 数据卷名字
+	TargetPath string        `json:"targetPath,omitempty"` // 挂载路径
 }
 
 func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, jobtype string) ([]Job, error) {
@@ -45,7 +76,11 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 func (m *CoreService) CreateJob(ctx context.Context, region string, tenant string, job *Job) error {
 	job.Region = region
 	job.Tenant = tenant
-	return applyStorage(ctx, m.onRT(region, tenant), job.Name, job)
+	if err := m.beforeCreateJobChecks(ctx, job); err != nil {
+		return err
+	}
+	vjob := job.AsVolcanoJob()
+	return applyStorage(ctx, m.onRT(region, tenant), job.Name, vjob)
 }
 
 func (m *CoreService) GetJob(ctx context.Context, region string, tenant string, name string) (*Job, error) {
@@ -58,4 +93,137 @@ func (m *CoreService) GetJob(ctx context.Context, region string, tenant string, 
 
 func (m *CoreService) DeleteJob(ctx context.Context, region string, tenant string, name string) error {
 	return m.onRT(region, tenant).Delete(ctx, name, &Job{})
+}
+
+// before create:
+// 0. 获取区域客户端
+// 1. 检查是否存在同名job
+// 2. 检查队列是否存在
+// 3. 检查优先级是否正确
+// 4. 检查数据卷是否存在
+func (m *CoreService) beforeCreateJobChecks(ctx context.Context, job *Job) error {
+	cli, err := m.c.ClientOf(job.Region)
+	if err != nil {
+		return err
+	}
+	if job.Queue == "" {
+		job.Queue = "default"
+	}
+	if job.Priotiry == "" {
+		job.Queue = "default"
+	}
+	if _, err := m.getVJob(ctx, cli, types.NamespacedName{Namespace: job.Name}); err != nil {
+		if !errors.IsNotFound(err) {
+			return err
+		}
+	}
+	if _, err := m.getVQueue(ctx, cli, types.NamespacedName{Namespace: job.Queue}); err != nil {
+		return err
+	}
+	if _, err := m.getPriorityClass(ctx, cli, types.NamespacedName{Namespace: job.Priotiry}); err != nil {
+		return err
+	}
+	pvcList := &v1.PersistentVolumeClaimList{}
+	if err := cli.List(ctx, pvcList); err != nil {
+		return err
+	}
+	pvcDict := map[string]bool{}
+	for _, pvc := range pvcList.Items {
+		pvcDict[pvc.Name] = true
+	}
+	notExistPvcs := []string{}
+	for _, role := range job.Config.Roles {
+		for _, volumeSet := range role.VolumeSets {
+			if _, exist := pvcDict[volumeSet.Name]; !exist {
+				notExistPvcs = append(notExistPvcs, volumeSet.Name)
+			}
+		}
+	}
+	if len(notExistPvcs) > 0 {
+		return fmt.Errorf("volumes %v not exists", notExistPvcs)
+	}
+	return nil
+}
+
+func (m *CoreService) getVJob(ctx context.Context, cli client.Client, key types.NamespacedName) (*batch.Job, error) {
+	job := &batch.Job{}
+	err := cli.Get(ctx, key, job)
+	return job, err
+}
+
+func (m *CoreService) getVQueue(ctx context.Context, cli client.Client, key types.NamespacedName) (*schd.Queue, error) {
+	q := &schd.Queue{}
+	err := cli.Get(ctx, key, q)
+	return q, err
+}
+
+func (m *CoreService) getPriorityClass(ctx context.Context, cli client.Client, key types.NamespacedName) (*schdv1.PriorityClass, error) {
+	prio := &schdv1.PriorityClass{}
+	err := cli.Get(ctx, key, prio)
+	return prio, err
+}
+
+func (job *Job) AsVolcanoJob() *batch.Job {
+	vjob := &batch.Job{
+		Spec: batch.JobSpec{},
+	}
+	vjob.Name = job.Name
+	vjob.Spec.PriorityClassName = job.Priotiry
+	roles := make([]batch.TaskSpec, len(job.Config.Roles))
+	for idx, j := range job.Config.Roles {
+		volumes := []v1.Volume{}
+		volumeMounts := []v1.VolumeMount{}
+		for _, vol := range j.VolumeSets {
+			volumes = append(volumes, v1.Volume{
+				Name: vol.Name,
+				VolumeSource: v1.VolumeSource{
+					PersistentVolumeClaim: &v1.PersistentVolumeClaimVolumeSource{
+						// 使用转换后的卷名字
+						ClaimName: VolumeSetName(job.Tenant, vol.Name),
+						// 训练数据集为只读
+						ReadOnly: vol.Kind == VolumeSetDataSet,
+					},
+				},
+			})
+			volumeMounts = append(volumeMounts, v1.VolumeMount{
+				Name:      vol.Name,
+				MountPath: vol.TargetPath,
+				// 训练数据集为只读
+				ReadOnly: vol.Kind == VolumeSetCodeSet,
+			})
+		}
+		res := v1.ResourceList{}
+		for k, v := range j.SKU {
+			//  在beforehook中检测格式?
+			res[v1.ResourceName(k)] = resource.MustParse(v)
+		}
+		role := batch.TaskSpec{
+			Name:     j.Name,
+			Replicas: int32(j.Replicas),
+			Template: v1.PodTemplateSpec{
+				Spec: v1.PodSpec{
+					Containers: []v1.Container{
+						{
+							Name:    j.Name,
+							Image:   j.Image,
+							Command: j.Command,
+							Resources: v1.ResourceRequirements{
+								Limits:   res,
+								Requests: res,
+							},
+							VolumeMounts: volumeMounts,
+						},
+					},
+					Volumes: volumes,
+				},
+			},
+		}
+		roles[idx] = role
+	}
+	vjob.Spec.Tasks = roles
+	return vjob
+}
+
+func VolumeSetName(tenant, raw string) string {
+	return tenant + "-" + raw
 }

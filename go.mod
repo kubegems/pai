@@ -15,6 +15,7 @@ require (
 	k8s.io/apimachinery v0.26.1
 	kubegems.io/kubegems v1.23.8
 	sigs.k8s.io/controller-runtime v0.13.1
+	volcano.sh/apis v1.7.0
 )
 
 require (
