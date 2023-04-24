@@ -63,9 +63,9 @@ Return the proper image name
 
 {{- define "kubegems-pai.database.port" -}}
 {{- if .Values.mysql.enabled -}}
-    {{- .Values.mysql.primary.service.port -}}
+    {{- default "3306" .Values.mysql.primary.service.port -}}
 {{- else if .Values.postgresql.enabled -}}
-    {{- .Values.postgresql.primary.service.ports.postgresql -}}
+    {{- default "5432" .Values.postgresql.primary.service.ports.postgresql -}}
 {{- else if and .Values.externalDatabase.enabled .Values.externalDatabase.port -}}
     {{- .Values.externalDatabase.port -}}
 {{- end -}}
@@ -121,7 +121,7 @@ Return the proper image name
 {{- if .Values.mysql.enabled -}}
     {{- printf "%s" "mysql-root-password" -}}
 {{- else if .Values.postgresql.enabled -}}
-    {{- printf "%s" "postgresql-password" -}}
+    {{- printf "%s" "postgres-password" -}}
 {{- else if and .Values.externalDatabase.enabled .Values.externalDatabase.existingSecret -}}
     {{- if .Values.externalDatabase.existingSecretPasswordKey -}}
         {{- .Values.externalDatabase.existingSecretPasswordKey -}}
@@ -130,6 +130,27 @@ Return the proper image name
     {{- end -}}
 {{- end -}}
 {{- end -}}
+
+{{- define "kubegems-pai.database.database" -}}
+{{- if and .Values.mysql.enabled .Values.mysql.auth.database -}}
+    {{- .Values.mysql.auth.database -}}
+{{- else if and .Values.postgresql.enabled .Values.postgresql.auth.database -}}
+    {{- .Values.postgresql.auth.database -}}
+{{- else if and .Values.externalDatabase.enabled .Values.externalDatabase.database -}}
+    {{- .Values.externalDatabase.database -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "kubegems-pai.database.driver" -}}
+{{- if .Values.mysql.enabled -}}
+    {{- printf "%s" "mysql" -}}
+{{- else if .Values.postgresql.enabled -}}
+    {{- printf "%s" "postgres" -}}
+{{- else if .Values.externalDatabase.enabled -}}
+    {{- .Values.externalDatabase.driver -}}
+{{- end -}}
+{{- end -}}
+
 {{/*End mysql config section*/}}
 
 {{- define "kubegems-pai.common.env" }}
@@ -148,4 +169,8 @@ Return the proper image name
       name: {{ include "kubegems-pai.database.password.secret" . }}
       key: {{ include "kubegems-pai.database.password.secret.key" . }}
   {{- end }}
+- name: DATABASE_DATABASE
+  value: {{ include "kubegems-pai.database.database" . | quote }}
+- name: DATABASE_DRIVER
+  value: {{ include "kubegems-pai.database.driver" . | quote }}
 {{- end }}

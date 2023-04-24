@@ -2,32 +2,59 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"reflect"
 	"strings"
-	"time"
 
+	"github.com/go-logr/logr"
 	gomysql "github.com/go-sql-driver/mysql"
-	_ "github.com/golang-migrate/migrate/v4/source/file"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jinzhu/inflection"
+	"github.com/lib/pq"
 	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"kubegems.io/pai/pkg/storage/migrations"
 )
 
+const (
+	DBDriverPostgres = "postgres"
+	DBDriverMySQL    = "mysql"
+)
+
 type Options struct {
-	Addr     string `json:"addr" description:"mysql host addr"`
-	Username string `json:"username" description:"mysql username"`
-	Password string `json:"password" description:"mysql password"`
+	Addr     string `json:"addr" description:"database host addr"`
+	Driver   string `json:"driver" description:"databse driver, mysql or postgres"`
+	Username string `json:"username" description:"database username"`
+	Password string `json:"password" description:"database password"`
 	Database string `json:"database" description:"database to use"`
+}
+
+// ConnectionString returns the connection string for the database without the driver schema.
+// for mysql, it returns "user:password@tcp(host:port)/database".
+// for postgres, it returns "user:password@host:port/database".
+func (o *Options) ConnectionString() string {
+	switch o.Driver {
+	case DBDriverMySQL:
+		return fmt.Sprintf("mysql://%s:%s@tcp(%s)/%s?parseTime=True&loc=UTC", o.Username, o.Password, o.Addr, o.Database)
+	case DBDriverPostgres:
+		if o.Database == "" {
+			return fmt.Sprintf("postgres://%s:%s@%s?timezone=UTC&sslmode=disable", o.Username, o.Password, o.Addr)
+		}
+		return fmt.Sprintf("postgres://%s:%s@%s/%s?timezone=UTC&sslmode=disable", o.Username, o.Password, o.Addr, o.Database)
+	default:
+		return ""
+	}
 }
 
 func NewDefaultOptions() *Options {
 	return &Options{
-		Addr:     "kubegems-mysql:3306",
-		Username: "root",
+		Addr:     "postgres:5432",
+		Username: "postgres",
 		Password: "",
+		Driver:   "postgres",
 		Database: "kubegems-pai",
 	}
 }
@@ -39,32 +66,68 @@ type GormStorage struct {
 	conditions []Condition
 }
 
-func NewGormStorage(options *Options) (*GormStorage, error) {
-	mysqlconfig := &gomysql.Config{
-		User:      options.Username,
-		Passwd:    options.Password,
-		Net:       "tcp",
-		Addr:      options.Addr,
-		DBName:    options.Database,
-		Collation: "utf8mb4_general_ci",
-		ParseTime: true,
-		Loc:       time.UTC, // for timestamp
-	}
-	db, err := gorm.Open(mysql.New(mysql.Config{DSNConfig: mysqlconfig}), &gorm.Config{})
-	if err != nil {
-		return nil, fmt.Errorf("failed to open database connection: %w", err)
-	}
-	if err := createDatabaseIfNotExists(db, options.Database); err != nil {
+func NewGormStorage(ctx context.Context, options *Options) (*GormStorage, error) {
+	log := logr.FromContextOrDiscard(ctx)
+	dburl := options.ConnectionString()
+	log.Info("database check", "database", options.Database)
+	if err := createDatabaseIfNotExists(ctx, options); err != nil {
 		return nil, fmt.Errorf("failed to create database: %w", err)
 	}
-	if err := migrations.RunMigrations("mysql", mysqlconfig.FormatDSN()); err != nil {
+	log.Info("schema migration", "database", options.Database)
+	if err := migrations.RunMigrations(ctx, dburl); err != nil {
 		return nil, fmt.Errorf("failed to run migrations: %w", err)
+	}
+	var driver gorm.Dialector
+	switch options.Driver {
+	case DBDriverMySQL:
+		driver = mysql.Open(strings.TrimPrefix(dburl, "mysql://"))
+	case DBDriverPostgres:
+		driver = postgres.Open(dburl)
+	default:
+		return nil, fmt.Errorf("empty or unsupported database driver: [%s]", options.Driver)
+	}
+	db, err := gorm.Open(driver, &gorm.Config{})
+	if err != nil {
+		return nil, fmt.Errorf("failed to open database connection: %w", err)
 	}
 	return &GormStorage{db: db}, nil
 }
 
-func createDatabaseIfNotExists(db *gorm.DB, dbname string) error {
-	return db.Exec("CREATE DATABASE IF NOT EXISTS `" + dbname + "`").Error
+func createDatabaseIfNotExists(ctx context.Context, options *Options) error {
+	nodboptions := *options
+	nodboptions.Database = ""
+	driver, dsn, dbname := nodboptions.Driver, nodboptions.ConnectionString(), options.Database
+
+	switch driver {
+	case DBDriverMySQL:
+		db, err := sql.Open(options.Driver, strings.TrimPrefix(dsn, "mysql://"))
+		if err != nil {
+			return fmt.Errorf("failed to open database connection: %w", err)
+		}
+		defer db.Close()
+		_, err = db.ExecContext(ctx, "CREATE DATABASE IF NOT EXISTS `"+dbname+"`")
+		return err
+	case DBDriverPostgres:
+		db, err := sql.Open("pgx/v5", dsn) // gorm use the pgx driver
+		if err != nil {
+			return fmt.Errorf("failed to open database connection: %w", err)
+		}
+		defer db.Close()
+		_, err = db.ExecContext(ctx, `CREATE DATABASE "`+dbname+`"`)
+		// https://www.postgresql.org/docs/8.2/errcodes-appendix.html
+		// 42P04	DUPLICATE DATABASE	duplicate_database
+		pge := &pgconn.PgError{} // pgx driver
+		if errors.As(err, &pge) && pge.Code == "42P04" {
+			return nil
+		}
+		pqe := &pq.Error{} // lib/pq driver
+		if errors.As(err, &pqe) && pqe.Code == "42P04" {
+			return nil
+		}
+		return err
+	default:
+		return nil
+	}
 }
 
 func (s *GormStorage) On(conds ...Condition) Storage {

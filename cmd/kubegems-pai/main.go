@@ -52,6 +52,9 @@ func NewServerCmd() *cobra.Command {
 		Use:   "api",
 		Short: "Start kubegems pai api",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := config.Parse(cmd.Flags()); err != nil {
+				return err
+			}
 			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer cancel()
 			return api.Run(ctx, options)

@@ -37,7 +37,7 @@ type Kubegems struct {
 
 func Run(ctx context.Context, options *Options) error {
 	ctx = logr.NewContext(ctx, log.LogrLogger)
-	s, err := storage.NewGormStorage(options.Database)
+	s, err := storage.NewGormStorage(ctx, options.Database)
 	if err != nil {
 		return fmt.Errorf("failed to create storage: %w", err)
 	}

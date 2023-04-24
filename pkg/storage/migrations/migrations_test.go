@@ -1,6 +1,7 @@
 package migrations
 
 import (
+	"context"
 	"testing"
 )
 
@@ -12,12 +13,12 @@ func TestRunMigrations(t *testing.T) {
 	}{
 		{
 			name: "mysql",
-			dsn:  "root:password@tcp(127.0.0.1:3306)/kubegems-pai?parseTime=true",
+			dsn:  "mysql://root:password@tcp(127.0.0.1:3306)/kubegems-pai?parseTime=true",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := RunMigrations(tt.name, tt.dsn); (err != nil) != tt.wantErr {
+			if err := RunMigrations(context.TODO(), tt.dsn); (err != nil) != tt.wantErr {
 				t.Errorf("RunMigrations() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
