@@ -124,18 +124,18 @@ func (a *API) RegisterRoute(r *route.Group) {
 			route.NewGroup("/datasets").Tag("Tenant Dataset").AddRoutes(
 				route.GET("").Doc("list datasets").To(a.ListRegionTenantDataSets).
 					Paged().
-					Response([]Dataset{}).
+					Response([]DataSet{}).
 					Parameters(
 						route.QueryParameter("search", "search dataset by name"),
 					),
-				route.GET("/{name}").Doc("get dataset").To(a.GetRegionTenantDataSet).Response(Dataset{}).Parameters(
+				route.GET("/{name}").Doc("get dataset").To(a.GetRegionTenantDataSet).Response(DataSet{}).Parameters(
 					route.PathParameter("name", "dataset name"),
 				),
 				route.PUT("/{name}").Doc("create or update dataset").To(a.CreateUpdateRegionTenantDataSet).
-					Response(Dataset{}).
+					Response(DataSet{}).
 					Parameters(
 						route.PathParameter("name", "dataset name"),
-						route.BodyParameter("dataset", Dataset{}),
+						route.BodyParameter("dataset", DataSet{}),
 					),
 				route.DELETE("/{name}").Doc("delete dataset").To(a.DeleteRegionTenantDataSet).Parameters(
 					route.PathParameter("name", "dataset name"),

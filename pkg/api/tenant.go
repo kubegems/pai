@@ -19,12 +19,15 @@ func (a *API) ListTenants(req *restful.Request, resp *restful.Response) {
 
 func (a *API) CreateTenant(req *restful.Request, resp *restful.Response) {
 	tenant := &Tenant{}
-	if err := req.ReadEntity(tenant); err != nil {
+	if err := ReadEntityWithValidateCtx(req, tenant); err != nil {
 		response.Error(resp, err)
 		return
 	}
 	if err := a.service.CreateTenant(req.Request.Context(), *tenant); err != nil {
+		response.Error(resp, err)
+		return
 	}
+	response.OK(resp, tenant)
 }
 
 func (a *API) GetTenant(req *restful.Request, resp *restful.Response) {

@@ -16,9 +16,11 @@ type RegionWithDetail struct {
 }
 
 type Node struct {
-	HostName string  `json:"hostName"`
-	Phase    string  `json:"phase"`
-	Usgae    []Usage `json:"usage"`
+	HostName string `json:"hostName"`
+	Phase    string `json:"phase"`
+	// Accelerator 加速器类型（1080/2080/3080/tesla p4/a100/h100)
+	Accelerator string  `json:"accelerator"`
+	Usgae       []Usage `json:"usage"`
 }
 
 type Usage struct {

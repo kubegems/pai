@@ -28,6 +28,7 @@ func init() {
 	entrans := en.New()
 	zhtrans := zh.New()
 	utrans = ut.New(zhtrans, entrans)
+
 	validateIns.RegisterTagNameFunc(func(fld reflect.StructField) string {
 		name := strings.SplitN(fld.Tag.Get("json"), ",", 2)[0]
 		if name == "-" {
@@ -42,34 +43,14 @@ func init() {
 	entranslator, _ := utrans.GetTranslator("en")
 	transzh.RegisterDefaultTranslations(validateIns, entranslator)
 
-	// cunstom validate and cunstom translations here
-	validateIns.RegisterValidation("disksize", ValidateDiskSize)
-	validateIns.RegisterTranslation("disksize", entranslator,
-		func(ut ut.Translator) error {
-			return ut.Add("disksize", "{0} format is invalid", false)
-		},
-		func(ut ut.Translator, fe validator.FieldError) string {
-			fld, _ := ut.T(fe.Field())
-			t, err := ut.T(fe.Tag(), fld)
-			if err != nil {
-				return fe.(error).Error()
-			}
-			return t
-		},
-	)
-	validateIns.RegisterTranslation("disksize", zhtranslator,
-		func(ut ut.Translator) error {
-			return ut.Add("disksize", "{0} 格式错误, 仅支持 1-9999 开头 以 Mi,Gi,Ti结尾的格式", false)
-		},
-		func(ut ut.Translator, fe validator.FieldError) string {
-			fld, _ := ut.T(fe.Field())
-			t, err := ut.T(fe.Tag(), fld)
-			if err != nil {
-				return fe.(error).Error()
-			}
-			return t
-		},
-	)
+	// 注册自定义的validate tag
+	RegisterCustomValidation(validateIns)
+
+	// 注册自定义过的tag翻译
+	RegisterCustomTags(zhtranslator, entranslator)
+
+	// 注册的翻译
+	RegisterCustomTranslations(zhtranslator, entranslator)
 }
 
 func validateCtx(ctx context.Context, v any) error {
@@ -126,6 +107,8 @@ func TranslateErrors(req *restful.Request, err error) error {
 	return ret
 }
 
-func ValidateDiskSize(fl validator.FieldLevel) bool {
-	return disksizeReg.MatchString(fl.Field().String())
+func RegisterCustomValidation(v *validator.Validate) {
+	v.RegisterValidation("disksize", func(fl validator.FieldLevel) bool {
+		return disksizeReg.MatchString(fl.Field().String())
+	})
 }

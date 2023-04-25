@@ -6,7 +6,7 @@ import (
 	"kubegems.io/pai/pkg/service"
 )
 
-type CodeSet = service.Codeset
+type CodeSet = service.CodeSet
 
 func (a *API) ListReginTenantCodeSets(req *restful.Request, resp *restful.Response) {
 	region, tentant := req.PathParameter("region"), req.PathParameter("tenant")

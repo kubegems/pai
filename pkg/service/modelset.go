@@ -3,9 +3,27 @@ package service
 import "context"
 
 type Modelset struct {
-	Base   `json:",inline"`
-	Region string `json:"region"`
-	Tenant string `json:"tenant"`
+	StorageSet        `json:",inline"`
+	ModelSetExtraInfo ModelSetExtraInfo `json:"extra"`
+	Status            string            `json:"status"`
+}
+
+// 如果存在modelextrainfo，存储卷创建的时候，同时创建initjob，去对应的地址下载文件
+
+type ModelSetExtraInfo struct {
+	FromHuggingface *FromHuggingface `json:"fromHuggingface,omitempty"`
+	FromURL         *FromURL         `json:"fromURL,omitempty"`
+}
+
+type FromHuggingface struct {
+	Name        string `json:"name" validate:"required"`
+	Kind        string `json:"kind" validate:"oneof='model dataset'"`
+	AccessToken string `json:"accesstoken"`
+}
+
+type FromURL struct {
+	URL    string `json:"url" validate:"required"`
+	Format string `json:"format" validate:"oneof='tgz zip tar'"`
 }
 
 func (m *CoreService) ListModelsets(ctx context.Context, region string, tenant string) ([]Modelset, error) {

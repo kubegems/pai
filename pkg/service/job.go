@@ -11,7 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	batch "volcano.sh/apis/pkg/apis/batch/v1alpha1"
-	schd "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
+	vschd "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
 )
 
 /*
@@ -36,13 +36,13 @@ type JobConfig struct {
 }
 
 type JobRole struct {
-	Name         string            `json:"name,omitempty"  validate:"required"`
-	Image        string            `json:"image,omitempty"  validate:"required"`
-	Replicas     int64             `json:"replicas,omitempty"  validate:"required"`
-	SKU          map[string]string `json:"sku,omitempty"  validate:"required"`
-	Command      []string          `json:"command,omitempty"  validate:"required"`
-	NodeSelector map[string]string `json:"nodeSelector,omitempty" `
-	VolumeSets   []VolumeSet       `json:"volumeSets,omitempty"`
+	Name            string            `json:"name,omitempty"  validate:"required"`
+	Image           string            `json:"image,omitempty"  validate:"required"`
+	Replicas        int64             `json:"replicas,omitempty"  validate:"required"`
+	SKU             map[string]string `json:"sku,omitempty"  validate:"required"`
+	Command         []string          `json:"command,omitempty"  validate:"required"`
+	NodeSelector    map[string]string `json:"nodeSelector,omitempty" `
+	VolumeMountSets []VolumeMountSet  `json:"volumeMountSets,omitempty"`
 }
 
 type VolumeSetKind string
@@ -53,7 +53,7 @@ var (
 	VolumeSetModelSet VolumeSetKind = "modelset"
 )
 
-type VolumeSet struct {
+type VolumeMountSet struct {
 	Kind       VolumeSetKind `json:"kind,omitempty" validate:"required,oneof='codeset dataset modelset workspace'"` // 数据卷类型 codeset dataset modeset
 	Name       string        `json:"name,omitempty" validate:"required,gt=3,lt=20"`                                 // 数据卷名字
 	TargetPath string        `json:"targetPath,omitempty" validate:"required,dirpath"`                              // 挂载路径
@@ -132,7 +132,7 @@ func (m *CoreService) beforeCreateJobChecks(ctx context.Context, job *Job) error
 	}
 	notExistPvcs := []string{}
 	for _, role := range job.Config.Roles {
-		for _, volumeSet := range role.VolumeSets {
+		for _, volumeSet := range role.VolumeMountSets {
 			if _, exist := pvcDict[volumeSet.Name]; !exist {
 				notExistPvcs = append(notExistPvcs, volumeSet.Name)
 			}
@@ -150,8 +150,8 @@ func (m *CoreService) getVJob(ctx context.Context, cli client.Client, key types.
 	return job, err
 }
 
-func (m *CoreService) getVQueue(ctx context.Context, cli client.Client, key types.NamespacedName) (*schd.Queue, error) {
-	q := &schd.Queue{}
+func (m *CoreService) getVQueue(ctx context.Context, cli client.Client, key types.NamespacedName) (*vschd.Queue, error) {
+	q := &vschd.Queue{}
 	err := cli.Get(ctx, key, q)
 	return q, err
 }
@@ -172,7 +172,7 @@ func (job *Job) AsVolcanoJob() *batch.Job {
 	for idx, j := range job.Config.Roles {
 		volumes := []v1.Volume{}
 		volumeMounts := []v1.VolumeMount{}
-		for _, vol := range j.VolumeSets {
+		for _, vol := range j.VolumeMountSets {
 			volumes = append(volumes, v1.Volume{
 				Name: vol.Name,
 				VolumeSource: v1.VolumeSource{

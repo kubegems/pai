@@ -6,7 +6,7 @@ import (
 	"kubegems.io/pai/pkg/service"
 )
 
-type Dataset = service.Dataset
+type DataSet = service.DataSet
 
 func (a *API) ListRegionTenantDataSets(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
@@ -20,7 +20,7 @@ func (a *API) ListRegionTenantDataSets(req *restful.Request, resp *restful.Respo
 
 func (a *API) CreateUpdateRegionTenantDataSet(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
-	dataset := &Dataset{}
+	dataset := &DataSet{}
 	if err := ReadEntityWithValidateCtx(req, dataset); err != nil {
 		response.Error(resp, err)
 		return
