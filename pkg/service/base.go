@@ -9,9 +9,9 @@ import (
 )
 
 type Base struct {
-	Name        string    `json:"name"`
+	Name        string    `json:"name" validate:"required,gt=3,lt=20"`
 	Creator     string    `json:"creator,omitempty"`
-	Description string    `json:"description,omitempty"`
+	Description string    `json:"description,omitempty" validate:"required,gt=6"`
 	CreatedAt   time.Time `json:"createdAt,omitempty"`
 	UpdatedAt   time.Time `json:"updatedAt,omitempty"`
 }

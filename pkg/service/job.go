@@ -23,11 +23,11 @@ VolcanoJob 和 VolumeSet 等资源都放在同一个namespace下，因为公共�
 
 type Job struct {
 	Base     `json:",inline"`
-	Region   string    `json:"region"`
-	Tenant   string    `json:"tenant"`
-	Priotiry string    `json:"priority"`
-	Queue    string    `json:"queue"`
-	Type     string    `json:"type"` // notebook or job
+	Region   string    `json:"region"  validate:"required"`
+	Tenant   string    `json:"tenant"  validate:"required"`
+	Priotiry string    `json:"priority"  validate:"required"`
+	Queue    string    `json:"queue"  validate:"required"`
+	Type     string    `json:"type"  validate:"required"` // notebook or job
 	Config   JobConfig `json:"config"`
 }
 
@@ -36,12 +36,12 @@ type JobConfig struct {
 }
 
 type JobRole struct {
-	Name         string            `json:"name,omitempty"`
-	Image        string            `json:"image,omitempty"`
-	Replicas     int64             `json:"replicas,omitempty"`
-	SKU          map[string]string `json:"sku,omitempty"`
-	Command      []string          `json:"command,omitempty"`
-	NodeSelector map[string]string `json:"nodeSelector,omitempty"`
+	Name         string            `json:"name,omitempty"  validate:"required"`
+	Image        string            `json:"image,omitempty"  validate:"required"`
+	Replicas     int64             `json:"replicas,omitempty"  validate:"required"`
+	SKU          map[string]string `json:"sku,omitempty"  validate:"required"`
+	Command      []string          `json:"command,omitempty"  validate:"required"`
+	NodeSelector map[string]string `json:"nodeSelector,omitempty" `
 	VolumeSets   []VolumeSet       `json:"volumeSets,omitempty"`
 }
 
@@ -54,9 +54,9 @@ var (
 )
 
 type VolumeSet struct {
-	Kind       VolumeSetKind `json:"kind,omitempty"`       // 数据卷类型 codeset dataset modeset
-	Name       string        `json:"name,omitempty"`       // 数据卷名字
-	TargetPath string        `json:"targetPath,omitempty"` // 挂载路径
+	Kind       VolumeSetKind `json:"kind,omitempty" validate:"required,oneof='codeset dataset modelset workspace'"` // 数据卷类型 codeset dataset modeset
+	Name       string        `json:"name,omitempty" validate:"required,gt=3,lt=20"`                                 // 数据卷名字
+	TargetPath string        `json:"targetPath,omitempty" validate:"required,dirpath"`                              // 挂载路径
 }
 
 func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, jobtype string) ([]Job, error) {

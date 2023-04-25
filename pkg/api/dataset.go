@@ -21,7 +21,7 @@ func (a *API) ListRegionTenantDataSets(req *restful.Request, resp *restful.Respo
 func (a *API) CreateUpdateRegionTenantDataSet(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
 	dataset := &Dataset{}
-	if err := req.ReadEntity(dataset); err != nil {
+	if err := ReadEntityWithValidateCtx(req, dataset); err != nil {
 		response.Error(resp, err)
 		return
 	}

@@ -6,8 +6,9 @@ import (
 
 type Dataset struct {
 	Base   `json:",inline"`
-	Region string `json:"region"`
-	Tenant string `json:"tenant"`
+	Region string `json:"region" validate:"required"`
+	Tenant string `json:"tenant" validate:"required"`
+	Size   string `json:"size" validate:"required,disksize"`
 }
 
 func (m *CoreService) ListDatasets(ctx context.Context, region string, tenant string) ([]Dataset, error) {

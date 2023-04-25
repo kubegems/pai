@@ -23,7 +23,8 @@ func (a *API) ListRegionTenantJobs(req *restful.Request, resp *restful.Response)
 func (a *API) CreateRegionTenantJob(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
 	job := &Job{}
-	if err := req.ReadEntity(job); err != nil {
+	ReadEntityWithValidate(req, job)
+	if err := ReadEntityWithValidate(req, job); err != nil {
 		response.Error(resp, err)
 		return
 	}

@@ -22,7 +22,7 @@ func (a *API) ListRegions(req *restful.Request, resp *restful.Response) {
 
 func (a *API) CreateRegion(req *restful.Request, resp *restful.Response) {
 	region := &Region{}
-	if err := req.ReadEntity(region); err != nil {
+	if err := ReadEntityWithValidate(req, region); err != nil {
 		response.Error(resp, err)
 		return
 	}
