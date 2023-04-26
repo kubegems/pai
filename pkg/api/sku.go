@@ -15,7 +15,6 @@ type SKU struct {
 }
 
 func (a *API) ListRegionSKUs(req *restful.Request, resp *restful.Response) {
-
 }
 
 func (a *API) CreateRegionSKU(req *restful.Request, resp *restful.Response) {}

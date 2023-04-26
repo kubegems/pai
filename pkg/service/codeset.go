@@ -2,6 +2,10 @@ package service
 
 import (
 	"context"
+
+	batchv1 "k8s.io/api/batch/v1"
+	v1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 type CodeSet struct {
@@ -28,7 +32,11 @@ func (m *CoreService) ApplyCodeset(ctx context.Context, region string, tenant st
 	// validate codeset config
 	codeset.Region = region
 	codeset.Tenant = tenant
-	return applyStorage(ctx, m.onRT(region, tenant), codeset.Name, codeset)
+	err := applyStorage(ctx, m.onRT(region, tenant), codeset.Name, codeset)
+	if err != nil {
+		return err
+	}
+	return m.RunInitDataJob(ctx, codeset)
 }
 
 func (m *CoreService) GetCodeset(ctx context.Context, region string, tenant string, name string) (*CodeSet, error) {
@@ -48,4 +56,62 @@ func (cs *CodeSet) GenerateInitJob() error {
 	// todo: create a job
 
 	return nil
+}
+
+func (codeextra *CodeSetExtraInfo) container() *v1.Container {
+	return &v1.Container{
+		Name:  "init-repo",
+		Image: InitCodeRepoImage,
+		Resources: v1.ResourceRequirements{
+			Limits: v1.ResourceList{
+				v1.ResourceCPU:    resource.MustParse("500m"),
+				v1.ResourceMemory: resource.MustParse("500Mi"),
+			},
+			Requests: v1.ResourceList{
+				v1.ResourceCPU:    resource.MustParse("500m"),
+				v1.ResourceMemory: resource.MustParse("500Mi"),
+			},
+		},
+		Env: []v1.EnvVar{
+			{
+				Name:  "DATA-REPO",
+				Value: codeextra.Repo,
+			},
+			{
+				Name:  "DATA-REV",
+				Value: codeextra.Revision,
+			},
+			{
+				Name:  "DATA-USERNAME",
+				Value: codeextra.Username,
+			},
+			{
+				Name:  "DATA-PASSWORD",
+				Value: codeextra.Password,
+			},
+		},
+		VolumeMounts: []v1.VolumeMount{
+			{
+				Name:      "datas",
+				MountPath: "/datas",
+			},
+		},
+	}
+}
+
+func (cs *CodeSet) genInitDataJob() *batchv1.Job {
+	if cs.CodeSetExtraInfo == nil {
+		return nil
+	}
+	job := cs.genEmptyJob()
+
+	if cs.CodeSetExtraInfo != nil {
+		job.Spec.Template.Spec.Containers = append(job.Spec.Template.Spec.Containers, *cs.CodeSetExtraInfo.container())
+	}
+	if len(job.Spec.Template.Spec.Containers) == 0 {
+		return nil
+	}
+	job.Spec.Template.Spec.Volumes = append(job.Spec.Template.Spec.Volumes, cs.pvcVolume())
+	job.SetName("init-repo-" + cs.pvcName())
+	return job
 }

@@ -199,18 +199,18 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Parameters(
 								route.QueryParameter("search", "search modelset by name")).
 							Paged().
-							Response([]Modelset{}),
+							Response([]ModelSet{}),
 						route.GET("/{name}").Doc("get modelset").
 							To(a.GetRegionTenantModelSet).
 							Parameters(
 								route.PathParameter("name", "modelset name")).
-							Response(Modelset{}),
+							Response(ModelSet{}),
 						route.PUT("/{name}").Doc("create or update modelset").
 							To(a.CreateUpdateRegionTenantModelSet).
 							Parameters(
 								route.PathParameter("name", "modelset name"),
-								route.BodyParameter("modelset", Modelset{})).
-							Response(Modelset{}),
+								route.BodyParameter("modelset", ModelSet{})).
+							Response(ModelSet{}),
 						route.DELETE("/{name}").Doc("delete modelset").
 							To(a.DeleteRegionTenantModelSet).
 							Parameters(
@@ -269,12 +269,26 @@ func (a *API) RegisterRoute(r *route.Group) {
 					route.PathParameter("name", "dataset name"),
 				),
 			),
-		route.NewGroup("/frameworks").Tag("Global Frameworks").
-			AddRoutes(
-				route.GET("").Doc("list frameworks").
-					To(a.ListGlobalFrameworks).
-					Response([]Framework{}),
+		route.NewGroup("/modelsets").Tag("Tenant Modelset").AddRoutes(
+			route.GET("").Doc("list modelsets").To(a.ListRegionTenantModelSets).
+				Paged().
+				Response([]ModelSet{}).
+				Parameters(
+					route.QueryParameter("search", "search modelset by name"),
+				),
+			route.GET("/{name}").Doc("get modelset").To(a.GetRegionTenantModelSet).Response(ModelSet{}).Parameters(
+				route.PathParameter("name", "modelset name"),
 			),
+			route.PUT("/{name}").Doc("create or update modelset").To(a.CreateUpdateRegionTenantModelSet).
+				Response(ModelSet{}).
+				Parameters(
+					route.PathParameter("name", "modelset name"),
+					route.BodyParameter("modelset", ModelSet{}),
+				),
+			route.DELETE("/{name}").Doc("delete modelset").To(a.DeleteRegionTenantModelSet).Parameters(
+				route.PathParameter("name", "modelset name"),
+			),
+		),
 		route.NewGroup("/tenants/{tenant}").
 			Parameters(
 				route.PathParameter("tenant", "tenant name")).

@@ -6,7 +6,7 @@ import (
 	"kubegems.io/pai/pkg/service"
 )
 
-type Modelset = service.Modelset
+type ModelSet = service.ModelSet
 
 func (a *API) ListRegionTenantModelSets(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
@@ -20,7 +20,7 @@ func (a *API) ListRegionTenantModelSets(req *restful.Request, resp *restful.Resp
 
 func (a *API) CreateUpdateRegionTenantModelSet(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
-	modelset := &Modelset{}
+	modelset := &ModelSet{}
 	if err := req.ReadEntity(modelset); err != nil {
 		response.Error(resp, err)
 		return
