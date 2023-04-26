@@ -1999,8 +1999,8 @@ k8s.io/utils v0.0.0-20210930125809-cb0fa318a74b/go.mod h1:jPW/WVKK9YHAvNhRxK0md/
 k8s.io/utils v0.0.0-20221107191617-1a15be271d1d/go.mod h1:OLgZIPagt7ERELqWJFomSt595RzquPNLL48iOWgYOg0=
 k8s.io/utils v0.0.0-20221128185143-99ec85e7a448 h1:KTgPnR10d5zhztWptI952TNtt/4u5h3IzDXkdIMuo2Y=
 k8s.io/utils v0.0.0-20221128185143-99ec85e7a448/go.mod h1:OLgZIPagt7ERELqWJFomSt595RzquPNLL48iOWgYOg0=
-kubegems.io/kubegems v1.23.8 h1:VKx6DNnn2R23BjOdOwiYcU+5bUE2L3pePTJ7aoIDXig=
-kubegems.io/kubegems v1.23.8/go.mod h1:63mg+feaJgvbz6eiFQh22RlHIkNICLeqnUoIhjlSCOo=
+kubegems.io/kubegems v1.23.9-0.20230425110401-c0245732e4ce h1:Zp8J40+EqCq/xd9OSZR79X5hfmk66AStt5+LS0MWbB4=
+kubegems.io/kubegems v1.23.9-0.20230425110401-c0245732e4ce/go.mod h1:63mg+feaJgvbz6eiFQh22RlHIkNICLeqnUoIhjlSCOo=
 modernc.org/b v1.0.0/go.mod h1:uZWcZfRj1BpYzfN9JTerzlNUnnPsV9O2ZA8JsRcubNg=
 modernc.org/cc/v3 v3.32.4/go.mod h1:0R6jl1aZlIl2avnYfbfHBS1QB6/f+16mihBObaBC878=
 modernc.org/ccgo/v3 v3.9.2/go.mod h1:gnJpy6NIVqkETT+L5zPsQFj7L2kkhfPMzOghRNv/CFo=

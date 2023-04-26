@@ -20,7 +20,7 @@ require (
 	gorm.io/gorm v1.25.0
 	k8s.io/api v0.26.1
 	k8s.io/apimachinery v0.26.1
-	kubegems.io/kubegems v1.23.8
+	kubegems.io/kubegems v1.23.9-0.20230425110401-c0245732e4ce
 	sigs.k8s.io/controller-runtime v0.13.1
 	volcano.sh/apis v1.7.0
 )
