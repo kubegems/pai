@@ -1,3 +1,5 @@
+drop table if exists audit_logs;
+
 drop table if exists jobs;
 
 drop table if exists modelsets;

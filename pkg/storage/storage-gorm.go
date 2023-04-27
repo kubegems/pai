@@ -66,6 +66,10 @@ type GormStorage struct {
 	conditions []Condition
 }
 
+func (s *GormStorage) InnerDB() *gorm.DB {
+	return s.db
+}
+
 func NewGormStorage(ctx context.Context, options *Options) (*GormStorage, error) {
 	log := logr.FromContextOrDiscard(ctx)
 	dburl := options.ConnectionString()
@@ -179,6 +183,10 @@ func (s *GormStorage) fromCondition(ctx context.Context, example any) *gorm.DB {
 }
 
 func tableNameOf(example any) (string, error) {
+	if tablenamed, ok := example.(interface{ TableName() string }); ok {
+		return tablenamed.TableName(), nil
+	}
+
 	t := reflect.Indirect(reflect.ValueOf(example)).Type()
 	for t.Kind() == reflect.Ptr || t.Kind() == reflect.Slice {
 		t = t.Elem()

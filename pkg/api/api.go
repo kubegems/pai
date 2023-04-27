@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"kubegems.io/kubegems/pkg/log"
+	"kubegems.io/kubegems/pkg/utils/auth"
 	"kubegems.io/kubegems/pkg/utils/httputil/apiutil"
 	"kubegems.io/kubegems/pkg/utils/route"
 	"kubegems.io/kubegems/pkg/utils/system"
@@ -15,9 +16,10 @@ import (
 )
 
 type Options struct {
-	Listen   string           `json:"listen,omitempty" description:"listen address"`
-	Database *storage.Options `json:"database,omitempty" description:"database options"`
-	Kubegems *Kubegems        `json:"kubegems,omitempty" description:"kubegems options"`
+	Listen   string            `json:"listen,omitempty" description:"listen address"`
+	Database *storage.Options  `json:"database,omitempty" description:"database options"`
+	Kubegems *Kubegems         `json:"kubegems,omitempty" description:"kubegems options"`
+	OIDC     *auth.OIDCOptions `json:"oidc,omitempty" description:"oidc options"`
 }
 
 func NewDefaultOptions() *Options {
@@ -26,6 +28,10 @@ func NewDefaultOptions() *Options {
 		Database: storage.NewDefaultOptions(),
 		Kubegems: &Kubegems{
 			Addr: "http://kubegems-api.kubegems",
+		},
+		OIDC: &auth.OIDCOptions{
+			Issuer:   "",
+			Insecure: true,
 		},
 	}
 }
@@ -44,7 +50,41 @@ func Run(ctx context.Context, options *Options) error {
 	kubegemsregionsclients := regions.NewKubegemsClients(options.Kubegems.Addr)
 	service := service.NewService(s, kubegemsregionsclients)
 	api := NewAPI(service)
-	handler := apiutil.NewRestfulAPI("v1", nil, []apiutil.RestModule{api})
+
+	apiprefix := "/v1"
+	apihandler := apiutil.NewRestfulAPI(apiprefix, nil, []apiutil.RestModule{api})
+	handler := apihandler
+
+	// authz
+	permChecker, err := auth.NewCasbinPermissionChecker(ctx, s.InnerDB())
+	if err != nil {
+		return fmt.Errorf("create permission checker: %w", err)
+	}
+	rwm := auth.PrefixedPathRewriteMatcher("/api/v1")
+	handler = auth.NewPermissionCheckerHandler(rwm, auth.DefaultSubjectExtractor(), permChecker, handler)
+
+	// authn
+	if options.OIDC.Issuer != "" {
+		tokenver, err := auth.NewOIDCTokenVerify(ctx, options.OIDC)
+		if err != nil {
+			return fmt.Errorf("create token verify: %w", err)
+		}
+		handler = auth.NewTokenVerifyHandler(tokenver, handler)
+	}
+
+	// audit
+	auditSink := auth.NewCachedAuditSink(ctx, NewStorageAuditSink(ctx, s), -1)
+	auditor := auth.NewSimpleAuditor(apiprefix, auth.NewDefaultAuditOptions())
+	handler = auth.NewHTTPAuditorHandler(auditor, auditSink, handler)
+
+	// whitelist
+	whitelist := []string{
+		"/healthz",
+		"/v1/docs",
+	}
+	// on whitelist, goto apihandler directly
+	handler = auth.NewWhitelistMiddleware(whitelist, apihandler)(handler)
+
 	return system.ListenAndServeContext(ctx, options.Listen, nil, handler)
 }
 

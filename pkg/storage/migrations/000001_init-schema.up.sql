@@ -110,3 +110,23 @@ create table if not exists jobs (
     foreign key (region) references regions (name) on delete cascade,
     foreign key (tenant) references tenants (name) on delete cascade
 );
+
+-- create audit_logs table
+create table if not exists audit_logs (
+    username varchar(255) not null,
+    action varchar(64) not null,
+    region varchar(255),
+    tenant varchar(255),
+    resource varchar(255) not null,
+    resource_name varchar(255) not null,
+    operation_time timestamp not null,
+    latency int,
+    metadata json, -- json metadata
+    request json, -- json request
+    response json, -- json response
+    created_at timestamp
+);
+
+-- create index for audit_logs table
+create index audit_logs_operation_time on audit_logs (operation_time);
+create index audit_logs_resource on audit_logs (resource, resource_name);
