@@ -15,12 +15,26 @@ type SKU struct {
 }
 
 func (a *API) ListRegionSKUs(req *restful.Request, resp *restful.Response) {
+	region := req.PathParameter("region")
+	_ = region
 }
 
-func (a *API) CreateRegionSKU(req *restful.Request, resp *restful.Response) {}
+func (a *API) CreateRegionSKU(req *restful.Request, resp *restful.Response) {
+	region := req.PathParameter("region")
+	_ = region
+}
 
-func (a *API) GetRegionSKU(req *restful.Request, resp *restful.Response) {}
+func (a *API) GetRegionSKU(req *restful.Request, resp *restful.Response) {
+	region, sku := req.PathParameter("region"), req.PathParameter("sku")
+	_, _ = region, sku
+}
 
-func (a *API) DeleteRegionSKU(req *restful.Request, resp *restful.Response) {}
+func (a *API) DeleteRegionSKU(req *restful.Request, resp *restful.Response) {
+	region, sku := req.PathParameter("region"), req.PathParameter("sku")
+	_, _ = region, sku
+}
 
-func (a *API) UpdateRegionSKU(req *restful.Request, resp *restful.Response) {}
+func (a *API) UpdateRegionSKU(req *restful.Request, resp *restful.Response) {
+	region, sku := req.PathParameter("region"), req.PathParameter("sku")
+	_, _ = region, sku
+}

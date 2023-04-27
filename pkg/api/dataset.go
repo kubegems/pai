@@ -33,7 +33,7 @@ func (a *API) CreateUpdateRegionTenantDataSet(req *restful.Request, resp *restfu
 }
 
 func (a *API) GetRegionTenantDataSet(req *restful.Request, resp *restful.Response) {
-	region, tenant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("name")
+	region, tenant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("dataset")
 	dataset, err := a.service.GetDataset(req.Request.Context(), region, tenant, name)
 	if err != nil {
 		response.Error(resp, err)
@@ -43,7 +43,7 @@ func (a *API) GetRegionTenantDataSet(req *restful.Request, resp *restful.Respons
 }
 
 func (a *API) DeleteRegionTenantDataSet(req *restful.Request, resp *restful.Response) {
-	region, tenant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("name")
+	region, tenant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("dataset")
 	if err := a.service.DeleteDataset(req.Request.Context(), region, tenant, name); err != nil {
 		response.Error(resp, err)
 		return

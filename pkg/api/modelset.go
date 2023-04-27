@@ -33,8 +33,8 @@ func (a *API) CreateUpdateRegionTenantModelSet(req *restful.Request, resp *restf
 }
 
 func (a *API) GetRegionTenantModelSet(req *restful.Request, resp *restful.Response) {
-	region, tenant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("name")
-	modelset, err := a.service.GetModelset(req.Request.Context(), region, tenant, name)
+	region, tenant, modelsetname := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("modelset")
+	modelset, err := a.service.GetModelset(req.Request.Context(), region, tenant, modelsetname)
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -43,8 +43,8 @@ func (a *API) GetRegionTenantModelSet(req *restful.Request, resp *restful.Respon
 }
 
 func (a *API) DeleteRegionTenantModelSet(req *restful.Request, resp *restful.Response) {
-	region, tenant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("name")
-	if err := a.service.DeleteModelset(req.Request.Context(), region, tenant, name); err != nil {
+	region, tenant, modelsetname := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("modelset")
+	if err := a.service.DeleteModelset(req.Request.Context(), region, tenant, modelsetname); err != nil {
 		response.Error(resp, err)
 		return
 	}

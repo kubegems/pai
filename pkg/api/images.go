@@ -6,10 +6,10 @@ import (
 	"kubegems.io/pai/pkg/service"
 )
 
-type Framework = service.Framework
+type Image = service.Image
 
 func (a *API) ListGlobalFrameworks(req *restful.Request, resp *restful.Response) {
-	list, err := a.service.ListPublicFrameworks(req.Request.Context())
+	list, err := a.service.ListPublicImages(req.Request.Context())
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -17,9 +17,9 @@ func (a *API) ListGlobalFrameworks(req *restful.Request, resp *restful.Response)
 	response.OK(resp, list)
 }
 
-func (a *API) ListTenantFrameworks(req *restful.Request, resp *restful.Response) {
+func (a *API) ListTenantImages(req *restful.Request, resp *restful.Response) {
 	tenant := req.PathParameter("tenant")
-	list, err := a.service.ListFrameworks(req.Request.Context(), tenant)
+	list, err := a.service.ListImages(req.Request.Context(), tenant)
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -27,23 +27,23 @@ func (a *API) ListTenantFrameworks(req *restful.Request, resp *restful.Response)
 	response.OK(resp, list)
 }
 
-func (a *API) CreateUpdateTenantFramework(req *restful.Request, resp *restful.Response) {
+func (a *API) CreateUpdateTenantImage(req *restful.Request, resp *restful.Response) {
 	tenant := req.PathParameter("tenant")
-	framework := Framework{}
+	framework := Image{}
 	if err := req.ReadEntity(&framework); err != nil {
 		response.Error(resp, err)
 		return
 	}
-	if err := a.service.ApplyFramework(req.Request.Context(), tenant, framework); err != nil {
+	if err := a.service.ApplyImages(req.Request.Context(), tenant, framework); err != nil {
 		response.Error(resp, err)
 		return
 	}
 	response.OK(resp, framework)
 }
 
-func (a *API) DeleteTenantFramework(req *restful.Request, resp *restful.Response) {
+func (a *API) DeleteTenantImage(req *restful.Request, resp *restful.Response) {
 	tenant, name := req.PathParameter("tenant"), req.PathParameter("name")
-	if err := a.service.DeleteFramework(req.Request.Context(), tenant, name); err != nil {
+	if err := a.service.DeleteImages(req.Request.Context(), tenant, name); err != nil {
 		response.Error(resp, err)
 		return
 	}

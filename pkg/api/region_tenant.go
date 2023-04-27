@@ -19,8 +19,8 @@ func (a *API) ListRegionTenants(req *restful.Request, resp *restful.Response) {
 }
 
 func (a *API) CreateRegionTenant(req *restful.Request, resp *restful.Response) {
-	region, name := req.PathParameter("region"), req.PathParameter("name")
-	if err := a.service.EnableRegionForTenant(req.Request.Context(), region, name); err != nil {
+	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
+	if err := a.service.EnableRegionForTenant(req.Request.Context(), region, tenant); err != nil {
 		response.Error(resp, err)
 		return
 	}
@@ -28,8 +28,8 @@ func (a *API) CreateRegionTenant(req *restful.Request, resp *restful.Response) {
 }
 
 func (a *API) DeleteRegionTenant(req *restful.Request, resp *restful.Response) {
-	region, name := req.PathParameter("region"), req.PathParameter("name")
-	if err := a.service.DisableRegionForTenant(req.Request.Context(), region, name); err != nil {
+	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
+	if err := a.service.DisableRegionForTenant(req.Request.Context(), region, tenant); err != nil {
 		response.Error(resp, err)
 		return
 	}

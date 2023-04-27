@@ -96,7 +96,7 @@ func NewAPI(service *service.CoreService) *API {
 	return &API{service: service}
 }
 
-// nolint: funlen
+// nolint: funlen,maintidx
 func (a *API) RegisterRoute(r *route.Group) {
 	r.AddSubGroup(
 		route.NewGroup("/regions").Tag("Region").
@@ -109,11 +109,11 @@ func (a *API) RegisterRoute(r *route.Group) {
 					Parameters(
 						route.BodyParameter("region", Region{})).
 					Response(Region{}),
-				route.GET("/{name}").Doc("get region").
+				route.GET("/{region}").Doc("get region").
 					To(a.GetRegion).
 					Response(RegionWithDetail{}).
 					Parameters(
-						route.PathParameter("name", "region name"),
+						route.PathParameter("region", "region name"),
 					),
 			),
 		route.NewGroup("/regions/{region}").
@@ -124,14 +124,14 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.GET("").Doc("list tenants").
 							To(a.ListRegionTenants).
 							Response([]Tenant{}),
-						route.PUT("/{name}").Doc("add region tenant relation").
+						route.PUT("/{tenant}").Doc("add region tenant relation").
 							Parameters(
-								route.PathParameter("name", "tenant name")).
+								route.PathParameter("tenant", "tenant name")).
 							To(a.CreateRegionTenant).
 							Response(Tenant{}),
-						route.DELETE("/{name}").Doc("delete tenant").
+						route.DELETE("/{tenant}").Doc("delete tenant").
 							Parameters(
-								route.PathParameter("name", "tenant name")).
+								route.PathParameter("tenant", "tenant name")).
 							To(a.DeleteRegionTenant),
 					),
 				route.NewGroup("/skus").Tag("Region SKU").
@@ -142,44 +142,44 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.POST("").Doc("create sku").
 							To(a.CreateRegionSKU).
 							Response(SKU{}),
-						route.GET("/{name}").Doc("get sku").
+						route.GET("/{sku}").Doc("get sku").
 							To(a.GetRegionSKU).
 							Parameters(
-								route.PathParameter("name", "sku name")).
+								route.PathParameter("sku", "sku name")).
 							Response(SKU{}),
-						route.DELETE("/{name}").Doc("delete sku").
+						route.DELETE("/{sku}").Doc("delete sku").
 							Parameters(
-								route.PathParameter("name", "sku name")).
+								route.PathParameter("sku", "sku name")).
 							To(a.DeleteRegionSKU),
-						route.PUT("/{name}").Doc("update sku").
+						route.PUT("/{sku}").Doc("update sku").
 							To(a.UpdateRegionSKU).
 							Parameters(
-								route.PathParameter("name", "sku name")).
+								route.PathParameter("sku", "sku name")).
 							Response(SKU{}),
 					),
-				route.NewGroup("/queue").Tag("Region Queue").
+				route.NewGroup("/queues").Tag("Region Queue").
 					AddRoutes(
 						route.GET("").Doc("list queues").
 							To(a.ListQueues).
 							Response([]Queue{}),
-						route.GET("/{name}").Doc("get queue").
+						route.GET("/{queue}").Doc("get queue").
 							To(a.GetRegionQueue).
 							Parameters(
-								route.PathParameter("name", "queue name")).
+								route.PathParameter("queue", "queue name")).
 							Response(Queue{}),
-						route.PUT("/{name}").Doc("update queue").
+						route.PUT("/{queue}").Doc("update queue").
 							To(a.CreateUpdateQueue).
 							Parameters(
-								route.PathParameter("name", "queue name"),
+								route.PathParameter("queue", "queue name"),
 								route.BodyParameter("queue", Queue{})).
 							Response(Queue{}),
-						route.DELETE("/{name}").Doc("delete queue").
+						route.DELETE("/{queue}").Doc("delete queue").
 							Parameters(
-								route.PathParameter("name", "queue name")).
+								route.PathParameter("queue", "queue name")).
 							To(a.DeleteRegionQueue),
 					),
 			),
-		route.NewGroup("/regions/{region}/tenants/{tenant}").
+		route.NewGroup("/tenants/{tenant}/regions/{region}").
 			Parameters(
 				route.PathParameter("region", "region name"),
 				route.PathParameter("tenant", "tenant name")).
@@ -192,21 +192,21 @@ func (a *API) RegisterRoute(r *route.Group) {
 								route.QueryParameter("search", "search codeset by name")).
 							Response([]CodeSet{}).
 							Paged(),
-						route.GET("/{name}").Doc("get codeset").
+						route.GET("/{codeset}").Doc("get codeset").
 							To(a.GetRegionTenantCodeSet).
 							Parameters(
 								route.PathParameter("name", "codeset name")).
 							Response(CodeSet{}),
-						route.PUT("/{name}").Doc("create or update codeset").
+						route.PUT("/{codeset}").Doc("create or update codeset").
 							To(a.CreateUpdateRegionTenantCodeSet).
 							Parameters(
-								route.PathParameter("name", "codeset name"),
+								route.PathParameter("codeset", "codeset name"),
 								route.BodyParameter("codeset", CodeSet{})).
 							Response(CodeSet{}),
-						route.DELETE("/{name}").Doc("delete codeset").
+						route.DELETE("/{codeset}").Doc("delete codeset").
 							To(a.DeleteRegionTenantCodeSet).
 							Parameters(
-								route.PathParameter("name", "codeset name")),
+								route.PathParameter("codeset", "codeset name")),
 					),
 				route.NewGroup("/datasets").Tag("Tenant Dataset").
 					AddRoutes(
@@ -216,21 +216,21 @@ func (a *API) RegisterRoute(r *route.Group) {
 								route.QueryParameter("search", "search dataset by name")).
 							Response([]DataSet{}).
 							Paged(),
-						route.GET("/{name}").Doc("get dataset").
+						route.GET("/{dataset}").Doc("get dataset").
 							To(a.GetRegionTenantDataSet).
 							Response(DataSet{}).
 							Parameters(
-								route.PathParameter("name", "dataset name")),
-						route.PUT("/{name}").Doc("create or update dataset").
+								route.PathParameter("dataset", "dataset name")),
+						route.PUT("/{dataset}").Doc("create or update dataset").
 							To(a.CreateUpdateRegionTenantDataSet).
 							Response(DataSet{}).
 							Parameters(
-								route.PathParameter("name", "dataset name"),
+								route.PathParameter("dataset", "dataset name"),
 								route.BodyParameter("dataset", DataSet{})),
-						route.DELETE("/{name}").Doc("delete dataset").
+						route.DELETE("/{dataset}").Doc("delete dataset").
 							To(a.DeleteRegionTenantDataSet).
 							Parameters(
-								route.PathParameter("name", "dataset name")),
+								route.PathParameter("dataset", "dataset name")),
 					),
 				route.NewGroup("/modelsets").Tag("Tenant Modelset").
 					AddRoutes(
@@ -240,53 +240,64 @@ func (a *API) RegisterRoute(r *route.Group) {
 								route.QueryParameter("search", "search modelset by name")).
 							Paged().
 							Response([]ModelSet{}),
-						route.GET("/{name}").Doc("get modelset").
+						route.GET("/{modelset}").Doc("get modelset").
 							To(a.GetRegionTenantModelSet).
 							Parameters(
-								route.PathParameter("name", "modelset name")).
+								route.PathParameter("modelset", "modelset name")).
 							Response(ModelSet{}),
-						route.PUT("/{name}").Doc("create or update modelset").
+						route.PUT("/{modelset}").Doc("create or update modelset").
 							To(a.CreateUpdateRegionTenantModelSet).
 							Parameters(
-								route.PathParameter("name", "modelset name"),
+								route.PathParameter("modelset", "modelset name"),
 								route.BodyParameter("modelset", ModelSet{})).
 							Response(ModelSet{}),
-						route.DELETE("/{name}").Doc("delete modelset").
+						route.DELETE("/{modelset}").Doc("delete modelset").
 							To(a.DeleteRegionTenantModelSet).
 							Parameters(
-								route.PathParameter("name", "modelset name")),
+								route.PathParameter("modelset", "modelset name")),
 					),
-				route.NewGroup("/jobs").Tag("Tenant Job").AddRoutes(
-					route.GET("").Doc("list jobs").
-						To(a.ListRegionTenantJobs).
-						Paged().
-						Response(Job{}),
-					route.GET("/{name}").Doc("get job").
-						To(a.GetRegionTenantJob).
-						Parameters(
-							route.PathParameter("name", "job name")).
-						Response(Job{}),
-				),
+				route.NewGroup("/jobs").Tag("Tenant Job").
+					AddRoutes(
+						route.GET("").Doc("list jobs").
+							To(a.ListRegionTenantJobs).
+							Paged().
+							Response(Job{}),
+						route.GET("/{job}").Doc("get job").
+							To(a.GetRegionTenantJob).
+							Parameters(
+								route.PathParameter("job", "job name")).
+							Response(Job{}),
+						route.DELETE("/{job}").Doc("delete job").
+							To(a.DeleteRegionTenantJob).
+							Parameters(
+								route.PathParameter("job", "job name")),
+						route.POST("/{job}:start").Doc("start job").
+							To(a.StartRegionTenantJob).
+							Parameters(
+								route.PathParameter("job", "job name")).
+							Response(Job{}),
+					),
 			),
 		route.NewGroup("/tenants").Tag("Tenants").
 			AddRoutes(
 				route.GET("").Doc("list tenants").
 					To(a.ListTenants).
-					Response([]Tenant{}),
+					Response([]Tenant{}).
+					Paged(),
 				route.POST("").Doc("create tenant").
 					To(a.CreateTenant).
 					Parameters(
 						route.BodyParameter("tenant", Tenant{})).
 					Response(Tenant{}),
-				route.GET("/{name}").Doc("get tenant").
+				route.GET("/{tenant}").Doc("get tenant").
 					To(a.GetTenant).
 					Parameters(
-						route.PathParameter("name", "tenant name")).
+						route.PathParameter("tenant", "tenant name")).
 					Response(Tenant{}),
-				route.DELETE("/{name}").Doc("delete tenant").
+				route.DELETE("/{tenant}").Doc("delete tenant").
 					To(a.DeleteTenant).
 					Parameters(
-						route.PathParameter("name", "tenant name")),
+						route.PathParameter("tenant", "tenant name")),
 			),
 		route.NewGroup("/datasets").Tag("Tenant Dataset").
 			AddRoutes(
@@ -296,17 +307,17 @@ func (a *API) RegisterRoute(r *route.Group) {
 					Parameters(
 						route.QueryParameter("search", "search dataset by name"),
 					),
-				route.GET("/{name}").Doc("get dataset").To(a.GetRegionTenantDataSet).Response(DataSet{}).Parameters(
-					route.PathParameter("name", "dataset name"),
+				route.GET("/{dataset}").Doc("get dataset").To(a.GetRegionTenantDataSet).Response(DataSet{}).Parameters(
+					route.PathParameter("dataset", "dataset name"),
 				),
-				route.PUT("/{name}").Doc("create or update dataset").To(a.CreateUpdateRegionTenantDataSet).
+				route.PUT("/{dataset}").Doc("create or update dataset").To(a.CreateUpdateRegionTenantDataSet).
 					Response(DataSet{}).
 					Parameters(
-						route.PathParameter("name", "dataset name"),
+						route.PathParameter("dataset", "dataset name"),
 						route.BodyParameter("dataset", DataSet{}),
 					),
-				route.DELETE("/{name}").Doc("delete dataset").To(a.DeleteRegionTenantDataSet).Parameters(
-					route.PathParameter("name", "dataset name"),
+				route.DELETE("/{dataset}").Doc("delete dataset").To(a.DeleteRegionTenantDataSet).Parameters(
+					route.PathParameter("dataset", "dataset name"),
 				),
 			),
 		route.NewGroup("/modelsets").Tag("Tenant Modelset").AddRoutes(
@@ -316,13 +327,13 @@ func (a *API) RegisterRoute(r *route.Group) {
 				Parameters(
 					route.QueryParameter("search", "search modelset by name"),
 				),
-			route.GET("/{name}").Doc("get modelset").To(a.GetRegionTenantModelSet).Response(ModelSet{}).Parameters(
-				route.PathParameter("name", "modelset name"),
+			route.GET("/{modelset}").Doc("get modelset").To(a.GetRegionTenantModelSet).Response(ModelSet{}).Parameters(
+				route.PathParameter("modelset", "modelset name"),
 			),
-			route.PUT("/{name}").Doc("create or update modelset").To(a.CreateUpdateRegionTenantModelSet).
+			route.PUT("/{modelset}").Doc("create or update modelset").To(a.CreateUpdateRegionTenantModelSet).
 				Response(ModelSet{}).
 				Parameters(
-					route.PathParameter("name", "modelset name"),
+					route.PathParameter("modelset", "modelset name"),
 					route.BodyParameter("modelset", ModelSet{}),
 				),
 			route.DELETE("/{name}").Doc("delete modelset").To(a.DeleteRegionTenantModelSet).Parameters(
@@ -333,21 +344,21 @@ func (a *API) RegisterRoute(r *route.Group) {
 			Parameters(
 				route.PathParameter("tenant", "tenant name")).
 			AddSubGroup(
-				route.NewGroup("/frameworks").Tag("Tenant Frameworks").
+				route.NewGroup("/images").Tag("Tenant Images").
 					AddRoutes(
-						route.GET("").Doc("list frameworks").
-							To(a.ListTenantFrameworks).
-							Response([]Framework{}),
-						route.PUT("/{name}").Doc("create or update framework").
-							To(a.CreateUpdateTenantFramework).
-							Response(Framework{}).
+						route.GET("").Doc("list images").
+							To(a.ListTenantImages).
+							Response([]Image{}),
+						route.PUT("/{image}").Doc("create or update image").
+							To(a.CreateUpdateTenantImage).
+							Response(Image{}).
 							Parameters(
-								route.PathParameter("name", "framework name"),
-								route.BodyParameter("framework", Framework{})),
-						route.DELETE("/{name}").Doc("delete framework").
-							To(a.DeleteTenantFramework).
+								route.PathParameter("image", "image name"),
+								route.BodyParameter("image", Image{})),
+						route.DELETE("/{image}").Doc("delete Image").
+							To(a.DeleteTenantImage).
 							Parameters(
-								route.PathParameter("name", "framework name")),
+								route.PathParameter("name", "image name")),
 					),
 			),
 	)

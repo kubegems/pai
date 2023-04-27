@@ -34,8 +34,8 @@ create table if not exists regiontenants (
     foreign key (tenant) references tenants (name) on delete cascade
 );
 
--- create framework table
-create table if not exists frameworks (
+-- create images table
+create table if not exists images (
     name varchar(255) not null,
     tenant varchar(255) not null,
     public bit not null default b'0',

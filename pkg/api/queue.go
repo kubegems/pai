@@ -19,7 +19,7 @@ func (a *API) ListQueues(req *restful.Request, resp *restful.Response) {
 }
 
 func (a *API) CreateUpdateQueue(req *restful.Request, resp *restful.Response) {
-	region, name := req.PathParameter("region"), req.PathParameter("name")
+	region, name := req.PathParameter("region"), req.PathParameter("queue")
 	queue := &Queue{}
 	if err := req.ReadEntity(queue); err != nil {
 		response.Error(resp, err)
@@ -33,7 +33,7 @@ func (a *API) CreateUpdateQueue(req *restful.Request, resp *restful.Response) {
 }
 
 func (a *API) GetRegionQueue(req *restful.Request, resp *restful.Response) {
-	region, name := req.PathParameter("region"), req.PathParameter("name")
+	region, name := req.PathParameter("region"), req.PathParameter("queue")
 	queue, err := a.service.GetQueue(req.Request.Context(), region, name)
 	if err != nil {
 		response.Error(resp, err)
@@ -43,7 +43,7 @@ func (a *API) GetRegionQueue(req *restful.Request, resp *restful.Response) {
 }
 
 func (a *API) DeleteRegionQueue(req *restful.Request, resp *restful.Response) {
-	region, name := req.PathParameter("region"), req.PathParameter("name")
+	region, name := req.PathParameter("region"), req.PathParameter("queue")
 	if err := a.service.DeleteQueue(req.Request.Context(), region, name); err != nil {
 		response.Error(resp, err)
 		return

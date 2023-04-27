@@ -31,8 +31,8 @@ func (a *API) CreateTenant(req *restful.Request, resp *restful.Response) {
 }
 
 func (a *API) GetTenant(req *restful.Request, resp *restful.Response) {
-	name := req.PathParameter("name")
-	tenant, err := a.service.GetTenant(req.Request.Context(), name)
+	tenantname := req.PathParameter("tenant")
+	tenant, err := a.service.GetTenant(req.Request.Context(), tenantname)
 	if err != nil {
 		response.Error(resp, err)
 		return

@@ -34,7 +34,7 @@ func (a *API) CreateRegion(req *restful.Request, resp *restful.Response) {
 }
 
 func (a *API) GetRegion(req *restful.Request, resp *restful.Response) {
-	name := req.PathParameter("name")
+	name := req.PathParameter("region")
 	region, err := a.service.GetRegionWithDetails(req.Request.Context(), name)
 	if err != nil {
 		response.Error(resp, err)

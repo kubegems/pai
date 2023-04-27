@@ -34,9 +34,20 @@ func (a *API) CreateRegionTenantJob(req *restful.Request, resp *restful.Response
 	response.OK(resp, job)
 }
 
-func (a *API) GetRegionTenantJob(req *restful.Request, resp *restful.Response) {}
+func (a *API) GetRegionTenantJob(req *restful.Request, resp *restful.Response) {
+	region, tenant, job := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("job")
+	_, _, _ = region, tenant, job
+}
 
-func (a *API) DeleteRegionTenantJob(req *restful.Request, resp *restful.Response) {}
+func (a *API) DeleteRegionTenantJob(req *restful.Request, resp *restful.Response) {
+	region, tenant, job := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("job")
+	_, _, _ = region, tenant, job
+}
+
+func (a *API) StartRegionTenantJob(req *restful.Request, resp *restful.Response) {
+	region, tenant, job := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("job")
+	_, _, _ = region, tenant, job
+}
 
 // jobs pods
 func (a *API) ListRegionTenantJobPods(req *restful.Request, resp *restful.Response) {}

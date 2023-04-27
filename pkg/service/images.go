@@ -4,7 +4,7 @@ import (
 	"context"
 )
 
-type Framework struct {
+type Image struct {
 	Base      `json:",inline"`
 	Tenant    string   `json:"tenant,omitempty"` // tenant name, empty means public
 	Image     string   `json:"image,omitempty"`
@@ -13,27 +13,27 @@ type Framework struct {
 	Tags      []string `json:"tags,omitempty"`
 }
 
-func (m *CoreService) ListPublicFrameworks(ctx context.Context) ([]Framework, error) {
-	list := []Framework{}
+func (m *CoreService) ListPublicImages(ctx context.Context) ([]Image, error) {
+	list := []Image{}
 	if err := m.s.On(CondEqual("public", true)).List(ctx, &list); err != nil {
 		return nil, err
 	}
 	return list, nil
 }
 
-func (m *CoreService) ListFrameworks(ctx context.Context, tenant string) ([]Framework, error) {
-	list := []Framework{}
+func (m *CoreService) ListImages(ctx context.Context, tenant string) ([]Image, error) {
+	list := []Image{}
 	if err := m.s.On(CondEqual("tenant", tenant)).List(ctx, &list); err != nil {
 		return nil, err
 	}
 	return list, nil
 }
 
-func (m *CoreService) ApplyFramework(ctx context.Context, tenant string, framework Framework) error {
+func (m *CoreService) ApplyImages(ctx context.Context, tenant string, framework Image) error {
 	framework.Tenant = tenant
 	return applyStorage(ctx, m.s.On(CondEqual("tenant", tenant)), framework.Name, &framework)
 }
 
-func (m *CoreService) DeleteFramework(ctx context.Context, tenant, name string) error {
-	return m.s.On(CondEqual("tenant", tenant)).Delete(ctx, name, &Framework{})
+func (m *CoreService) DeleteImages(ctx context.Context, tenant, name string) error {
+	return m.s.On(CondEqual("tenant", tenant)).Delete(ctx, name, &Image{})
 }
