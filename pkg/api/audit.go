@@ -22,7 +22,7 @@ type ReformatedAuditLog struct {
 	Resource      string         `json:"resource,omitempty"`
 	ResourceName  string         `json:"resourceName,omitempty"`
 	OperationTime time.Time      `json:"operationTime,omitempty"`
-	Latency       time.Duration  `json:"latency,omitempty"`
+	Latency       int64          `json:"latency,omitempty"` // ms
 	Request       datatypes.JSON `json:"request,omitempty"`
 	Response      datatypes.JSON `json:"response,omitempty"`
 	Metadata      datatypes.JSON `json:"metadata,omitempty"`
@@ -60,7 +60,7 @@ func (g *StorageAuditSink) Save(log *auth.AuditLog) error {
 		Resource:      log.Resource,
 		ResourceName:  log.Name,
 		OperationTime: log.StartTime,
-		Latency:       log.EndTime.Sub(log.StartTime),
+		Latency:       log.EndTime.Sub(log.StartTime).Microseconds(),
 		Request:       toRawBytes(log.Request),
 		Response:      toRawBytes(log.Response),
 		Metadata:      toRawBytes(log.Metadata),

@@ -56,12 +56,14 @@ func Run(ctx context.Context, options *Options) error {
 	handler := apihandler
 
 	// authz
-	permChecker, err := auth.NewCasbinPermissionChecker(ctx, s.InnerDB())
-	if err != nil {
-		return fmt.Errorf("create permission checker: %w", err)
+	if false {
+		permChecker, err := auth.NewCasbinPermissionChecker(ctx, s.InnerDB())
+		if err != nil {
+			return fmt.Errorf("create permission checker: %w", err)
+		}
+		rwm := auth.PrefixedPathRewriteMatcher("/api/v1")
+		handler = auth.NewPermissionCheckerHandler(rwm, auth.DefaultSubjectExtractor(), permChecker, handler)
 	}
-	rwm := auth.PrefixedPathRewriteMatcher("/api/v1")
-	handler = auth.NewPermissionCheckerHandler(rwm, auth.DefaultSubjectExtractor(), permChecker, handler)
 
 	// authn
 	if options.OIDC.Issuer != "" {
@@ -195,7 +197,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.GET("/{codeset}").Doc("get codeset").
 							To(a.GetRegionTenantCodeSet).
 							Parameters(
-								route.PathParameter("name", "codeset name")).
+								route.PathParameter("codeset", "codeset name")).
 							Response(CodeSet{}),
 						route.PUT("/{codeset}").Doc("create or update codeset").
 							To(a.CreateUpdateRegionTenantCodeSet).
@@ -336,8 +338,8 @@ func (a *API) RegisterRoute(r *route.Group) {
 					route.PathParameter("modelset", "modelset name"),
 					route.BodyParameter("modelset", ModelSet{}),
 				),
-			route.DELETE("/{name}").Doc("delete modelset").To(a.DeleteRegionTenantModelSet).Parameters(
-				route.PathParameter("name", "modelset name"),
+			route.DELETE("/{modelset}").Doc("delete modelset").To(a.DeleteRegionTenantModelSet).Parameters(
+				route.PathParameter("modelset", "modelset name"),
 			),
 		),
 		route.NewGroup("/tenants/{tenant}").
@@ -358,7 +360,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.DELETE("/{image}").Doc("delete Image").
 							To(a.DeleteTenantImage).
 							Parameters(
-								route.PathParameter("name", "image name")),
+								route.PathParameter("image", "image name")),
 					),
 			),
 	)

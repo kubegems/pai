@@ -10,10 +10,10 @@ import (
 
 type Base struct {
 	Name        string    `json:"name" validate:"required,gt=3,lt=20"`
-	Creator     string    `json:"creator,omitempty"`
-	Description string    `json:"description,omitempty" validate:"required,gt=6"`
-	CreatedAt   time.Time `json:"createdAt,omitempty"`
-	UpdatedAt   time.Time `json:"updatedAt,omitempty"`
+	Creator     string    `json:"creator"`
+	Description string    `json:"description"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
 func (b *Base) SetCreator(username string) {

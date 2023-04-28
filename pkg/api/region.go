@@ -26,7 +26,7 @@ func (a *API) CreateRegion(req *restful.Request, resp *restful.Response) {
 		response.Error(resp, err)
 		return
 	}
-	if err := a.service.CreateRegion(req.Request.Context(), region.Name); err != nil {
+	if err := a.service.CreateRegion(req.Request.Context(), region); err != nil {
 		response.Error(resp, err)
 		return
 	}

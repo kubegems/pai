@@ -3,6 +3,7 @@
 -- create region table
 create table if not exists regions (
     name varchar(255) not null,
+    cluster_name varchar(255) not null,
     description varchar(255),
     creator varchar(255) not null,
     created_at timestamp,
@@ -120,7 +121,7 @@ create table if not exists audit_logs (
     resource varchar(255) not null,
     resource_name varchar(255) not null,
     operation_time timestamp not null,
-    latency int,
+    latency bigint,
     metadata json, -- json metadata
     request json, -- json request
     response json, -- json response

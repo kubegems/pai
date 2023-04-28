@@ -25,10 +25,11 @@ const (
 
 type StorageSet struct {
 	Base     `json:",inline"`
-	Region   string `json:"region" validate:"required"`
-	Tenant   string `json:"tenant" validate:"required"`
-	Capacity string `json:"capacity" validate:"required,disksize"`
-	Status   string `json:"status"`
+	Region   string            `json:"region" validate:"required"`
+	Tenant   string            `json:"tenant" validate:"required"`
+	Capacity string            `json:"capacity" validate:"required,disksize"`
+	Labels   map[string]string `json:"labels"`
+	Status   string            `json:"status"`
 }
 
 func (s *StorageSet) GetTenant() string {
