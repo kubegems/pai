@@ -5,59 +5,17 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"reflect"
 	"strings"
 
 	"github.com/go-logr/logr"
 	gomysql "github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jinzhu/inflection"
 	"github.com/lib/pq"
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"kubegems.io/pai/pkg/storage/migrations"
 )
-
-const (
-	DBDriverPostgres = "postgres"
-	DBDriverMySQL    = "mysql"
-)
-
-type Options struct {
-	Addr     string `json:"addr" description:"database host addr"`
-	Driver   string `json:"driver" description:"databse driver, mysql or postgres"`
-	Username string `json:"username" description:"database username"`
-	Password string `json:"password" description:"database password"`
-	Database string `json:"database" description:"database to use"`
-}
-
-// ConnectionString returns the connection string for the database without the driver schema.
-// for mysql, it returns "user:password@tcp(host:port)/database".
-// for postgres, it returns "user:password@host:port/database".
-func (o *Options) ConnectionString() string {
-	switch o.Driver {
-	case DBDriverMySQL:
-		return fmt.Sprintf("mysql://%s:%s@tcp(%s)/%s?parseTime=True&loc=UTC", o.Username, o.Password, o.Addr, o.Database)
-	case DBDriverPostgres:
-		if o.Database == "" {
-			return fmt.Sprintf("postgres://%s:%s@%s?timezone=UTC&sslmode=disable", o.Username, o.Password, o.Addr)
-		}
-		return fmt.Sprintf("postgres://%s:%s@%s/%s?timezone=UTC&sslmode=disable", o.Username, o.Password, o.Addr, o.Database)
-	default:
-		return ""
-	}
-}
-
-func NewDefaultOptions() *Options {
-	return &Options{
-		Addr:     "postgres:5432",
-		Username: "postgres",
-		Password: "",
-		Driver:   "postgres",
-		Database: "kubegems-pai",
-	}
-}
 
 var _ Storage = &GormStorage{}
 
@@ -160,11 +118,7 @@ func (s *GormStorage) Delete(ctx context.Context, name string, into any) error {
 
 func (s *GormStorage) fromCondition(ctx context.Context, example any) *gorm.DB {
 	db := s.db
-	tablename, err := tableNameOf(example)
-	if err != nil {
-		db.AddError(err)
-		return db
-	}
+	tablename := TableName(example)
 	for _, cond := range s.conditions {
 		switch cond.Op {
 		case ConditionOperatorEqual:
@@ -182,28 +136,20 @@ func (s *GormStorage) fromCondition(ctx context.Context, example any) *gorm.DB {
 	return s.db.Table(tablename)
 }
 
-func tableNameOf(example any) (string, error) {
-	if tablenamed, ok := example.(interface{ TableName() string }); ok {
-		return tablenamed.TableName(), nil
-	}
-
-	t := reflect.Indirect(reflect.ValueOf(example)).Type()
-	for t.Kind() == reflect.Ptr || t.Kind() == reflect.Slice {
-		t = t.Elem()
-	}
-	if t.Kind() != reflect.Struct {
-		return "", fmt.Errorf("unsupported type %s.%s", t.PkgPath(), t.Name())
-	}
-	if t.Name() == "" {
-		return "", fmt.Errorf("unsupported type %s.%s", t.PkgPath(), t.Name())
-	}
-	return inflection.Plural(strings.ToLower(t.Name())), nil
-}
-
 func mapGormError(err error) error {
 	if err == nil {
 		return nil
 	}
+	switch err {
+	case gorm.ErrRecordNotFound:
+		return NewStorageError(ErrNotFound, err)
+	case gorm.ErrDuplicatedKey:
+		return NewStorageError(ErrAlreadyExists, err)
+	}
+	return mapMysqlErr(err)
+}
+
+func mapMysqlErr(err error) error {
 	mysqle := &gomysql.MySQLError{}
 	if errors.As(err, &mysqle) {
 		switch mysqle.Number {
@@ -214,12 +160,6 @@ func mapGormError(err error) error {
 		default:
 			return NewStorageError(ErrInvalid, err)
 		}
-	}
-	switch err {
-	case gorm.ErrRecordNotFound:
-		return NewStorageError(ErrNotFound, err)
-	case gorm.ErrDuplicatedKey:
-		return NewStorageError(ErrAlreadyExists, err)
 	}
 	return err
 }

@@ -47,8 +47,16 @@ func Run(ctx context.Context, options *Options) error {
 	if err != nil {
 		return fmt.Errorf("failed to create storage: %w", err)
 	}
+	sqldb, err := s.InnerDB().DB()
+	if err != nil {
+		return fmt.Errorf("failed to get db: %w", err)
+	}
+	strg, err := storage.NewSqlxStorageFromDB(sqldb, options.Database)
+	if err != nil {
+		return fmt.Errorf("failed to create storage: %w", err)
+	}
 	kubegemsregionsclients := regions.NewKubegemsClients(options.Kubegems.Addr)
-	service := service.NewService(s, kubegemsregionsclients)
+	service := service.NewService(strg, kubegemsregionsclients)
 	api := NewAPI(service)
 
 	apiprefix := "/v1"
@@ -75,7 +83,7 @@ func Run(ctx context.Context, options *Options) error {
 	}
 
 	// audit
-	auditSink := auth.NewCachedAuditSink(ctx, NewStorageAuditSink(ctx, s), -1)
+	auditSink := auth.NewCachedAuditSink(ctx, NewStorageAuditSink(ctx, strg), -1)
 	auditor := auth.NewSimpleAuditor(apiprefix, auth.NewDefaultAuditOptions())
 	handler = auth.NewHTTPAuditorHandler(auditor, auditSink, handler)
 
@@ -191,7 +199,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.GET("").Doc("list codesets").
 							To(a.ListReginTenantCodeSets).
 							Parameters(
-								route.QueryParameter("search", "search codeset by name")).
+								route.QueryParameter("search", "search codeset by name").Optional()).
 							Response([]CodeSet{}).
 							Paged(),
 						route.GET("/{codeset}").Doc("get codeset").
@@ -215,7 +223,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.GET("").Doc("list datasets").
 							To(a.ListRegionTenantDataSets).
 							Parameters(
-								route.QueryParameter("search", "search dataset by name")).
+								route.QueryParameter("search", "search dataset by name").Optional()).
 							Response([]DataSet{}).
 							Paged(),
 						route.GET("/{dataset}").Doc("get dataset").
@@ -239,7 +247,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.GET("").Doc("list modelsets").
 							To(a.ListRegionTenantModelSets).
 							Parameters(
-								route.QueryParameter("search", "search modelset by name")).
+								route.QueryParameter("search", "search modelset by name").Optional()).
 							Paged().
 							Response([]ModelSet{}),
 						route.GET("/{modelset}").Doc("get modelset").
@@ -307,18 +315,9 @@ func (a *API) RegisterRoute(r *route.Group) {
 					Paged().
 					Response([]DataSet{}).
 					Parameters(
-						route.QueryParameter("search", "search dataset by name"),
+						route.QueryParameter("search", "search dataset by name").Optional(),
 					),
 				route.GET("/{dataset}").Doc("get dataset").To(a.GetRegionTenantDataSet).Response(DataSet{}).Parameters(
-					route.PathParameter("dataset", "dataset name"),
-				),
-				route.PUT("/{dataset}").Doc("create or update dataset").To(a.CreateUpdateRegionTenantDataSet).
-					Response(DataSet{}).
-					Parameters(
-						route.PathParameter("dataset", "dataset name"),
-						route.BodyParameter("dataset", DataSet{}),
-					),
-				route.DELETE("/{dataset}").Doc("delete dataset").To(a.DeleteRegionTenantDataSet).Parameters(
 					route.PathParameter("dataset", "dataset name"),
 				),
 			),
@@ -327,18 +326,9 @@ func (a *API) RegisterRoute(r *route.Group) {
 				Paged().
 				Response([]ModelSet{}).
 				Parameters(
-					route.QueryParameter("search", "search modelset by name"),
+					route.QueryParameter("search", "search modelset by name").Optional(),
 				),
 			route.GET("/{modelset}").Doc("get modelset").To(a.GetRegionTenantModelSet).Response(ModelSet{}).Parameters(
-				route.PathParameter("modelset", "modelset name"),
-			),
-			route.PUT("/{modelset}").Doc("create or update modelset").To(a.CreateUpdateRegionTenantModelSet).
-				Response(ModelSet{}).
-				Parameters(
-					route.PathParameter("modelset", "modelset name"),
-					route.BodyParameter("modelset", ModelSet{}),
-				),
-			route.DELETE("/{modelset}").Doc("delete modelset").To(a.DeleteRegionTenantModelSet).Parameters(
 				route.PathParameter("modelset", "modelset name"),
 			),
 		),

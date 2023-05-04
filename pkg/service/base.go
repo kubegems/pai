@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"reflect"
 	"time"
 
 	"kubegems.io/pai/pkg/regions"
@@ -55,7 +56,8 @@ func applyStorage(ctx context.Context, s storage.Storage, name string, data any)
 	if val, ok := data.(interface{ SetCreator(string) }); ok {
 		val.SetCreator(UsernameFromContext(ctx))
 	}
-	if err := s.Get(ctx, name, data); err != nil {
+	exists := reflect.New(reflect.TypeOf(data)).Interface()
+	if err := s.Get(ctx, name, exists); err != nil {
 		if !storage.IsNotFound(err) {
 			return err
 		}

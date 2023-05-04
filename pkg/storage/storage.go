@@ -70,6 +70,7 @@ const (
 	ErrNotFound      StorageErrorReason = "not found"
 	ErrAlreadyExists StorageErrorReason = "already exists"
 	ErrInvalid       StorageErrorReason = "invalid"
+	ErrInternal      StorageErrorReason = "internal"
 )
 
 type StorageError struct {
@@ -91,4 +92,44 @@ func IsNotFound(err error) bool {
 		return e.Reason == ErrNotFound
 	}
 	return false
+}
+
+const (
+	DBDriverPostgres = "postgres"
+	DBDriverMySQL    = "mysql"
+)
+
+type Options struct {
+	Addr     string `json:"addr" description:"database host addr"`
+	Driver   string `json:"driver" description:"databse driver, mysql or postgres"`
+	Username string `json:"username" description:"database username"`
+	Password string `json:"password" description:"database password"`
+	Database string `json:"database" description:"database to use"`
+}
+
+// ConnectionString returns the connection string for the database without the driver schema.
+// for mysql, it returns "user:password@tcp(host:port)/database".
+// for postgres, it returns "user:password@host:port/database".
+func (o *Options) ConnectionString() string {
+	switch o.Driver {
+	case DBDriverMySQL:
+		return fmt.Sprintf("mysql://%s:%s@tcp(%s)/%s?parseTime=True&loc=UTC", o.Username, o.Password, o.Addr, o.Database)
+	case DBDriverPostgres:
+		if o.Database == "" {
+			return fmt.Sprintf("postgres://%s:%s@%s?timezone=UTC&sslmode=disable", o.Username, o.Password, o.Addr)
+		}
+		return fmt.Sprintf("postgres://%s:%s@%s/%s?timezone=UTC&sslmode=disable", o.Username, o.Password, o.Addr, o.Database)
+	default:
+		return ""
+	}
+}
+
+func NewDefaultOptions() *Options {
+	return &Options{
+		Addr:     "postgres:5432",
+		Username: "postgres",
+		Password: "",
+		Driver:   "postgres",
+		Database: "kubegems-pai",
+	}
 }

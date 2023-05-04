@@ -13,6 +13,7 @@ require (
 	github.com/golang-migrate/migrate/v4 v4.15.2
 	github.com/jackc/pgx/v5 v5.3.0
 	github.com/jinzhu/inflection v1.0.0
+	github.com/jmoiron/sqlx v1.3.5
 	github.com/lib/pq v1.10.5
 	github.com/spf13/cobra v1.7.0
 	gorm.io/datatypes v1.0.2
@@ -23,7 +24,7 @@ require (
 	k8s.io/apimachinery v0.26.1
 	k8s.io/client-go v12.0.0+incompatible
 	k8s.io/component-helpers v0.23.6
-	kubegems.io/kubegems v1.23.9-0.20230427093620-1d19ea32bc73
+	kubegems.io/kubegems v1.23.9-0.20230428051628-7ea3248da6d2
 	sigs.k8s.io/controller-runtime v0.13.1
 	volcano.sh/apis v1.7.0
 )

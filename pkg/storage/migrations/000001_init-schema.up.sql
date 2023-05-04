@@ -125,6 +125,7 @@ create table if not exists audit_logs (
     metadata json, -- json metadata
     request json, -- json request
     response json, -- json response
+    status_code int, -- http status code
     created_at timestamp
 );
 

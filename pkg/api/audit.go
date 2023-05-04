@@ -15,18 +15,19 @@ func NewStorageAuditSink(ctx context.Context, s storage.Storage) auth.AuditSink 
 }
 
 type ReformatedAuditLog struct {
-	Username      string         `json:"username,omitempty"`
-	Action        string         `json:"action,omitempty"`
-	Tenant        string         `json:"tenant,omitempty"`
-	Region        string         `json:"region,omitempty"`
-	Resource      string         `json:"resource,omitempty"`
-	ResourceName  string         `json:"resourceName,omitempty"`
-	OperationTime time.Time      `json:"operationTime,omitempty"`
-	Latency       int64          `json:"latency,omitempty"` // ms
-	Request       datatypes.JSON `json:"request,omitempty"`
-	Response      datatypes.JSON `json:"response,omitempty"`
-	Metadata      datatypes.JSON `json:"metadata,omitempty"`
-	CreatedAt     time.Time      `json:"createdAt,omitempty"`
+	Username      string                  `json:"username,omitempty"`
+	Action        string                  `json:"action,omitempty"`
+	Tenant        string                  `json:"tenant,omitempty"`
+	Region        string                  `json:"region,omitempty"`
+	Resource      string                  `json:"resource,omitempty"`
+	ResourceName  string                  `json:"resourceName,omitempty"`
+	OperationTime time.Time               `json:"operationTime,omitempty"`
+	Latency       int64                   `json:"latency,omitempty"` // ms
+	Request       auth.AuditRequest       `json:"request,omitempty"`
+	Response      auth.AuditResponse      `json:"response,omitempty"`
+	StatusCode    int                     `json:"statusCode,omitempty"`
+	Metadata      auth.AuditExtraMetadata `json:"metadata,omitempty"`
+	CreatedAt     time.Time               `json:"createdAt,omitempty"`
 }
 
 func (r ReformatedAuditLog) TableName() string {
@@ -43,11 +44,11 @@ func (g *StorageAuditSink) Save(log *auth.AuditLog) error {
 	for _, parent := range log.Parents {
 		switch parent.Resource {
 		case "tenants":
-			if tenent != "" {
+			if tenent == "" {
 				tenent = parent.Name
 			}
 		case "regions":
-			if region != "" {
+			if region == "" {
 				region = parent.Name
 			}
 		}
@@ -61,9 +62,10 @@ func (g *StorageAuditSink) Save(log *auth.AuditLog) error {
 		ResourceName:  log.Name,
 		OperationTime: log.StartTime,
 		Latency:       log.EndTime.Sub(log.StartTime).Microseconds(),
-		Request:       toRawBytes(log.Request),
-		Response:      toRawBytes(log.Response),
-		Metadata:      toRawBytes(log.Metadata),
+		StatusCode:    log.Response.StatusCode,
+		Request:       log.Request,
+		Response:      log.Response,
+		Metadata:      log.Metadata,
 	}
 	return g.s.Create(g.ctx, "", formatedLog)
 }
