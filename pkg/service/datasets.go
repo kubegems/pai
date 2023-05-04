@@ -24,6 +24,12 @@ func (m *CoreService) ListDatasets(ctx context.Context, region string, tenant st
 	return list, nil
 }
 
+func (m *CoreService) CreateDataset(ctx context.Context, region string, tenant string, dataset *DataSet) error {
+	dataset.Region = region
+	dataset.Tenant = tenant
+	return m.onRT(region, tenant).Create(ctx, dataset.Name, dataset)
+}
+
 func (m *CoreService) ApplyDataset(ctx context.Context, region string, tenant string, dataset *DataSet) error {
 	dataset.Region = region
 	dataset.Tenant = tenant

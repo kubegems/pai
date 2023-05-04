@@ -207,7 +207,12 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Parameters(
 								route.PathParameter("codeset", "codeset name")).
 							Response(CodeSet{}),
-						route.PUT("/{codeset}").Doc("create or update codeset").
+						route.POST("").Doc("create codeset").
+							To(a.CreateRegionTenantCodeSet).
+							Parameters(
+								route.BodyParameter("codeset", CodeSet{})).
+							Response(CodeSet{}),
+						route.PUT("/{codeset}").Doc("update codeset").
 							To(a.CreateUpdateRegionTenantCodeSet).
 							Parameters(
 								route.PathParameter("codeset", "codeset name"),
@@ -231,7 +236,12 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Response(DataSet{}).
 							Parameters(
 								route.PathParameter("dataset", "dataset name")),
-						route.PUT("/{dataset}").Doc("create or update dataset").
+						route.POST("").Doc("create dataset").
+							To(a.CreateRegionTenantDataSet).
+							Response(DataSet{}).
+							Parameters(
+								route.BodyParameter("dataset", DataSet{})),
+						route.PUT("/{dataset}").Doc("update dataset").
 							To(a.CreateUpdateRegionTenantDataSet).
 							Response(DataSet{}).
 							Parameters(
@@ -255,7 +265,12 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Parameters(
 								route.PathParameter("modelset", "modelset name")).
 							Response(ModelSet{}),
-						route.PUT("/{modelset}").Doc("create or update modelset").
+						route.POST("").Doc("create modelset").
+							To(a.CreateRegionTenantModelSet).
+							Parameters(
+								route.BodyParameter("modelset", ModelSet{})).
+							Response(ModelSet{}),
+						route.PUT("/{modelset}").Doc("update modelset").
 							To(a.CreateUpdateRegionTenantModelSet).
 							Parameters(
 								route.PathParameter("modelset", "modelset name"),
@@ -271,6 +286,11 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.GET("").Doc("list jobs").
 							To(a.ListRegionTenantJobs).
 							Paged().
+							Response(Job{}),
+						route.POST("").Doc("create job").
+							To(a.CreateRegionTenantJob).
+							Parameters(
+								route.BodyParameter("job", Job{})).
 							Response(Job{}),
 						route.GET("/{job}").Doc("get job").
 							To(a.GetRegionTenantJob).

@@ -28,6 +28,13 @@ func (m *CoreService) ListCodesets(ctx context.Context, region string, tenant st
 	return list, err
 }
 
+func (m *CoreService) CreateCodeset(ctx context.Context, region string, tenant string, codeset *CodeSet) error {
+	// validate codeset config
+	codeset.Region = region
+	codeset.Tenant = tenant
+	return m.onRT(region, tenant).Create(ctx, codeset.Name, codeset)
+}
+
 func (m *CoreService) ApplyCodeset(ctx context.Context, region string, tenant string, codeset *CodeSet) error {
 	// validate codeset config
 	codeset.Region = region

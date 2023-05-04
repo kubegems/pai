@@ -18,6 +18,20 @@ func (a *API) ListRegionTenantModelSets(req *restful.Request, resp *restful.Resp
 	response.OK(resp, modelsets)
 }
 
+func (a *API) CreateRegionTenantModelSet(req *restful.Request, resp *restful.Response) {
+	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
+	modelset := &ModelSet{}
+	if err := req.ReadEntity(modelset); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	if err := a.service.CreateModelset(req.Request.Context(), region, tenant, modelset); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, modelset)
+}
+
 func (a *API) CreateUpdateRegionTenantModelSet(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
 	modelset := &ModelSet{}

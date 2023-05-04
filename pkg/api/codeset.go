@@ -19,6 +19,20 @@ func (a *API) ListReginTenantCodeSets(req *restful.Request, resp *restful.Respon
 	response.OK(resp, list)
 }
 
+func (a *API) CreateRegionTenantCodeSet(req *restful.Request, resp *restful.Response) {
+	region, tentant := req.PathParameter("region"), req.PathParameter("tenant")
+	codeset := &CodeSet{}
+	if err := req.ReadEntity(codeset); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	if err := a.service.CreateCodeset(req.Request.Context(), region, tentant, codeset); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, codeset)
+}
+
 func (a *API) CreateUpdateRegionTenantCodeSet(req *restful.Request, resp *restful.Response) {
 	region, tentant := req.PathParameter("region"), req.PathParameter("tenant")
 	codeset := &CodeSet{}

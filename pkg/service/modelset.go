@@ -40,6 +40,12 @@ func (m *CoreService) ListModelsets(ctx context.Context, region string, tenant s
 	return list, nil
 }
 
+func (m *CoreService) CreateModelset(ctx context.Context, region string, tenant string, modelset *ModelSet) error {
+	modelset.Region = region
+	modelset.Tenant = tenant
+	return m.onRT(region, tenant).Create(ctx, modelset.Name, modelset)
+}
+
 func (m *CoreService) ApplyModelset(ctx context.Context, region string, tenant string, modelset *ModelSet) error {
 	modelset.Region = region
 	modelset.Tenant = tenant
