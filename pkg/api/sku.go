@@ -8,10 +8,11 @@ import (
 
 // SKU 为平台预设的资源单元
 type SKU struct {
-	Base      `json:",inline"`
-	Resources corev1.ResourceList `json:"resources" validate:"required"`
-	FLOPS     resource.Quantity   `json:"flops"`
-	Price     float32             `json:"price" validate:"required,gt=0"` // unit price per hour
+	Base        `json:",inline"`
+	Resources   corev1.ResourceList `json:"resources" validate:"required"`
+	FLOPS       resource.Quantity   `json:"flops"`
+	Price       float32             `json:"price" validate:"required,gt=0"` // unit price per hour
+	Accelerator string              `json:"accelerator"`
 }
 
 func (a *API) ListRegionSKUs(req *restful.Request, resp *restful.Response) {
