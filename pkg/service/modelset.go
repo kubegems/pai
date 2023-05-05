@@ -5,7 +5,6 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 type ModelSet struct {
@@ -23,6 +22,7 @@ type ModelSetExtraInfo struct {
 
 type FromHuggingface struct {
 	Name        string `json:"name" validate:"required"`
+	Revision    string `json:"revision"`
 	Kind        string `json:"kind" validate:"oneof='model dataset'"`
 	AccessToken string `json:"accesstoken"`
 }
@@ -69,36 +69,31 @@ func (m *CoreService) DeleteModelset(ctx context.Context, region string, tenant 
 
 func (hg *FromHuggingface) container() *v1.Container {
 	return &v1.Container{
-		Name:  "init-huggingface",
-		Image: InitDataFromHuggingfaceImage,
-		Resources: v1.ResourceRequirements{
-			Limits: v1.ResourceList{
-				v1.ResourceCPU:    resource.MustParse("500m"),
-				v1.ResourceMemory: resource.MustParse("500Mi"),
-			},
-			Requests: v1.ResourceList{
-				v1.ResourceCPU:    resource.MustParse("500m"),
-				v1.ResourceMemory: resource.MustParse("500Mi"),
-			},
-		},
+		Name:      ContainerNameInitHuggingface,
+		Image:     InitDataFromHuggingfaceImage,
+		Resources: commonResource,
 		Env: []v1.EnvVar{
 			{
-				Name:  "DATA-KIND",
+				Name:  EnvKeyHuggingfaceKind,
 				Value: hg.Kind,
 			},
 			{
-				Name:  "DATA-MODEL",
+				Name:  EnvKeyHuggingfaceName,
 				Value: hg.Name,
 			},
 			{
-				Name:  "DATA-TOKEN",
+				Name:  EnvKeyHuggingfaceRev,
+				Value: hg.Revision,
+			},
+			{
+				Name:  EnvKeyHuggingfaceToken,
 				Value: hg.AccessToken,
 			},
 		},
 		VolumeMounts: []v1.VolumeMount{
 			{
-				Name:      "datas",
-				MountPath: "/datas",
+				Name:      CommonDataVolumeName,
+				MountPath: CommonDataVolumePath,
 			},
 		},
 	}
@@ -106,32 +101,23 @@ func (hg *FromHuggingface) container() *v1.Container {
 
 func (furl *FromURL) container() *v1.Container {
 	return &v1.Container{
-		Name:  "init-url",
-		Image: InitDataFromURLImage,
-		Resources: v1.ResourceRequirements{
-			Limits: v1.ResourceList{
-				v1.ResourceCPU:    resource.MustParse("500m"),
-				v1.ResourceMemory: resource.MustParse("500Mi"),
-			},
-			Requests: v1.ResourceList{
-				v1.ResourceCPU:    resource.MustParse("500m"),
-				v1.ResourceMemory: resource.MustParse("500Mi"),
-			},
-		},
+		Name:      ContainerNameInitURL,
+		Image:     InitDataFromURLImage,
+		Resources: commonResource,
 		Env: []v1.EnvVar{
 			{
-				Name:  "DATA-FORMAT",
+				Name:  EnvKeyDataFMT,
 				Value: furl.Format,
 			},
 			{
-				Name:  "DATA-URL",
+				Name:  EnvKeyDataURL,
 				Value: furl.URL,
 			},
 		},
 		VolumeMounts: []v1.VolumeMount{
 			{
-				Name:      "datas",
-				MountPath: "/datas",
+				Name:      CommonDataVolumeName,
+				MountPath: CommonDataVolumePath,
 			},
 		},
 	}
@@ -152,6 +138,6 @@ func (ms *ModelSet) genInitDataJob() *batchv1.Job {
 		return nil
 	}
 	job.Spec.Template.Spec.Volumes = append(job.Spec.Template.Spec.Volumes, ms.pvcVolume())
-	job.SetName("init-data-" + ms.pvcName())
+	job.SetName(JobPrefixInitModelSet + ms.pvcName())
 	return job
 }

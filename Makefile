@@ -57,7 +57,7 @@ build: ## Build local binary.
 	$(call go-build,linux,arm64)
 
 image: ## Build local container image.
-	docker build -t kubegems/kubegems-pai:$(IMAGE_TAG) --load -f Dockerfile ${BIN_DIR}
+	docker buildx build -t kubegems/kubegems-pai:$(IMAGE_TAG) --load -f Dockerfile ${BIN_DIR}
 
 .PHONY: helm
 helm: ## Package helm chart.
@@ -71,7 +71,7 @@ release: release-image release-helm ## Release image and helm chart.
 
 PLATFORM?=linux/amd64,linux/arm64
 release-image: build ## Build multi platform container image and push.
-	docker build --platform=${PLATFORM} --push -t ${IMAGE_REGISTRY}/kubegems/kubegems-pai:$(IMAGE_TAG) -f Dockerfile ${BIN_DIR}
+	docker buildx build --platform=${PLATFORM} --push -t ${IMAGE_REGISTRY}/kubegems/kubegems-pai:$(IMAGE_TAG) -f Dockerfile ${BIN_DIR}
 
 HELM_REPO_USERNAME?=kubegems
 HELM_REPO_PASSWORD?=

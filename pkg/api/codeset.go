@@ -36,7 +36,7 @@ func (a *API) CreateRegionTenantCodeSet(req *restful.Request, resp *restful.Resp
 func (a *API) CreateUpdateRegionTenantCodeSet(req *restful.Request, resp *restful.Response) {
 	region, tentant := req.PathParameter("region"), req.PathParameter("tenant")
 	codeset := &CodeSet{}
-	if err := req.ReadEntity(codeset); err != nil {
+	if err := ReadEntityWithValidateCtx(req, codeset); err != nil {
 		response.Error(resp, err)
 		return
 	}

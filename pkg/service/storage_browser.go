@@ -21,7 +21,57 @@ const (
 	InitDataFromHuggingfaceImage = "harbor.cloudminds.com/library/inithuggingface"
 	InitDataFromURLImage         = "harbor.cloudminds.com/library/initdataurl"
 	InitCodeRepoImage            = "harbor.cloudminds.com/library/initrepo"
+
+	EnvKeyJobType          = "PAI_JOB_TYPE"
+	EnvKeyHuggingfaceKind  = "PAI_HF_KIND"
+	EnvKeyHuggingfaceName  = "PAI_HF_NAME"
+	EnvKeyHuggingfaceRev   = "PAI_HF_REV"
+	EnvKeyHuggingfaceToken = "PAI_HF_TOKEN"
+	EnvKeyDataURL          = "PAI_DATA_URL"
+	EnvKeyDataFMT          = "PAI_DATA_FMT"
+	EnvKeyRepoURL          = "PAI_REPO_URL"
+	EnvKeyRepoREV          = "PAI_REPO_REV"
+	EnvKeyRepoUser         = "PAI_REPO_USER"
+	EnvKeyRepoPass         = "PAI_REPO_PASS"
+
+	// 数据初始化job使用以下固定的卷名字和路径
+	CommonDataVolumeName = "pai-datas"
+	CommonDataVolumePath = "/datas"
+
+	// job中固定的容器名字
+	ContainerNameInitRepo        = "init-repo"
+	ContainerNameInitHuggingface = "init-from-hg"
+	ContainerNameInitURL         = "init-from-url"
+	ContainerNameBrowser         = "file-browser"
+
+	// job的名字前缀
+	JobPrefixInitCodeSet  = "job-init-code-"
+	JobPrefixInitDataSet  = "job-init-dataset-"
+	JobPrefixInitModelSet = "job-init-model-"
+
+	// service 名字前缀
+	ServicePreifxBrwoser = "browser-svc-"
+
+	// pod名字前缀
+	PodNamePrefixBrowser = "browser-po-"
+
+	// pvc名字前缀
+	PVCNamePrefix = "pvc-"
+
+	// Selector label
+	PAIBrowserSelectorPvc = "kubegems.io/pai-storage-pvc"
 )
+
+var commonResource v1.ResourceRequirements = v1.ResourceRequirements{
+	Limits: v1.ResourceList{
+		v1.ResourceCPU:    resource.MustParse("500m"),
+		v1.ResourceMemory: resource.MustParse("500Mi"),
+	},
+	Requests: v1.ResourceList{
+		v1.ResourceCPU:    resource.MustParse("500m"),
+		v1.ResourceMemory: resource.MustParse("500Mi"),
+	},
+}
 
 type StorageSet struct {
 	Base     `json:",inline"`
@@ -101,12 +151,12 @@ func (ss *StorageSet) IsFileBrowserExist(ctx context.Context, cli client.Client)
 }
 
 func (ss *StorageSet) pvcName() string {
-	return "pvc-" + ss.Name
+	return PVCNamePrefix + ss.Name
 }
 
 func (ss *StorageSet) pvcVolume() v1.Volume {
 	return v1.Volume{
-		Name: "datas",
+		Name: CommonDataVolumeName,
 		VolumeSource: v1.VolumeSource{
 			PersistentVolumeClaim: &v1.PersistentVolumeClaimVolumeSource{
 				ClaimName: ss.pvcName(),
@@ -117,36 +167,27 @@ func (ss *StorageSet) pvcVolume() v1.Volume {
 
 func (ss *StorageSet) labels() map[string]string {
 	return map[string]string{
-		"gems-pai-storage": ss.Name,
+		PAIBrowserSelectorPvc: ss.pvcName(),
 	}
 }
 
 func (ss *StorageSet) podName() string {
-	return "browser-" + ss.Name
+	return PodNamePrefixBrowser + ss.Name
 }
 
 func (ss *StorageSet) serviceName() string {
-	return "browser-svc-" + ss.Name
+	return ServicePreifxBrwoser + ss.Name
 }
 
 func (ss *StorageSet) browserContainer() v1.Container {
 	return v1.Container{
-		Name:  "browser",
-		Image: FileBrowserImage,
-		Resources: v1.ResourceRequirements{
-			Limits: v1.ResourceList{
-				v1.ResourceCPU:    resource.MustParse("500m"),
-				v1.ResourceMemory: resource.MustParse("500Mi"),
-			},
-			Requests: v1.ResourceList{
-				v1.ResourceCPU:    resource.MustParse("500m"),
-				v1.ResourceMemory: resource.MustParse("500Mi"),
-			},
-		},
+		Name:      ContainerNameBrowser,
+		Image:     FileBrowserImage,
+		Resources: commonResource,
 		VolumeMounts: []v1.VolumeMount{
 			{
-				Name:      "datas",
-				MountPath: "/datas",
+				Name:      CommonDataVolumeName,
+				MountPath: CommonDataVolumePath,
 			},
 		},
 	}
@@ -185,8 +226,12 @@ func (ss *StorageSet) browserService() *v1.Service {
 }
 
 func (ss *StorageSet) genEmptyJob() *batchv1.Job {
+	var one int32 = 1
 	return &batchv1.Job{
 		Spec: batchv1.JobSpec{
+			Parallelism:  &one,
+			Completions:  &one,
+			BackoffLimit: &one,
 			Template: v1.PodTemplateSpec{
 				Spec: v1.PodSpec{
 					Containers: []v1.Container{},

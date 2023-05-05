@@ -66,6 +66,6 @@ func (ds *DataSet) genInitDataJob() *batchv1.Job {
 		return nil
 	}
 	job.Spec.Template.Spec.Volumes = append(job.Spec.Template.Spec.Volumes, ds.pvcVolume())
-	job.SetName("init-data-" + ds.pvcName())
+	job.SetName(JobPrefixInitDataSet + ds.pvcName())
 	return job
 }

@@ -35,7 +35,7 @@ func (a *API) CreateRegionTenantModelSet(req *restful.Request, resp *restful.Res
 func (a *API) CreateUpdateRegionTenantModelSet(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
 	modelset := &ModelSet{}
-	if err := req.ReadEntity(modelset); err != nil {
+	if err := ReadEntityWithValidateCtx(req, modelset); err != nil {
 		response.Error(resp, err)
 		return
 	}

@@ -5,7 +5,6 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 type CodeSet struct {
@@ -56,51 +55,33 @@ func (m *CoreService) DeleteCodeset(ctx context.Context, region string, tenant s
 	return m.onRT(region, tenant).Delete(ctx, name, &CodeSet{})
 }
 
-func (cs *CodeSet) GenerateInitJob() error {
-	if cs.CodeSetExtraInfo == nil {
-		return nil
-	}
-	// todo: create a job
-
-	return nil
-}
-
 func (codeextra *CodeSetExtraInfo) container() *v1.Container {
 	return &v1.Container{
-		Name:  "init-repo",
-		Image: InitCodeRepoImage,
-		Resources: v1.ResourceRequirements{
-			Limits: v1.ResourceList{
-				v1.ResourceCPU:    resource.MustParse("500m"),
-				v1.ResourceMemory: resource.MustParse("500Mi"),
-			},
-			Requests: v1.ResourceList{
-				v1.ResourceCPU:    resource.MustParse("500m"),
-				v1.ResourceMemory: resource.MustParse("500Mi"),
-			},
-		},
+		Name:      ContainerNameInitRepo,
+		Image:     InitCodeRepoImage,
+		Resources: commonResource,
 		Env: []v1.EnvVar{
 			{
-				Name:  "DATA-REPO",
+				Name:  EnvKeyRepoURL,
 				Value: codeextra.Repo,
 			},
 			{
-				Name:  "DATA-REV",
+				Name:  EnvKeyRepoREV,
 				Value: codeextra.Revision,
 			},
 			{
-				Name:  "DATA-USERNAME",
+				Name:  EnvKeyRepoUser,
 				Value: codeextra.Username,
 			},
 			{
-				Name:  "DATA-PASSWORD",
+				Name:  EnvKeyRepoPass,
 				Value: codeextra.Password,
 			},
 		},
 		VolumeMounts: []v1.VolumeMount{
 			{
-				Name:      "datas",
-				MountPath: "/datas",
+				Name:      CommonDataVolumeName,
+				MountPath: CommonDataVolumePath,
 			},
 		},
 	}
@@ -119,6 +100,6 @@ func (cs *CodeSet) genInitDataJob() *batchv1.Job {
 		return nil
 	}
 	job.Spec.Template.Spec.Volumes = append(job.Spec.Template.Spec.Volumes, cs.pvcVolume())
-	job.SetName("init-repo-" + cs.pvcName())
+	job.SetName(JobPrefixInitCodeSet + cs.pvcName())
 	return job
 }
