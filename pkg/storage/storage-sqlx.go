@@ -107,6 +107,11 @@ func (s *SqlxStorage) List(ctx context.Context, list any, options ...ListOption)
 	return mapSqlxErr(s.ScanAll(rows, list))
 }
 
+func (s *SqlxStorage) ListWithTotal(ctx context.Context, list any, total *int64, options ...ListOption) error {
+	// TODO:
+	return nil
+}
+
 func (s *SqlxStorage) Delete(ctx context.Context, name string, out any) error {
 	wherequery, whereargs := s.where(Condition{Key: "name", Op: ConditionOperatorEqual, Value: name})
 	table := TableName(out)

@@ -73,13 +73,15 @@ var commonResource v1.ResourceRequirements = v1.ResourceRequirements{
 	},
 }
 
+type Labels map[string]string
+
 type StorageSet struct {
 	Base     `json:",inline"`
-	Region   string            `json:"region" validate:"required"`
-	Tenant   string            `json:"tenant" validate:"required"`
-	Capacity string            `json:"capacity" validate:"required,disksize"`
-	Labels   map[string]string `json:"labels"`
-	Status   string            `json:"status"`
+	Region   string `json:"region" validate:"required"`
+	Tenant   string `json:"tenant" validate:"required"`
+	Capacity string `json:"capacity" validate:"required,disksize"`
+	Labels   Labels `json:"labels" gorm:"serializer:json"`
+	Status   string `json:"status"`
 }
 
 func (s *StorageSet) GetTenant() string {
@@ -97,6 +99,8 @@ type StoreObject interface {
 }
 
 func (m *CoreService) RunInitDataJob(ctx context.Context, storeObj StoreObject) error {
+	// todo：
+	return nil
 	cli, err := m.c.ClientOf(storeObj.GetRegion())
 	if err != nil {
 		return err

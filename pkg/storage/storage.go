@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+
+	"gorm.io/gorm"
+	"kubegems.io/kubegems/pkg/utils/httputil/request"
 )
 
 type Storage interface {
@@ -11,6 +15,7 @@ type Storage interface {
 	Get(ctx context.Context, name string, out any) error
 	Update(ctx context.Context, name string, in any) error
 	List(ctx context.Context, list any, options ...ListOption) error
+	ListWithTotal(ctx context.Context, list any, total *int64, options ...ListOption) error
 	Delete(ctx context.Context, name string, out any) error
 	On(conds ...Condition) Storage
 }
@@ -38,16 +43,64 @@ type ListOptions struct {
 	Search string
 }
 
-type ListOption func(*ListOptions)
-
-func WithPage(page int) ListOption {
-	return func(o *ListOptions) {
-		o.Page = page
+func (opts *ListOptions) Scopes() []func(db *gorm.DB) *gorm.DB {
+	scopes := opts.ScopesNoPager()
+	if pageSize := opts.scopePageSize(); pageSize != nil {
+		scopes = append(scopes, pageSize)
 	}
+	return scopes
 }
 
-func WithSize(size int) ListOption {
+func (opts *ListOptions) ScopesNoPager() []func(db *gorm.DB) *gorm.DB {
+	var ret []func(db *gorm.DB) *gorm.DB
+	if order := opts.scopeOrder(); order != nil {
+		ret = append(ret, order)
+	}
+	if search := opts.scopeSearch(); search != nil {
+		ret = append(ret, search)
+	}
+	return ret
+}
+
+func (opts *ListOptions) scopePageSize() func(db *gorm.DB) *gorm.DB {
+	if opts.Page > 0 && opts.Size > 0 {
+		return func(db *gorm.DB) *gorm.DB {
+			return db.Offset((opts.Page - 1) * opts.Size).Limit(opts.Size)
+		}
+	}
+	return nil
+}
+
+func (opts *ListOptions) scopeOrder() func(db *gorm.DB) *gorm.DB {
+	if opts.Order != "" {
+		if strings.HasPrefix(opts.Order, "-") {
+			return func(db *gorm.DB) *gorm.DB {
+				field := strings.TrimPrefix(opts.Order, "-")
+				return db.Order(field + " DESC")
+			}
+		} else {
+			return func(db *gorm.DB) *gorm.DB {
+				return db.Order(opts.Order + " ASC")
+			}
+		}
+	}
+	return nil
+}
+
+func (opts *ListOptions) scopeSearch() func(db *gorm.DB) *gorm.DB {
+	if opts.Search != "" {
+		return func(db *gorm.DB) *gorm.DB {
+			return db.Where("name like ?", fmt.Sprintf("%%%s%%", opts.Search))
+		}
+	}
+	return nil
+}
+
+type ListOption func(*ListOptions)
+
+func WithPageSize(page, size int) ListOption {
 	return func(o *ListOptions) {
+		o.Page = page
 		o.Size = size
 	}
 }
@@ -62,6 +115,20 @@ func WithSearch(search string) ListOption {
 	return func(o *ListOptions) {
 		o.Search = search
 	}
+}
+
+func WithListOptions(opt request.ListOptions) []ListOption {
+	var ret []ListOption
+	if opt.Page > 0 && opt.Size > 0 {
+		ret = append(ret, WithPageSize(opt.Page, opt.Size))
+	}
+	if opt.Search != "" {
+		ret = append(ret, WithSearch(opt.Search))
+	}
+	if opt.Sort != "" {
+		ret = append(ret, WithOrder(opt.Sort))
+	}
+	return ret
 }
 
 type StorageErrorReason string

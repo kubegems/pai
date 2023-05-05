@@ -4,11 +4,13 @@ import (
 	"context"
 
 	batchv1 "k8s.io/api/batch/v1"
+	"kubegems.io/kubegems/pkg/utils/httputil/request"
+	"kubegems.io/pai/pkg/storage"
 )
 
 type DataSet struct {
 	StorageSet       `json:",inline"`
-	DataSetExtraInfo *DataSetExtraInfo `json:"extra"`
+	DataSetExtraInfo *DataSetExtraInfo `json:"extra" gorm:"serializer:json"`
 }
 
 type DataSetExtraInfo struct {
@@ -16,12 +18,13 @@ type DataSetExtraInfo struct {
 	FromURL         *FromURL         `json:"fromURL,omitempty"`
 }
 
-func (m *CoreService) ListDatasets(ctx context.Context, region string, tenant string) ([]DataSet, error) {
+func (m *CoreService) ListDatasets(ctx context.Context, region string, tenant string, opts request.ListOptions) ([]DataSet, int64, error) {
 	list := []DataSet{}
-	if err := m.onRT(region, tenant).List(ctx, &list); err != nil {
-		return nil, err
+	var total int64
+	if err := m.onRT(region, tenant).ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {
+		return nil, total, err
 	}
-	return list, nil
+	return list, total, nil
 }
 
 func (m *CoreService) CreateDataset(ctx context.Context, region string, tenant string, dataset *DataSet) error {

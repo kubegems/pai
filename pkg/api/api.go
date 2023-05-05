@@ -43,20 +43,23 @@ type Kubegems struct {
 
 func Run(ctx context.Context, options *Options) error {
 	ctx = logr.NewContext(ctx, log.LogrLogger)
-	s, err := storage.NewGormStorage(ctx, options.Database)
+	var store storage.Storage
+	store, err := storage.NewGormStorage(ctx, options.Database)
 	if err != nil {
 		return fmt.Errorf("failed to create storage: %w", err)
 	}
-	sqldb, err := s.InnerDB().DB()
-	if err != nil {
-		return fmt.Errorf("failed to get db: %w", err)
-	}
-	strg, err := storage.NewSqlxStorageFromDB(sqldb, options.Database)
-	if err != nil {
-		return fmt.Errorf("failed to create storage: %w", err)
-	}
+	/*
+		sqldb, err := s.InnerDB().DB()
+		if err != nil {
+			return fmt.Errorf("failed to get db: %w", err)
+		}
+		strg, err := storage.NewSqlxStorageFromDB(sqldb, options.Database)
+		if err != nil {
+			return fmt.Errorf("failed to create storage: %w", err)
+		}
+	*/
 	kubegemsregionsclients := regions.NewKubegemsClients(options.Kubegems.Addr)
-	service := service.NewService(strg, kubegemsregionsclients)
+	service := service.NewService(store, kubegemsregionsclients)
 	api := NewAPI(service)
 
 	apiprefix := "/v1"
@@ -65,7 +68,8 @@ func Run(ctx context.Context, options *Options) error {
 
 	// authz
 	if false {
-		permChecker, err := auth.NewCasbinPermissionChecker(ctx, s.InnerDB())
+		gormStore := store.(*storage.GormStorage)
+		permChecker, err := auth.NewCasbinPermissionChecker(ctx, gormStore.InnerDB())
 		if err != nil {
 			return fmt.Errorf("create permission checker: %w", err)
 		}
@@ -83,7 +87,7 @@ func Run(ctx context.Context, options *Options) error {
 	}
 
 	// audit
-	auditSink := auth.NewCachedAuditSink(ctx, NewStorageAuditSink(ctx, strg), -1)
+	auditSink := auth.NewCachedAuditSink(ctx, NewStorageAuditSink(ctx, store), -1)
 	auditor := auth.NewSimpleAuditor(apiprefix, auth.NewDefaultAuditOptions())
 	handler = auth.NewHTTPAuditorHandler(auditor, auditSink, handler)
 

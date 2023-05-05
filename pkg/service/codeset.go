@@ -5,11 +5,13 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
+	"kubegems.io/kubegems/pkg/utils/httputil/request"
+	"kubegems.io/pai/pkg/storage"
 )
 
 type CodeSet struct {
 	StorageSet       `json:",inline"`
-	CodeSetExtraInfo *CodeSetExtraInfo `json:"extra"`
+	CodeSetExtraInfo *CodeSetExtraInfo `json:"extra"  gorm:"serializer:json"`
 }
 
 // 如果存在，存储卷创建的时候，同时创建initjob，克隆repo
@@ -21,10 +23,11 @@ type CodeSetExtraInfo struct {
 	Password string `json:"password"` // password or token
 }
 
-func (m *CoreService) ListCodesets(ctx context.Context, region string, tenant string) ([]CodeSet, error) {
+func (m *CoreService) ListCodesets(ctx context.Context, region string, tenant string, opts request.ListOptions) ([]CodeSet, int64, error) {
 	list := []CodeSet{}
-	err := m.onRT(region, tenant).List(ctx, &list)
-	return list, err
+	var total int64
+	err := m.onRT(region, tenant).ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...)
+	return list, total, err
 }
 
 func (m *CoreService) CreateCodeset(ctx context.Context, region string, tenant string, codeset *CodeSet) error {

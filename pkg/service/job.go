@@ -28,7 +28,7 @@ type Job struct {
 	Priotiry string    `json:"priority"  validate:"required"`
 	Queue    string    `json:"queue"  validate:"required"`
 	Type     string    `json:"type"  validate:"required"` // notebook or job
-	Config   JobConfig `json:"config"`
+	Config   JobConfig `json:"config"  gorm:"serializer:json"`
 }
 
 type JobConfig struct {

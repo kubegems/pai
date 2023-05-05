@@ -5,11 +5,13 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
+	"kubegems.io/kubegems/pkg/utils/httputil/request"
+	"kubegems.io/pai/pkg/storage"
 )
 
 type ModelSet struct {
 	StorageSet        `json:",inline"`
-	ModelSetExtraInfo *ModelSetExtraInfo `json:"extra"`
+	ModelSetExtraInfo *ModelSetExtraInfo `json:"extra" gorm:"serializer:json"`
 	Status            string             `json:"status"`
 }
 
@@ -32,12 +34,13 @@ type FromURL struct {
 	Format string `json:"format" validate:"oneof='raw tgz zip tar'"`
 }
 
-func (m *CoreService) ListModelsets(ctx context.Context, region string, tenant string) ([]ModelSet, error) {
+func (m *CoreService) ListModelsets(ctx context.Context, region string, tenant string, opts request.ListOptions) ([]ModelSet, int64, error) {
 	list := []ModelSet{}
-	if err := m.onRT(region, tenant).List(ctx, &list); err != nil {
-		return nil, err
+	var total int64
+	if err := m.onRT(region, tenant).ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {
+		return nil, total, err
 	}
-	return list, nil
+	return list, total, nil
 }
 
 func (m *CoreService) CreateModelset(ctx context.Context, region string, tenant string, modelset *ModelSet) error {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"github.com/emicklei/go-restful/v3"
+	"kubegems.io/kubegems/pkg/utils/httputil/request"
 	"kubegems.io/kubegems/pkg/utils/httputil/response"
 	"kubegems.io/pai/pkg/service"
 )
@@ -10,12 +11,19 @@ type DataSet = service.DataSet
 
 func (a *API) ListRegionTenantDataSets(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
-	list, err := a.service.ListDatasets(req.Request.Context(), region, tenant)
+	opts := request.GetListOptions(req.Request)
+	list, total, err := a.service.ListDatasets(req.Request.Context(), region, tenant, opts)
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, list)
+	v := response.Page[DataSet]{
+		Total: int64(total),
+		List:  list,
+		Page:  int64(opts.Page),
+		Size:  int64(opts.Size),
+	}
+	response.OK(resp, v)
 }
 
 func (a *API) CreateRegionTenantDataSet(req *restful.Request, resp *restful.Response) {

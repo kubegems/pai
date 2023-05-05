@@ -52,7 +52,7 @@ func NewGormStorage(ctx context.Context, options *Options) (*GormStorage, error)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database connection: %w", err)
 	}
-	return &GormStorage{db: db}, nil
+	return &GormStorage{db: db.Debug()}, nil
 }
 
 func createDatabaseIfNotExists(ctx context.Context, options *Options) error {
@@ -110,6 +110,17 @@ func (s *GormStorage) Update(ctx context.Context, name string, into any) error {
 
 func (s *GormStorage) List(ctx context.Context, list any, options ...ListOption) error {
 	return mapGormError(s.fromCondition(ctx, list).Find(list).Error)
+}
+
+func (s *GormStorage) ListWithTotal(ctx context.Context, list any, total *int64, options ...ListOption) error {
+	var opts ListOptions
+	for _, opt := range options {
+		opt(&opts)
+	}
+	if err := s.fromCondition(ctx, list).Scopes(opts.ScopesNoPager()...).Count(total).Error; err != nil {
+		return mapGormError(err)
+	}
+	return mapGormError(s.fromCondition(ctx, list).Scopes(opts.Scopes()...).Find(list).Error)
 }
 
 func (s *GormStorage) Delete(ctx context.Context, name string, into any) error {
