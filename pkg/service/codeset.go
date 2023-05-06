@@ -11,7 +11,7 @@ import (
 
 type CodeSet struct {
 	StorageSet `json:",inline"`
-	Extra      *CodeSetExtraInfo `json:"extra"  gorm:"serializer:json"`
+	Extra      *CodeSetExtraInfo `json:"extra"`
 }
 
 // 如果存在，存储卷创建的时候，同时创建initjob，克隆repo

@@ -11,7 +11,7 @@ import (
 
 type ModelSet struct {
 	StorageSet        `json:",inline"`
-	ModelSetExtraInfo *ModelSetExtraInfo `json:"extra" gorm:"serializer:json"`
+	ModelSetExtraInfo *ModelSetExtraInfo `json:"extra"`
 	Status            string             `json:"status"`
 }
 

@@ -10,7 +10,7 @@ type Image struct {
 	Image     string   `json:"image,omitempty"`
 	Public    bool     `json:"public,omitempty"` // public framework to all tenants
 	Framework string   `json:"framework,omitempty"`
-	Tags      []string `json:"tags,omitempty" gorm:"serializer:json"`
+	Tags      []string `json:"tags,omitempty"`
 }
 
 func (m *CoreService) ListPublicImages(ctx context.Context) ([]Image, error) {

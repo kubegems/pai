@@ -23,10 +23,10 @@ type ReformatedAuditLog struct {
 	ResourceName  string                  `json:"resourceName,omitempty"`
 	OperationTime time.Time               `json:"operationTime,omitempty"`
 	Latency       int64                   `json:"latency,omitempty"` // ms
-	Request       auth.AuditRequest       `json:"request,omitempty" gorm:"serializer:json"`
-	Response      auth.AuditResponse      `json:"response,omitempty" gorm:"serializer:json"`
+	Request       auth.AuditRequest       `json:"request,omitempty"`
+	Response      auth.AuditResponse      `json:"response,omitempty"`
 	StatusCode    int                     `json:"statusCode,omitempty"`
-	Metadata      auth.AuditExtraMetadata `json:"metadata,omitempty" gorm:"serializer:json"`
+	Metadata      auth.AuditExtraMetadata `json:"metadata,omitempty"`
 	CreatedAt     time.Time               `json:"createdAt,omitempty"`
 }
 
