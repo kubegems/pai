@@ -16,10 +16,11 @@ import (
 )
 
 type Options struct {
-	Listen   string            `json:"listen,omitempty" description:"listen address"`
-	Database *storage.Options  `json:"database,omitempty" description:"database options"`
-	Kubegems *Kubegems         `json:"kubegems,omitempty" description:"kubegems options"`
-	OIDC     *auth.OIDCOptions `json:"oidc,omitempty" description:"oidc options"`
+	Listen    string            `json:"listen,omitempty" description:"listen address"`
+	Database  *storage.Options  `json:"database,omitempty" description:"database options"`
+	Kubegems  *Kubegems         `json:"kubegems,omitempty" description:"kubegems options"`
+	OIDC      *auth.OIDCOptions `json:"oidc,omitempty" description:"oidc options"`
+	Namespace string            `json:"namespace,omitempty" description:"current namespace"`
 }
 
 func NewDefaultOptions() *Options {
@@ -43,23 +44,16 @@ type Kubegems struct {
 
 func Run(ctx context.Context, options *Options) error {
 	ctx = logr.NewContext(ctx, log.LogrLogger)
-	var store storage.Storage
 	store, err := storage.NewGormStorage(ctx, options.Database)
 	if err != nil {
 		return fmt.Errorf("failed to create storage: %w", err)
 	}
-	/*
-		sqldb, err := s.InnerDB().DB()
-		if err != nil {
-			return fmt.Errorf("failed to get db: %w", err)
-		}
-		strg, err := storage.NewSqlxStorageFromDB(sqldb, options.Database)
-		if err != nil {
-			return fmt.Errorf("failed to create storage: %w", err)
-		}
-	*/
-	kubegemsregionsclients := regions.NewKubegemsClients(options.Kubegems.Addr)
-	service := service.NewService(store, kubegemsregionsclients)
+	gormdb := store.InnerDB()
+
+	service := service.NewService(store,
+		regions.NewKubegemsClients(options.Kubegems.Addr),
+		&service.Options{Namespace: options.Namespace},
+	)
 	api := NewAPI(service)
 
 	apiprefix := "/v1"
@@ -68,8 +62,7 @@ func Run(ctx context.Context, options *Options) error {
 
 	// authz
 	if false {
-		gormStore := store.(*storage.GormStorage)
-		permChecker, err := auth.NewCasbinPermissionChecker(ctx, gormStore.InnerDB())
+		permChecker, err := auth.NewCasbinPermissionChecker(ctx, gormdb)
 		if err != nil {
 			return fmt.Errorf("create permission checker: %w", err)
 		}

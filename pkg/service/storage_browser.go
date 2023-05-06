@@ -80,7 +80,7 @@ type StorageSet struct {
 	Region   string `json:"region" validate:"required"`
 	Tenant   string `json:"tenant" validate:"required"`
 	Capacity string `json:"capacity" validate:"required,disksize"`
-	Labels   Labels `json:"labels" gorm:"serializer:json"`
+	Labels   Labels `json:"labels"`
 	Status   string `json:"status"`
 }
 

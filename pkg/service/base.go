@@ -21,13 +21,18 @@ func (b *Base) SetCreator(username string) {
 	b.Creator = username
 }
 
-type CoreService struct {
-	s storage.Storage
-	c regions.Clients
+type Options struct {
+	Namespace string
 }
 
-func NewService(s storage.Storage, c regions.Clients) *CoreService {
-	return &CoreService{s: s, c: c}
+type CoreService struct {
+	s       storage.Storage
+	c       regions.Clients
+	options *Options
+}
+
+func NewService(s storage.Storage, c regions.Clients, options *Options) *CoreService {
+	return &CoreService{s: s, c: c, options: options}
 }
 
 var usernamectxkey struct{}
@@ -56,7 +61,7 @@ func applyStorage(ctx context.Context, s storage.Storage, name string, data any)
 	if val, ok := data.(interface{ SetCreator(string) }); ok {
 		val.SetCreator(UsernameFromContext(ctx))
 	}
-	exists := reflect.New(reflect.TypeOf(data)).Interface()
+	exists := reflect.New(reflect.Indirect(reflect.ValueOf(data)).Type()).Interface()
 	if err := s.Get(ctx, name, exists); err != nil {
 		if !storage.IsNotFound(err) {
 			return err

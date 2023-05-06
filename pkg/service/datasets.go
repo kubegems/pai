@@ -10,7 +10,7 @@ import (
 
 type DataSet struct {
 	StorageSet       `json:",inline"`
-	DataSetExtraInfo *DataSetExtraInfo `json:"extra" gorm:"serializer:json"`
+	DataSetExtraInfo *DataSetExtraInfo `json:"extra"`
 }
 
 type DataSetExtraInfo struct {
