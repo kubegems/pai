@@ -34,11 +34,11 @@ mountPod:
   image: ""
   resources:
     limits:
-      cpu: 5000m
-      memory: 5Gi
-    requests:
       cpu: 1000m
       memory: 1Gi
+    requests:
+      cpu: 100m
+      memory: 128Mi
 gateway:
   replicas: 1
   username: root
@@ -52,11 +52,11 @@ gateway:
     metrics: 9567
   resources:
     limits:
-      cpu: 5000m
-      memory: 5Gi
-    requests:
       cpu: 1000m
       memory: 1Gi
+    requests:
+      cpu: 100m
+      memory: 128Mi
   ingress:
     host: "pai-explorer.kubegems.io"
     className: "nginx"

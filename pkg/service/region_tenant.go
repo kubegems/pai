@@ -2,19 +2,12 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math/rand"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
-	"github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/credentials"
-	"github.com/aws/aws-sdk-go-v2/service/s3"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	pluginv1beta1 "kubegems.io/kubegems/pkg/apis/plugins/v1beta1"
@@ -158,9 +151,6 @@ func (m *StorageApplyer) applyJuiceFSTenant(ctx context.Context, tenant string) 
 	if err != nil {
 		return nil, fmt.Errorf("unable to parse s3 base addr: %s", err)
 	}
-	if err := ensureS3Bucket(ctx, s3opts, tenant); err != nil {
-		return nil, err
-	}
 	juicesetting := JuicefsSettings{
 		Name:      tenant,
 		Namespace: m.namespace,
@@ -169,6 +159,7 @@ func (m *StorageApplyer) applyJuiceFSTenant(ctx context.Context, tenant string) 
 		Storage:   "s3",
 		AccessKey: s3opts.AccessKey,
 		SecretKey: s3opts.SecretKey,
+		// juicefs format s3 bucket automatically
 		Bucket: func() string {
 			if s3opts.PathStyle {
 				return s3baseaddr.JoinPath(tenant).String()
@@ -363,44 +354,4 @@ func (j JuicefsSettings) ToPlugin() *pluginv1beta1.Plugin {
 			},
 		},
 	}
-}
-
-func news3cli(ctx context.Context, options BaseS3Options) (*s3.Client, error) {
-	staticendpoint := aws.EndpointResolverWithOptionsFunc(func(_, region string, _ ...interface{}) (aws.Endpoint, error) {
-		return aws.Endpoint{URL: options.Addr}, nil
-	})
-	cfg, err := config.LoadDefaultConfig(ctx,
-		config.WithCredentialsProvider(
-			credentials.NewStaticCredentialsProvider(options.AccessKey, options.SecretKey, ""),
-		),
-		config.WithRegion(options.Region),
-		config.WithEndpointResolverWithOptions(staticendpoint),
-	)
-	if err != nil {
-		return nil, err
-	}
-	s3cli := s3.NewFromConfig(cfg, func(o *s3.Options) {
-		o.UsePathStyle = options.PathStyle
-	})
-	return s3cli, nil
-}
-
-func ensureS3Bucket(ctx context.Context, s3opts BaseS3Options, bucket string) error {
-	admincli, err := news3cli(ctx, s3opts)
-	if err != nil {
-		return fmt.Errorf("unable to create admin s3 client: %s", err)
-	}
-	if _, err = admincli.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(bucket)}); err != nil {
-		awsresperr := &awshttp.ResponseError{}
-		if errors.As(err, &awsresperr) && awsresperr.HTTPStatusCode() == http.StatusNotFound {
-			// bucket not exists, create it
-			_, err = admincli.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(bucket)})
-			if err != nil {
-				return fmt.Errorf("unable to create bucket: %s", err)
-			}
-		} else {
-			return fmt.Errorf("unable to check bucket: %s", err)
-		}
-	}
-	return nil
 }

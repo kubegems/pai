@@ -28,10 +28,21 @@ spec:
           command:
             - sh
             - -c
-            - juicefs format ${metaurl} ${name} --storage=${storage} --bucket=${bucket} --access-key=${access-key} --secret-key=${secret-key} {{ .Values.backend.formatOptions }}
+            - juicefs format ${metaurl} ${name} --storage=${storage} --bucket=${bucket} {{ .Values.backend.formatOptions }}
           envFrom:
             - secretRef:
                 name: {{ include "juicefs-tenant.secret.name" . }}
+          env:
+            - name: ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "juicefs-tenant.secret.name" . }}
+                  key: access-key
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "juicefs-tenant.secret.name" . }}
+                  key: secret-key
       containers:
         - name: gateway
           image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
