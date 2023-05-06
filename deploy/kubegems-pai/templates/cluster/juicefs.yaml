@@ -1,0 +1,12 @@
+apiVersion: plugins.kubegems.io/v1beta1
+kind: Plugin
+metadata:
+  name: juicefs-csi-driver
+  namespace: juicefs-system
+spec:
+  kind: helm
+  url: https://juicedata.github.io/charts
+  chart: juicefs-csi-driver
+  version: "0.15.0"
+  values:
+    storageClasses: [] # optional, default is empty

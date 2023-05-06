@@ -1,0 +1,142 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "juicefs-tenant.name" . }}-gateway
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  replicas: {{ .Values.gateway.replicas }}
+  selector:
+    matchLabels:
+      {{- include "juicefs-tenant.labels" . | nindent 6 }}
+      app.kubernetes.io/component: gateway
+  template:
+    metadata:
+      labels:
+        {{- include "juicefs-tenant.labels" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
+    spec:
+      {{- if .Values.imagePullSecrets -}}
+      imagePullSecrets:
+      {{- .Values.imagePullSecrets | toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: format
+          image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+          {{- if .Values.image.pullPolicy }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- end }}
+          command:
+            - sh
+            - -c
+            - juicefs format ${metaurl} ${name} --storage=${storage} --bucket=${bucket} --access-key=${access-key} --secret-key=${secret-key} {{ .Values.backend.formatOptions }}
+          envFrom:
+            - secretRef:
+                name: {{ include "juicefs-tenant.secret.name" . }}
+      containers:
+        - name: gateway
+          image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+          {{- if .Values.image.pullPolicy }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- end }}
+          command:
+            - sh
+            - -c
+            - juicefs gateway ${METAURL} :{{ .Values.gateway.ports.http }} --metrics=:{{ .Values.gateway.ports.metrics }} {{ .Values.gateway.options }}
+          env:
+            - name: METAURL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "juicefs-tenant.secret.name" . }}
+                  key: metaurl
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "juicefs-tenant.secret.name" . }}
+                  key: gateway-username
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "juicefs-tenant.secret.name" . }}
+                  key: gateway-password
+          ports:
+            - name: http
+              containerPort: {{ .Values.gateway.ports.http }}
+            - name: metrics
+              containerPort: {{ .Values.gateway.ports.metrics }}
+          resources:
+            {{- toYaml .Values.gateway.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "juicefs-tenant.name" . }}-gateway
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "juicefs-tenant.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  type: {{ .Values.gateway.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.gateway.ports.http }}
+      targetPort: http
+    - name: metrics
+      port: {{ .Values.gateway.ports.metrics }}
+      targetPort: metrics
+  selector:
+    {{- include "juicefs-tenant.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "juicefs-tenant.name" . }}-gateway
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "juicefs-tenant.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+  {{- with .Values.gateway.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.gateway.ingress.className }}
+  {{- if .Values.gateway.ingress.tls }}
+  tls:
+    {{- range .Values.ingress.tls }}
+    - hosts:
+        {{ .hosts | toYaml | nindent 8 }}
+      secretName: {{ .secretName }}
+    {{- end }}
+  {{- end }}
+  rules:
+    {{- range .Values.gateway.ingress.hosts }}
+    - http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: juicefs-s3-gateway
+                port:
+                  name: http
+          {{- end }}
+      {{- if .host }}
+      host: {{ .host | quote }}
+      {{- else }}
+      host: {{ include "juicefs-tenant.ingress.host" $ }}
+      {{- end }}
+    {{- end }}

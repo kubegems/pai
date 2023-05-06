@@ -116,6 +116,27 @@ api:
       enabled: true
       jobLabel: app.kubernetes.io/name
 
+# @title PAI Cluster 配置
+cluster:
+  # @title S3 配置
+  s3:
+    # @title 地址
+    addr: ""
+    # @title Access Key
+    accessKey: ""
+    # @title Secret Key
+    secretKey: ""
+    # @title 使用Path Style
+    pathStyle: false
+  # @title JiuceFS 配置
+  jiucefs:
+    # @title Meta 地址
+    metaurl: ""
+    # @title Gateway Base Host
+    gatewayHost: "" # jiucefs-gateway base host, full host is {tenant}.{gatewayHost}
+    # @title Ingress Class Name
+    ingressClassName: "nginx"
+
 ingress:
   enabled: false
   pathType: ImplementationSpecific

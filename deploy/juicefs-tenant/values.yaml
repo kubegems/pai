@@ -1,0 +1,69 @@
+image:
+  repository: juicedata/mount
+  pullPolicy: IfNotPresent
+  # Overrides the image tag whose default is the chart appVersion.
+  tag: "ce-v1.0.4"
+  pullSecrets: []
+
+storageClass:
+  reclaimPolicy: Delete
+  annotations: {}
+  pathPattern: "${.PVC.name}"
+
+backend:
+  storage: "s3"
+  metaurl: ""
+  # -- Bucket URL, for community edition use only. Refer to [this document](https://juicefs.com/docs/community/how_to_setup_object_storage) to learn how to setup different object storage.
+  bucket: ""
+  accessKey: ""
+  secretKey: ""
+  token: ""
+  # -- Environment variables for mount pod and `juicefs format` command, such as `{"a": "b"}`. Refer to [this document](https://juicefs.com/docs/csi/examples/config-and-env) for more information.
+  envs: ""
+  # -- Configuration for mount pod. Refer to [this document](https://juicefs.com/docs/csi/examples/config-and-env) for more information.
+  configs: ""
+  # -- The number of days which files are kept in the trash, for community edition use only. Refer to [this document](https://juicefs.com/docs/community/security/trash) for more information.
+  trashDays: ""
+  # -- Options for `juicefs format` or `juicefs auth` command, connected by `,`, such as `block-size=4096,capacity=10`. Refer to ["Community Edition document"](https://juicefs.com/docs/community/command_reference#format) or ["Cloud Service document"](https://juicefs.com/docs/cloud/reference/commands_reference#auth) for more information.
+  formatOptions: ""
+
+mountOptions: ""
+cachePVC: ""
+mountPod:
+  # -- Image of mount pod. Refer to [this document](https://juicefs.com/docs/csi/examples/mount-image) for more details.
+  image: ""
+  resources:
+    limits:
+      cpu: 5000m
+      memory: 5Gi
+    requests:
+      cpu: 1000m
+      memory: 1Gi
+gateway:
+  replicas: 1
+  username: root
+  password: password
+  # -- Gateway Options. Separated by spaces. Read [this document](https://juicefs.com/docs/community/command_reference#juicefs-gateway) to learn how to set different gateway options.
+  options: ""
+  service:
+    type: ClusterIP
+  ports:
+    http: 9000
+    metrics: 9567
+  resources:
+    limits:
+      cpu: 5000m
+      memory: 5Gi
+    requests:
+      cpu: 1000m
+      memory: 1Gi
+  ingress:
+    host: "pai-explorer.kubegems.io"
+    className: "nginx"
+    annotations: {}
+    hosts:
+      - host: ""
+        paths:
+          - path: /
+            pathType: ImplementationSpecific
+    tls: []

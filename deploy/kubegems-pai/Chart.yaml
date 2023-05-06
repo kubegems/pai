@@ -12,7 +12,7 @@ dependencies:
     repository: https://charts.kubegems.io/bitnami
     condition: postgresql.enabled
     version: 12.3.1
-description: KubeGems edge components
+description: KubeGems PAI components
 home: kubegems.io
 keywords:
   - kubegems

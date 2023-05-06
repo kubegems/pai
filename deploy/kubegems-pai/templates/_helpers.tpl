@@ -22,6 +22,10 @@ Return the proper image name
 {{- end -}}
 {{- end -}}
 
+{{- define "kubegems-pai.fullname" -}}
+{{- printf "%s" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
 {{- define "kubegems-pai.api.fullname" -}}
 {{- printf "%s-api" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}

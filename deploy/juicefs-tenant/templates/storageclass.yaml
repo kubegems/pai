@@ -1,0 +1,47 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name:  {{ include "juicefs-tenant.name" . }}
+  {{- if .Values.annotations }}
+  annotations:
+    {{- toYaml .Values.annotations | nindent 4 }}
+  {{- end }}
+{{- if .Values.mountOptions }}
+mountOptions:
+  {{- toYaml .Values.mountOptions | nindent 2 }}
+{{- end }}
+parameters:
+  csi.storage.k8s.io/node-publish-secret-name: {{ include "juicefs-tenant.secret.name" . }}
+  csi.storage.k8s.io/node-publish-secret-namespace: {{ .Release.Namespace }}
+  csi.storage.k8s.io/provisioner-secret-name: {{ include "juicefs-tenant.secret.name" . }}
+  csi.storage.k8s.io/provisioner-secret-namespace: {{ .Release.Namespace }}
+  {{- if .Values.pathPattern }}
+  pathPattern: {{ .Values.pathPattern }}
+  {{- end }}
+  {{- if .Values.cachePVC }}
+  juicefs/mount-cache-pvc: {{ .Values.cachePVC }}
+  {{- end }}
+  {{- with .Values.mountPod }}
+  {{- if .resources.limits }}
+  {{- if .resources.limits.cpu }}
+  juicefs/mount-cpu-limit: {{ .resources.limits.cpu | quote }}
+  {{- end }}
+  {{- if .resources.limits.memory }}
+  juicefs/mount-memory-limit: {{ .resources.limits.memory | quote }}
+  {{- end }}
+  {{- end }}
+  {{- if .resources.requests }}
+  {{- if .resources.requests.cpu }}
+  juicefs/mount-cpu-request: {{ .resources.requests.cpu | quote }}
+  {{- end }}
+  {{- if .resources.requests.memory }}
+  juicefs/mount-memory-request: {{ .resources.requests.memory | quote }}
+  {{- end }}
+  {{- end }}
+  {{- if .image }}
+  juicefs/mount-image: {{ .image }}
+  {{- end }}
+  {{- end }}
+provisioner: csi.juicefs.com
+reclaimPolicy: {{ .Values.reclaimPolicy }}
+volumeBindingMode: Immediate
