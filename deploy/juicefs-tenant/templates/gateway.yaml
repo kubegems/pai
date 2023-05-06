@@ -130,7 +130,7 @@ spec:
             pathType: {{ .pathType }}
             backend:
               service:
-                name: juicefs-s3-gateway
+                name: {{ include "juicefs-tenant.name" $ }}-gateway
                 port:
                   name: http
           {{- end }}

@@ -106,9 +106,9 @@
       "type": "object",
       "title": "PAI Cluster 配置",
       "properties": {
-        "jiucefs": {
+        "juicefs": {
           "type": "object",
-          "title": "JiuceFS 配置",
+          "title": "JuiceFS 配置",
           "properties": {
             "gatewayHost": {
               "type": "string",

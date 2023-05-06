@@ -81,7 +81,6 @@ type StorageSet struct {
 	Tenant   string `json:"tenant" validate:"required"`
 	Capacity string `json:"capacity" validate:"required,disksize"`
 	Labels   Labels `json:"labels"`
-	Status   string `json:"status"`
 }
 
 func (s *StorageSet) GetTenant() string {

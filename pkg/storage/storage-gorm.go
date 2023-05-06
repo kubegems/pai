@@ -115,13 +115,13 @@ func (s *GormStorage) Get(ctx context.Context, name string, into any) error {
 	if name == "" {
 		return NewStorageError(ErrInvalid, fmt.Errorf("name is empty"))
 	}
-	rows, err := s.prepare(ctx, into).Model(into).Where("name = ?", name).Limit(1).Rows()
+	rows, err := s.prepare(ctx, into).Where("name = ?", name).Limit(1).Rows()
 	if err != nil {
 		return mapGormError(err)
 	}
 	defer rows.Close()
 	if !rows.Next() {
-		return NewStorageError(ErrNotFound, err)
+		return NewStorageError(ErrNotFound, fmt.Errorf("not found"))
 	}
 	if err := s.helper.ScanOne(rows, into); err != nil {
 		return mapGormError(err)

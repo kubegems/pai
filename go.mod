@@ -28,7 +28,7 @@ require (
 	k8s.io/apimachinery v0.26.1
 	k8s.io/client-go v12.0.0+incompatible
 	k8s.io/component-helpers v0.23.6
-	kubegems.io/kubegems v1.23.9-0.20230428051628-7ea3248da6d2
+	kubegems.io/kubegems v1.23.9-0.20230504100804-56610422a9b7
 	sigs.k8s.io/controller-runtime v0.13.1
 	sigs.k8s.io/yaml v1.3.0
 	volcano.sh/apis v1.7.0

@@ -128,12 +128,12 @@ cluster:
     secretKey: ""
     # @title 使用Path Style
     pathStyle: false
-  # @title JiuceFS 配置
-  jiucefs:
+  # @title JuiceFS 配置
+  juicefs:
     # @title Meta 地址
     metaurl: ""
     # @title Gateway Base Host
-    gatewayHost: "" # jiucefs-gateway base host, full host is {tenant}.{gatewayHost}
+    gatewayHost: "" # juicefs-gateway base host, full host is {tenant}.{gatewayHost}
     # @title Ingress Class Name
     ingressClassName: "nginx"
 

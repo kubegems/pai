@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"time"
 
-	"kubegems.io/pai/pkg/regions"
 	"kubegems.io/pai/pkg/storage"
 )
 
@@ -22,17 +21,20 @@ func (b *Base) SetCreator(username string) {
 }
 
 type Options struct {
-	Namespace string
+	Namespace       string
+	StoragNamespace string // storage namespace
+	RegionsAddr     string // region clients address
 }
 
 type CoreService struct {
 	s       storage.Storage
-	c       regions.Clients
+	c       RegionClients
 	options *Options
 }
 
-func NewService(s storage.Storage, c regions.Clients, options *Options) *CoreService {
-	return &CoreService{s: s, c: c, options: options}
+func NewService(s storage.Storage, options *Options) *CoreService {
+	regionscli := NewKubegemsClients(options.RegionsAddr, s)
+	return &CoreService{s: s, c: regionscli, options: options}
 }
 
 var usernamectxkey struct{}

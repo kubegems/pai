@@ -10,17 +10,17 @@ import (
 	"kubegems.io/kubegems/pkg/utils/httputil/apiutil"
 	"kubegems.io/kubegems/pkg/utils/route"
 	"kubegems.io/kubegems/pkg/utils/system"
-	"kubegems.io/pai/pkg/regions"
 	"kubegems.io/pai/pkg/service"
 	"kubegems.io/pai/pkg/storage"
 )
 
 type Options struct {
-	Listen    string            `json:"listen,omitempty" description:"listen address"`
-	Database  *storage.Options  `json:"database,omitempty" description:"database options"`
-	Kubegems  *Kubegems         `json:"kubegems,omitempty" description:"kubegems options"`
-	OIDC      *auth.OIDCOptions `json:"oidc,omitempty" description:"oidc options"`
-	Namespace string            `json:"namespace,omitempty" description:"current namespace"`
+	Listen           string            `json:"listen,omitempty" description:"listen address"`
+	Database         *storage.Options  `json:"database,omitempty" description:"database options"`
+	Kubegems         *Kubegems         `json:"kubegems,omitempty" description:"kubegems options"`
+	OIDC             *auth.OIDCOptions `json:"oidc,omitempty" description:"oidc options"`
+	Namespace        string            `json:"namespace,omitempty" description:"current namespace"`
+	StorageNamespace string            `json:"storageNamespace,omitempty" description:"tenant storage namespace"`
 }
 
 func NewDefaultOptions() *Options {
@@ -34,6 +34,8 @@ func NewDefaultOptions() *Options {
 			Issuer:   "",
 			Insecure: true,
 		},
+		Namespace:        "kubegems-pai",
+		StorageNamespace: "juicefs-system",
 	}
 }
 
@@ -49,11 +51,11 @@ func Run(ctx context.Context, options *Options) error {
 		return fmt.Errorf("failed to create storage: %w", err)
 	}
 	gormdb := store.InnerDB()
-
-	service := service.NewService(store,
-		regions.NewKubegemsClients(options.Kubegems.Addr),
-		&service.Options{Namespace: options.Namespace},
-	)
+	service := service.NewService(store, &service.Options{
+		Namespace:       options.Namespace,
+		StoragNamespace: options.StorageNamespace,
+		RegionsAddr:     options.Kubegems.Addr,
+	})
 	api := NewAPI(service)
 
 	apiprefix := "/v1"

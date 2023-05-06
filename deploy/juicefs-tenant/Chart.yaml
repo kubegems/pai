@@ -1,13 +1,13 @@
 apiVersion: v2
 appVersion: 0.0.0
-description: jiucefs per tenant resources.
+description: juicefs per tenant resources.
 home: kubegems.io
 keywords:
   - kubegems
 maintainers:
   - email: support@kubegems.io
     name: KubeGems
-name: jiucefs-tenant
+name: juicefs-tenant
 sources:
   - https://kubegems.io
 version: 0.0.0

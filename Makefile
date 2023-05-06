@@ -60,8 +60,10 @@ image: ## Build local container image.
 	docker buildx build -t kubegems/kubegems-pai:$(IMAGE_TAG) --load -f Dockerfile ${BIN_DIR}
 
 .PHONY: helm
+JUICE_TENANT_VERSION=1.0.0
 helm: ## Package helm chart.
 	helm package -u -d ${BIN_DIR} --version ${VERSION} --app-version ${VERSION} deploy/kubegems-pai
+	helm package -u -d ${BIN_DIR} --version ${JUICE_TENANT_VERSION} --app-version ${JUICE_TENANT_VERSION} deploy/juicefs-tenant
 
 clean: ## Clean up all generated and build files.
 	- rm -rf ${BIN_DIR}
@@ -75,10 +77,11 @@ release-image: build ## Build multi platform container image and push.
 
 HELM_REPO_USERNAME?=kubegems
 HELM_REPO_PASSWORD?=
-CHARTMUSEUM_ADDR?=https://${HELM_REPO_USERNAME}:${HELM_REPO_PASSWORD}@charts.kubegems.io/kubegems
+CHARTMUSEUM_ADDR?=https://${HELM_REPO_USERNAME}:${HELM_REPO_PASSWORD}@charts.kubegems.io
 .PHONY: helm-release
 release-helm: helm ## Release helm chart.
-	curl -f --data-binary "@${BIN_DIR}/kubegems-pai-${VERSION}.tgz" ${CHARTMUSEUM_ADDR}/api/charts
+	curl -f --data-binary "@${BIN_DIR}/kubegems-pai-${VERSION}.tgz" ${CHARTMUSEUM_ADDR}/kubegems/api/charts
+	curl -f --data-binary "@${BIN_DIR}/juicefs-tenant-${JUICE_TENANT_VERSION}.tgz" ${CHARTMUSEUM_ADDR}/kubegems-pai/api/charts
 
 ##@ Tools
 CONTROLLER_GEN = ${BIN_DIR}/controller-gen

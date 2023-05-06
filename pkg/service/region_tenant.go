@@ -2,20 +2,25 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math/rand"
+	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	pluginv1beta1 "kubegems.io/kubegems/pkg/apis/plugins/v1beta1"
-	"kubegems.io/kubegems/pkg/installer/utils"
 	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/yaml"
 )
 
@@ -25,7 +30,10 @@ const (
 	LabelIsStorageConfig     = "pai.kubegems.io/is-storage-config"
 )
 
-const RegionBaseStorageSecretName = "kubegems-pai-global"
+const (
+	JuiceFSTenantPluginPrefix   = "juicefs-tenant-" // juicefs-tenant plugin name prefix
+	RegionBaseStorageSecretName = "juicefs-base-secret"
+)
 
 type RegionTenant struct {
 	Base   `json:",inline"`
@@ -64,7 +72,10 @@ func (m *CoreService) EnableRegionForTenant(ctx context.Context, region, tenant 
 	if err != nil {
 		return err
 	}
-	applyer := &StorageApplyer{namespace: m.options.Namespace, client: cli}
+	applyer := &StorageApplyer{
+		namespace: m.options.StoragNamespace,
+		client:    cli,
+	}
 	tenantstorageopts, err := applyer.applyPerTenantStorage(ctx, tenant)
 	if err != nil {
 		return err
@@ -109,6 +120,84 @@ type StorageApplyer struct {
 	client    client.Client
 }
 
+type TenantStorageOptions struct {
+	S3Addr    string `json:"s3addr,omitempty"`
+	AccessKey string `json:"accessKey,omitempty"`
+	SecretKey string `json:"secretKey,omitempty"`
+}
+
+func (m *StorageApplyer) applyPerTenantStorage(ctx context.Context, tenant string) (*TenantStorageOptions, error) {
+	jiucesettings, err := m.applyJuiceFSTenant(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	return &TenantStorageOptions{
+		S3Addr:    jiucesettings.GatewayHost,
+		AccessKey: jiucesettings.GatewayUsername,
+		SecretKey: jiucesettings.GatewayPassword,
+	}, nil
+}
+
+func (m *StorageApplyer) applyJuiceFSTenant(ctx context.Context, tenant string) (*JuicefsSettings, error) {
+	existssetting, redisdb, err := m.checkExistsSettingOrNewDB(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	// already exists, just return
+	if existssetting != nil {
+		return existssetting, nil
+	}
+	// newly created
+	basesetting, err := m.getBaseStorageSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	juicefsbase, s3opts := basesetting.Juicefs, basesetting.S3
+
+	s3baseaddr, err := url.Parse(s3opts.Addr)
+	if err != nil {
+		return nil, fmt.Errorf("unable to parse s3 base addr: %s", err)
+	}
+	if err := ensureS3Bucket(ctx, s3opts, tenant); err != nil {
+		return nil, err
+	}
+	juicesetting := JuicefsSettings{
+		Name:      tenant,
+		Namespace: m.namespace,
+		// https://juicefs.com/docs/zh/community/redis_best_practices/#cluster-mode
+		MetaURL:   fmt.Sprintf("%s/%d", juicefsbase.MetaURL, redisdb),
+		Storage:   "s3",
+		AccessKey: s3opts.AccessKey,
+		SecretKey: s3opts.SecretKey,
+		Bucket: func() string {
+			if s3opts.PathStyle {
+				return s3baseaddr.JoinPath(tenant).String()
+			} else {
+				s3baseaddr.Host = fmt.Sprintf("%s.%s", tenant, s3baseaddr.Host)
+				return s3baseaddr.String()
+			}
+		}(),
+		GatewayHost:             fmt.Sprintf("%s.%s", tenant, juicefsbase.GatewayHost),
+		GatewayIngressClassName: juicefsbase.IngressClassName,
+		GatewayUsername:         tenant,
+		GatewayPassword:         randS3SecretKey(),
+	}
+	if err := m.applyJuiceFS(ctx, juicesetting); err != nil {
+		return nil, err
+	}
+	return &juicesetting, nil
+}
+
+func (m *StorageApplyer) applyJuiceFS(ctx context.Context, jucesetting JuicefsSettings) error {
+	tenantplugin := jucesetting.ToPlugin()
+	exists := tenantplugin.DeepCopy()
+	_, err := controllerutil.CreateOrPatch(ctx, m.client, exists, func() error {
+		exists.Spec = tenantplugin.Spec
+		return nil
+	})
+	return err
+}
+
 func (m *StorageApplyer) getBaseStorageSettings(ctx context.Context) (*RegionBaseStorageOptions, error) {
 	secret := &corev1.Secret{}
 	if err := m.client.Get(ctx, client.ObjectKey{
@@ -130,95 +219,61 @@ func (m *StorageApplyer) getBaseStorageSettings(ctx context.Context) (*RegionBas
 	return settings, nil
 }
 
-type TenantStorageOptions struct {
-	S3Addr    string `json:"s3addr,omitempty"`
-	AccessKey string `json:"accessKey,omitempty"`
-	SecretKey string `json:"secretKey,omitempty"`
+func randS3SecretKey() string {
+	return randString(16)
 }
 
-func (m *StorageApplyer) applyPerTenantStorage(ctx context.Context, tenant string) (*TenantStorageOptions, error) {
-	jiucesettings, err := m.prepareJuiceFSSettings(ctx, tenant)
-	if err != nil {
-		return nil, err
+func randString(n int) string {
+	letters := []rune("abcdefghijklmnopqrstuvwxyz0123456789")
+	b := make([]rune, n)
+	for i := range b {
+		b[i] = letters[rand.Intn(len(letters))] //nolint:gosec
 	}
-	if err := m.applyJuiceFS(ctx, *jiucesettings); err != nil {
-		return nil, err
-	}
-	return &TenantStorageOptions{
-		S3Addr:    jiucesettings.GatewayHost,
-		AccessKey: jiucesettings.GatewayAccessKey,
-		SecretKey: jiucesettings.GatewaySecretKey,
-	}, nil
-}
-
-func (m *StorageApplyer) prepareJuiceFSSettings(ctx context.Context, tenant string) (*JuicefsSettings, error) {
-	basesetting, err := m.getBaseStorageSettings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	juicefsbase, s3opts := basesetting.Juicefs, basesetting.S3
-	admincli, err := news3cli(ctx, s3opts)
-	if err != nil {
-		return nil, fmt.Errorf("unable to create admin s3 client: %s", err)
-	}
-	createout, err := admincli.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(tenant)})
-	if err != nil {
-		// check if bucket already exists
-		return nil, fmt.Errorf("unable to create tenant bucket: %s", err)
-	}
-	redisdb, err := m.chooseRedisDB(ctx, tenant)
-	if err != nil {
-		return nil, err
-	}
-	juicesetting := JuicefsSettings{
-		Name: tenant,
-		// https://juicefs.com/docs/zh/community/redis_best_practices/#cluster-mode
-		MetaURL:                 fmt.Sprintf("%s/%d", juicefsbase.MetaURL, redisdb),
-		Storage:                 "s3",
-		AccessKey:               s3opts.AccessKey,
-		SecretKey:               s3opts.SecretKey,
-		Bucket:                  aws.ToString(createout.Location),
-		GatewayHost:             fmt.Sprintf("%s.%s", tenant, juicefsbase.GatewayHost),
-		GatewayIngressClassName: juicefsbase.IngressClassName,
-	}
-	return &juicesetting, nil
+	return string(b)
 }
 
 // https://juicefs.com/docs/zh/community/redis_best_practices#cluster-mode
 // we use redis in cluster mode, the redis db is used as prefix(but still need to be unique int per tenant)
-func (m *StorageApplyer) chooseRedisDB(ctx context.Context, name string) (int, error) {
+func (m *StorageApplyer) checkExistsSettingOrNewDB(ctx context.Context, name string) (*JuicefsSettings, int, error) {
 	// current tenant count + 1
-	secrets := &corev1.SecretList{}
-	err := m.client.List(ctx, secrets,
+	plugins := &pluginv1beta1.PluginList{}
+	err := m.client.List(ctx, plugins,
 		client.InNamespace(m.namespace),
 		client.MatchingLabels{LabelIsStorageConfig: "true"},
 	)
 	if err != nil {
-		return 0, err
+		return nil, 0, err
 	}
-	maxredisdb := 1 // default db is 0 , so we start from 1
+	maxredisdb := 0 // default 0 exists
 	// find latest redis db from data.metaurl
-	for _, secret := range secrets.Items {
-		if secret.Data == nil {
+	for _, plugin := range plugins.Items {
+		if !strings.HasPrefix(plugin.Name, JuiceFSTenantPluginPrefix) {
 			continue
 		}
-		if metaurl, ok := secret.Data["metaurl"]; ok && strings.Contains(string(metaurl), "redis") {
-			index := strings.LastIndex(string(metaurl), "/")
-			if index == -1 {
-				continue
-			}
-			dbnumstr := string(metaurl)[index+1:]
-			if db, err := strconv.Atoi(dbnumstr); err == nil && db > maxredisdb {
-				maxredisdb = db
-			}
+		setting := &JuicefsSettings{}
+		setting.FromPlugin(plugin)
+		if setting.Name == name && plugin.Labels[LabelTenant] == name {
+			return setting, -1, nil
+		}
+		metaurl := setting.MetaURL
+		index := strings.LastIndex(string(metaurl), "/")
+		if index == -1 {
+			continue
+		}
+		currentdb, err := strconv.Atoi(string(metaurl)[index+1:])
+		if err != nil {
+			continue
+		}
+		if currentdb > maxredisdb {
+			maxredisdb = currentdb
 		}
 	}
-	return maxredisdb + 1, nil
+	return nil, maxredisdb + 1, nil
 }
 
 type JuicefsSettings struct {
-	// required
 	Name      string
+	Namespace string // apply to namespace
 	MetaURL   string
 	Storage   string
 	AccessKey string
@@ -227,21 +282,59 @@ type JuicefsSettings struct {
 
 	// gateway
 	GatewayHost             string
-	GatewayAccessKey        string
-	GatewaySecretKey        string
+	GatewayUsername         string
+	GatewayPassword         string
 	GatewayIngressClassName string
 }
 
-// ref: https://github.com/juicedata/charts/blob/main/charts/juicefs-csi-driver/templates/storageclass.yaml
-// after juecefs-csi-driver installed,just create a storageclass and a secret for each tenant for now
-func (m *StorageApplyer) applyJuiceFS(ctx context.Context, jucesetting JuicefsSettings) error {
-	gatewayplugin := &pluginv1beta1.Plugin{
+func (j *JuicefsSettings) FromPlugin(plugin pluginv1beta1.Plugin) {
+	vals := plugin.Spec.Values.Object
+
+	j.Name = strings.TrimPrefix(plugin.Name, JuiceFSTenantPluginPrefix)
+	j.Namespace = plugin.Namespace
+
+	j.MetaURL = getkey(vals, "backend", "metaurl")
+	j.Storage = getkey(vals, "backend", "storage")
+	j.Bucket = getkey(vals, "backend", "bucket")
+	j.AccessKey = getkey(vals, "backend", "accessKey")
+	j.SecretKey = getkey(vals, "backend", "secretKey")
+
+	j.GatewayHost = getkey(vals, "gateway", "ingress", "host")
+	j.GatewayUsername = getkey(vals, "gateway", "username")
+	j.GatewayPassword = getkey(vals, "gateway", "password")
+	j.GatewayIngressClassName = getkey(vals, "gateway", "ingress", "className")
+}
+
+func getkey(kvs any, keys ...string) string {
+	ret := kvs
+	for _, k := range keys {
+		kvs, ok := ret.(map[string]any)
+		if !ok {
+			return ""
+		}
+		if v, ok := kvs[k]; ok {
+			ret = v
+		}
+	}
+	if ret == nil {
+		return ""
+	}
+	str, _ := ret.(string)
+	return str
+}
+
+func TenantStorageClassName(tenant string) string {
+	return JuiceFSTenantPluginPrefix + tenant
+}
+
+func (j JuicefsSettings) ToPlugin() *pluginv1beta1.Plugin {
+	return &pluginv1beta1.Plugin{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      jucesetting.Name,
-			Namespace: m.namespace,
+			Name:      TenantStorageClassName(j.Name),
+			Namespace: j.Namespace,
 			Labels: map[string]string{
 				LabelKubernetesManagedBy: "kubegems-pai",
-				LabelTenant:              jucesetting.Name,
+				LabelTenant:              j.Name,
 				LabelIsStorageConfig:     "true",
 			},
 		},
@@ -253,39 +346,35 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, jucesetting JuicefsSe
 			Values: pluginv1beta1.Values{
 				Object: map[string]any{
 					"backend": map[string]any{
-						"metaurl":   jucesetting.MetaURL,
-						"bucket":    jucesetting.Bucket,
-						"accessKey": jucesetting.AccessKey,
-						"secretKey": jucesetting.SecretKey,
+						"metaurl":   j.MetaURL,
+						"bucket":    j.Bucket,
+						"accessKey": j.AccessKey,
+						"secretKey": j.SecretKey,
 					},
 					"gateway": map[string]any{
 						"ingress": map[string]any{
-							"host": jucesetting.GatewayHost,
+							"host":      j.GatewayHost,
+							"className": j.GatewayIngressClassName,
 						},
-						"username": jucesetting.GatewayAccessKey,
-						"password": jucesetting.GatewaySecretKey,
+						"username": j.GatewayUsername,
+						"password": j.GatewayPassword,
 					},
 				},
 			},
 		},
 	}
-	return utils.ApplyResource(ctx, m.client, gatewayplugin, utils.ApplyOptions{})
 }
 
 func news3cli(ctx context.Context, options BaseS3Options) (*s3.Client, error) {
+	staticendpoint := aws.EndpointResolverWithOptionsFunc(func(_, region string, _ ...interface{}) (aws.Endpoint, error) {
+		return aws.Endpoint{URL: options.Addr}, nil
+	})
 	cfg, err := config.LoadDefaultConfig(ctx,
 		config.WithCredentialsProvider(
 			credentials.NewStaticCredentialsProvider(options.AccessKey, options.SecretKey, ""),
 		),
 		config.WithRegion(options.Region),
-		config.WithEndpointResolverWithOptions(
-			aws.EndpointResolverWithOptionsFunc(
-				func(service, region string, options ...interface{}) (aws.Endpoint, error) {
-					// nolint: forcetypeassert
-					return aws.Endpoint{URL: options[0].(string)}, nil
-				},
-			),
-		),
+		config.WithEndpointResolverWithOptions(staticendpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -294,4 +383,24 @@ func news3cli(ctx context.Context, options BaseS3Options) (*s3.Client, error) {
 		o.UsePathStyle = options.PathStyle
 	})
 	return s3cli, nil
+}
+
+func ensureS3Bucket(ctx context.Context, s3opts BaseS3Options, bucket string) error {
+	admincli, err := news3cli(ctx, s3opts)
+	if err != nil {
+		return fmt.Errorf("unable to create admin s3 client: %s", err)
+	}
+	if _, err = admincli.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(bucket)}); err != nil {
+		awsresperr := &awshttp.ResponseError{}
+		if errors.As(err, &awsresperr) && awsresperr.HTTPStatusCode() == http.StatusNotFound {
+			// bucket not exists, create it
+			_, err = admincli.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(bucket)})
+			if err != nil {
+				return fmt.Errorf("unable to create bucket: %s", err)
+			}
+		} else {
+			return fmt.Errorf("unable to check bucket: %s", err)
+		}
+	}
+	return nil
 }

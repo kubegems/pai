@@ -1,4 +1,4 @@
-package regions
+package service
 
 import (
 	"context"
@@ -9,7 +9,10 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	pluginsv1beta1 "kubegems.io/kubegems/pkg/apis/plugins/v1beta1"
 	"kubegems.io/kubegems/pkg/utils/httputil/response"
+	"kubegems.io/pai/pkg/regions"
+	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -17,35 +20,48 @@ var LocalScheme = runtime.NewScheme()
 
 func AddToschema(schema *runtime.Scheme) {
 	_ = clientgoscheme.AddToScheme(schema)
+	_ = pluginsv1beta1.AddToScheme(schema)
 }
 
 func init() {
 	AddToschema(LocalScheme)
 }
 
-type Clients interface {
+type RegionClients interface {
 	ClientOf(region string) (client.Client, error)
 	ListClusters(ctx context.Context) ([]string, error)
 }
 
-var _ Clients = &KubegemsClients{}
+var _ RegionClients = &KubegemsClients{}
 
 type KubegemsClients struct {
 	KubegemsAddr string
+	regionsStore storage.Storage
 }
 
-func NewKubegemsClients(addr string) *KubegemsClients {
+func NewKubegemsClients(addr string, store storage.Storage) *KubegemsClients {
 	baseaddr := addr
-	return &KubegemsClients{KubegemsAddr: baseaddr}
+	return &KubegemsClients{
+		KubegemsAddr: baseaddr,
+		regionsStore: store,
+	}
 }
 
 func (k *KubegemsClients) ClientOf(region string) (client.Client, error) {
-	regionaddr := k.KubegemsAddr + "/internal/agents/" + region
+	regiondata := &Region{}
+	if err := k.regionsStore.Get(context.Background(), region, regiondata); err != nil {
+		return nil, err
+	}
+	kubegemscluster := regiondata.ClusterName
+	if kubegemscluster == "" {
+		return nil, fmt.Errorf("cluster name of region %s is empty", region)
+	}
+	regionaddr := k.KubegemsAddr + "/internal/agents/" + kubegemscluster
 	u, err := url.Parse(regionaddr)
 	if err != nil {
 		return nil, err
 	}
-	cli := NewTypedClient(&ClientOptions{Addr: u}, LocalScheme)
+	cli := regions.NewTypedClient(&regions.ClientOptions{Addr: u}, LocalScheme)
 	return cli, nil
 }
 

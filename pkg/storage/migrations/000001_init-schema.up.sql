@@ -26,6 +26,7 @@ create table if not exists regiontenants (
     name varchar(255) not null,
     region varchar(255) not null,
     tenant varchar(255) not null,
+    config json, -- json config
     description varchar(255),
     creator varchar(255) not null,
     created_at timestamp,
@@ -55,10 +56,9 @@ create table if not exists codesets (
     name varchar(255) not null,
     region varchar(255) not null,
     tenant varchar(255) not null,
-    repo varchar(255) not null,
-    revision varchar(255) not null,
-    username varchar(255) not null,
-    password varchar(255) not null,
+    capacity varchar(255) not null,
+    labels json,
+    extra json,
     description varchar(255),
     creator varchar(255) not null,
     created_at timestamp,
@@ -73,6 +73,9 @@ create table if not exists datasets (
     name varchar(255) not null,
     region varchar(255) not null,
     tenant varchar(255) not null,
+    capacity varchar(255) not null,
+    labels json,
+    extra json,
     description varchar(255),
     creator varchar(255) not null,
     created_at timestamp,
@@ -87,6 +90,9 @@ create table if not exists modelsets (
     name varchar(255) not null,
     region varchar(255) not null,
     tenant varchar(255) not null,
+    capacity varchar(255) not null,
+    labels json,
+    extra json,
     description varchar(255),
     creator varchar(255) not null,
     created_at timestamp,
@@ -132,3 +138,17 @@ create table if not exists audit_logs (
 -- create index for audit_logs table
 create index audit_logs_operation_time on audit_logs (operation_time);
 create index audit_logs_resource on audit_logs (resource, resource_name);
+
+-- create sku table
+create table if not exists skus (
+    name varchar(255) not null,
+    region varchar(255) not null,
+    description varchar(255),
+    creator varchar(255) not null,
+    created_at timestamp,
+    updated_at timestamp,
+    resources json,
+    config json, -- json config
+    primary key (region, name),
+    foreign key (region) references regions (name) on delete cascade
+);
