@@ -22,7 +22,7 @@ type SKU struct {
 func (m *CoreService) ListRegionSKUs(ctx context.Context, region string, opts request.ListOptions) ([]SKU, int64, error) {
 	list := []SKU{}
 	var total int64
-	if err := m.onR(region).ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {
+	if err := m.s.On(CondEqual("region", region)).ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {
 		return nil, total, err
 	}
 	return list, total, nil
@@ -30,7 +30,7 @@ func (m *CoreService) ListRegionSKUs(ctx context.Context, region string, opts re
 
 func (m *CoreService) CreateRegionSKU(ctx context.Context, region string, sku *SKU) error {
 	sku.Region = region
-	if err := m.onR(region).Create(ctx, sku.Name, sku); err != nil {
+	if err := m.s.On(CondEqual("region", region)).Create(ctx, sku.Name, sku); err != nil {
 		return err
 	}
 	return nil
@@ -40,7 +40,7 @@ func (m *CoreService) DeleteRegionSKU(ctx context.Context, region, name string) 
 	sku := &SKU{}
 	sku.Name = name
 	sku.Region = region
-	if err := m.onR(region).Delete(ctx, name, sku); err != nil {
+	if err := m.s.On(CondEqual("region", region)).Delete(ctx, name, sku); err != nil {
 		return err
 	}
 	return nil
@@ -48,7 +48,7 @@ func (m *CoreService) DeleteRegionSKU(ctx context.Context, region, name string) 
 
 func (m *CoreService) GetRegionSKU(ctx context.Context, region, name string) (*SKU, error) {
 	sku := &SKU{}
-	if err := m.onR(region).Get(ctx, name, sku); err != nil {
+	if err := m.s.On(CondEqual("region", region)).Get(ctx, name, sku); err != nil {
 		return nil, err
 	}
 	return sku, nil
@@ -57,7 +57,7 @@ func (m *CoreService) GetRegionSKU(ctx context.Context, region, name string) (*S
 func (m *CoreService) UpdateRegionSKU(ctx context.Context, region, name string, sku *SKU) error {
 	sku.Name = name
 	sku.Region = region
-	if err := m.onR(region).Update(ctx, name, sku); err != nil {
+	if err := m.s.On(CondEqual("region", region)).Update(ctx, name, sku); err != nil {
 		return err
 	}
 	return nil

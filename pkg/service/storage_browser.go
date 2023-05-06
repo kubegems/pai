@@ -105,7 +105,7 @@ type StoreObject interface {
 }
 
 func (m *CoreService) RunInitDataJob(ctx context.Context, storeObj StoreObject) error {
-	// todo：
+	// TODO:
 	return nil
 	cli, err := m.c.ClientOf(storeObj.GetRegion())
 	if err != nil {
