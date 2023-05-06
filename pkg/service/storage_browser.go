@@ -92,6 +92,12 @@ func (s *StorageSet) GetRegion() string {
 	return s.Region
 }
 
+func (s *StorageSet) SetRegionTenantName(region, tenant, name string) {
+	s.Region = region
+	s.Tenant = tenant
+	s.Name = name
+}
+
 type StoreObject interface {
 	GetTenant() string
 	GetRegion() string

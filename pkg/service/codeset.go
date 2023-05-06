@@ -10,8 +10,8 @@ import (
 )
 
 type CodeSet struct {
-	StorageSet       `json:",inline"`
-	CodeSetExtraInfo *CodeSetExtraInfo `json:"extra"  gorm:"serializer:json"`
+	StorageSet `json:",inline"`
+	Extra      *CodeSetExtraInfo `json:"extra"  gorm:"serializer:json"`
 }
 
 // 如果存在，存储卷创建的时候，同时创建initjob，克隆repo
@@ -55,7 +55,9 @@ func (m *CoreService) GetCodeset(ctx context.Context, region string, tenant stri
 }
 
 func (m *CoreService) DeleteCodeset(ctx context.Context, region string, tenant string, name string) error {
-	return m.onRT(region, tenant).Delete(ctx, name, &CodeSet{})
+	cs := &CodeSet{}
+	cs.SetRegionTenantName(region, tenant, name)
+	return m.onRT(region, tenant).Delete(ctx, name, cs)
 }
 
 func (codeextra *CodeSetExtraInfo) container() *v1.Container {
@@ -91,13 +93,13 @@ func (codeextra *CodeSetExtraInfo) container() *v1.Container {
 }
 
 func (cs *CodeSet) genInitDataJob() *batchv1.Job {
-	if cs.CodeSetExtraInfo == nil {
+	if cs.Extra == nil {
 		return nil
 	}
 	job := cs.genEmptyJob()
 
-	if cs.CodeSetExtraInfo != nil {
-		job.Spec.Template.Spec.Containers = append(job.Spec.Template.Spec.Containers, *cs.CodeSetExtraInfo.container())
+	if cs.Extra != nil {
+		job.Spec.Template.Spec.Containers = append(job.Spec.Template.Spec.Containers, *cs.Extra.container())
 	}
 	if len(job.Spec.Template.Spec.Containers) == 0 {
 		return nil

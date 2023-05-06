@@ -55,7 +55,7 @@ func (a *API) CreateUpdateRegionTenantCodeSet(req *restful.Request, resp *restfu
 }
 
 func (a *API) GetRegionTenantCodeSet(req *restful.Request, resp *restful.Response) {
-	region, tentant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("name")
+	region, tentant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("codeset")
 	codeset, err := a.service.GetCodeset(req.Request.Context(), region, tentant, name)
 	if err != nil {
 		response.Error(resp, err)
@@ -65,7 +65,7 @@ func (a *API) GetRegionTenantCodeSet(req *restful.Request, resp *restful.Respons
 }
 
 func (a *API) DeleteRegionTenantCodeSet(req *restful.Request, resp *restful.Response) {
-	regin, tenant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("name")
+	regin, tenant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("codeset")
 	if err := a.service.DeleteCodeset(req.Request.Context(), regin, tenant, name); err != nil {
 		response.Error(resp, err)
 		return

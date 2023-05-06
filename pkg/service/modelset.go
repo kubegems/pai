@@ -67,7 +67,9 @@ func (m *CoreService) GetModelset(ctx context.Context, region string, tenant str
 }
 
 func (m *CoreService) DeleteModelset(ctx context.Context, region string, tenant string, name string) error {
-	return m.onRT(region, tenant).Delete(ctx, name, &ModelSet{})
+	ms := &DataSet{}
+	ms.SetRegionTenantName(region, tenant, name)
+	return m.onRT(region, tenant).Delete(ctx, name, ms)
 }
 
 func (hg *FromHuggingface) container() *v1.Container {

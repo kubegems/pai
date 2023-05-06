@@ -144,7 +144,7 @@ func (s *GormStorage) fromCondition(ctx context.Context, example any) *gorm.DB {
 			db = db.Where(cond.Key+" NOT IN ?", cond.Value)
 		}
 	}
-	return s.db.Table(tablename)
+	return db.Table(tablename)
 }
 
 func mapGormError(err error) error {

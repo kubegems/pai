@@ -51,7 +51,9 @@ func (m *CoreService) GetDataset(ctx context.Context, region string, tenant stri
 }
 
 func (m *CoreService) DeleteDataset(ctx context.Context, region string, tenant string, name string) error {
-	return m.onRT(region, tenant).Delete(ctx, name, &DataSet{})
+	ds := &DataSet{}
+	ds.SetRegionTenantName(region, tenant, name)
+	return m.onRT(region, tenant).Delete(ctx, name, ds)
 }
 
 func (ds *DataSet) genInitDataJob() *batchv1.Job {
