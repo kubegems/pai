@@ -25,7 +25,10 @@ func (a *API) CreateUpdateQueue(req *restful.Request, resp *restful.Response) {
 		response.Error(resp, err)
 		return
 	}
-	if err := a.service.ApplyQueue(req.Request.Context(), region, name, queue); err != nil {
+	if name != "" {
+		queue.Name = name
+	}
+	if err := a.service.ApplyQueue(req.Request.Context(), region, queue.Name, queue); err != nil {
 		response.Error(resp, err)
 		return
 	}

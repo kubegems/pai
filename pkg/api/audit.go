@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"gorm.io/datatypes"
@@ -67,7 +68,8 @@ func (g *StorageAuditSink) Save(log *auth.AuditLog) error {
 		Response:      log.Response,
 		Metadata:      log.Metadata,
 	}
-	return g.s.Create(g.ctx, "", formatedLog)
+	fakename := fmt.Sprintf("%s-%s-%s-%s", log.Subject, log.Resource, log.Name, log.StartTime.Format(time.RFC3339Nano))
+	return g.s.Create(g.ctx, fakename, formatedLog)
 }
 
 func toRawBytes(v any) datatypes.JSON {

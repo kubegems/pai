@@ -174,6 +174,11 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Parameters(
 								route.PathParameter("queue", "queue name")).
 							Response(Queue{}),
+						route.POST("").Doc("create queue").
+							To(a.CreateUpdateQueue).
+							Parameters(
+								route.BodyParameter("queue", Queue{})).
+							Response(Queue{}),
 						route.PUT("/{queue}").Doc("update queue").
 							To(a.CreateUpdateQueue).
 							Parameters(
@@ -321,6 +326,12 @@ func (a *API) RegisterRoute(r *route.Group) {
 					Parameters(
 						route.PathParameter("tenant", "tenant name")).
 					Response(Tenant{}),
+				route.PUT("/{tenant}").Doc("update tenant").
+					To(a.UpdateTenant).
+					Parameters(
+						route.PathParameter("tenant", "tenant name"),
+						route.BodyParameter("tenant", Tenant{})).
+					Response(Tenant{}),
 				route.DELETE("/{tenant}").Doc("delete tenant").
 					To(a.DeleteTenant).
 					Parameters(
@@ -358,6 +369,11 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.GET("").Doc("list images").
 							To(a.ListTenantImages).
 							Response([]Image{}),
+						route.POST("").Doc("create image").
+							To(a.CreateUpdateTenantImage).
+							Response(Image{}).
+							Parameters(
+								route.BodyParameter("image", Image{})),
 						route.PUT("/{image}").Doc("create or update image").
 							To(a.CreateUpdateTenantImage).
 							Response(Image{}).

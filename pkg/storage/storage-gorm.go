@@ -104,11 +104,17 @@ func (s *GormStorage) On(conds ...Condition) Storage {
 }
 
 func (s *GormStorage) Create(ctx context.Context, name string, in any) error {
+	if name == "" {
+		return NewStorageError(ErrInvalid, fmt.Errorf("name is empty"))
+	}
 	save := s.helper.ToDriverValueMap(in, false)
 	return mapGormError(s.prepare(ctx, in).Create(save).Error)
 }
 
 func (s *GormStorage) Get(ctx context.Context, name string, into any) error {
+	if name == "" {
+		return NewStorageError(ErrInvalid, fmt.Errorf("name is empty"))
+	}
 	rows, err := s.prepare(ctx, into).Model(into).Where("name = ?", name).Limit(1).Rows()
 	if err != nil {
 		return mapGormError(err)
@@ -124,6 +130,9 @@ func (s *GormStorage) Get(ctx context.Context, name string, into any) error {
 }
 
 func (s *GormStorage) Update(ctx context.Context, name string, into any) error {
+	if name == "" {
+		return NewStorageError(ErrInvalid, fmt.Errorf("name is empty"))
+	}
 	save := s.helper.ToDriverValueMap(into, true)
 	return mapGormError(s.prepare(ctx, into).Where("name = ?", name).Updates(save).Error)
 }
@@ -161,6 +170,9 @@ func (s *GormStorage) ListWithTotal(ctx context.Context, list any, total *int64,
 }
 
 func (s *GormStorage) Delete(ctx context.Context, name string, into any) error {
+	if name == "" {
+		return NewStorageError(ErrInvalid, fmt.Errorf("name is empty"))
+	}
 	return mapGormError(s.prepare(ctx, into).Where("name = ?", name).Delete(into).Error)
 }
 

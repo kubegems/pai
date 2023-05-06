@@ -27,3 +27,7 @@ func (m *CoreService) GetTenant(ctx context.Context, name string) (*Tenant, erro
 func (m *CoreService) CreateTenant(ctx context.Context, tenant Tenant) error {
 	return m.s.Create(ctx, tenant.Name, &tenant)
 }
+
+func (m *CoreService) UpdateTenant(ctx context.Context, tenant Tenant) error {
+	return m.s.Update(ctx, tenant.Name, &tenant)
+}
