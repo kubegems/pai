@@ -148,6 +148,9 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Response([]SKU{}),
 						route.POST("").Doc("create sku").
 							To(a.CreateRegionSKU).
+							Parameters(
+								route.BodyParameter("body", SKU{}),
+							).
 							Response(SKU{}),
 						route.GET("/{sku}").Doc("get sku").
 							To(a.GetRegionSKU).
