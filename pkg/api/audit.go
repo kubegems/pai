@@ -2,11 +2,9 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
-	"gorm.io/datatypes"
 	"kubegems.io/kubegems/pkg/utils/auth"
 	"kubegems.io/pai/pkg/storage"
 )
@@ -20,8 +18,8 @@ type ReformatedAuditLog struct {
 	Action        string                  `json:"action,omitempty"`
 	Tenant        string                  `json:"tenant,omitempty"`
 	Region        string                  `json:"region,omitempty"`
-	Resource      string                  `json:"resource,omitempty"`
-	ResourceName  string                  `json:"resourceName,omitempty"`
+	Resource      string                  `json:"resource"`
+	ResourceName  string                  `json:"resourceName"`
 	OperationTime time.Time               `json:"operationTime,omitempty"`
 	Latency       int64                   `json:"latency,omitempty"` // ms
 	Request       auth.AuditRequest       `json:"request,omitempty"`
@@ -70,9 +68,4 @@ func (g *StorageAuditSink) Save(log *auth.AuditLog) error {
 	}
 	fakename := fmt.Sprintf("%s-%s-%s-%s", log.Subject, log.Resource, log.Name, log.StartTime.Format(time.RFC3339Nano))
 	return g.s.Create(g.ctx, fakename, formatedLog)
-}
-
-func toRawBytes(v any) datatypes.JSON {
-	b, _ := json.Marshal(v)
-	return b
 }

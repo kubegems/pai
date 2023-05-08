@@ -120,8 +120,8 @@ create table if not exists jobs (
 
 -- create audit_logs table
 create table if not exists audit_logs (
-    username varchar(255) not null,
-    action varchar(64) not null,
+    username varchar(255),
+    action varchar(64),
     region varchar(255),
     tenant varchar(255),
     resource varchar(255) not null,

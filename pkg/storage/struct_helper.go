@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jmoiron/sqlx/reflectx"
+	"golang.org/x/exp/maps"
 	"gorm.io/gorm/schema"
 )
 
@@ -20,39 +20,32 @@ const (
 )
 
 type StructHelper struct {
-	mapper *reflectx.Mapper
+	NameFunc func(string) string
 }
 
 func NewStructHelper() *StructHelper {
-	mapper := reflectx.NewMapperTagFunc("json", strings.ToLower, func(value string) string {
-		if val := strings.Split(value, ",")[0]; val == "-" {
-			return ""
-		} else {
-			return schema.NamingStrategy{}.ColumnName("", val)
-		}
-	})
-	return &StructHelper{mapper: mapper}
+	return &StructHelper{NameFunc: func(name string) string {
+		return schema.NamingStrategy{}.ColumnName("", name)
+	}}
 }
 
 func (h *StructHelper) ToDriverValueMap(target any, isupdate bool) map[string]any {
 	nowv := time.Now()
 	result := map[string]any{}
-	for name, value := range h.mapper.FieldMap(reflect.ValueOf(target)) {
-		if strings.Contains(name, ".") {
-			continue
-		}
+	kvs := h.FieldMap(reflect.ValueOf(target), false)
+	for name, value := range kvs {
 		if isupdate && name == FieldCreatedAt {
 			continue
 		}
 		if (isupdate && name == FieldUpdatedAt) || (!isupdate && (name == FieldCreatedAt || name == FieldUpdatedAt)) {
 			h.TrySetTime(value, nowv)
 		}
-		result[name] = h.ToDriverValue(value.Interface())
+		result[name] = ToDriverValue(value.Interface())
 	}
 	return result
 }
 
-func (h *StructHelper) ToDriverValue(in any) any {
+func ToDriverValue(in any) any {
 	if driver.IsValue(in) {
 		return in
 	}
@@ -66,7 +59,7 @@ func (h *StructHelper) ToDriverValue(in any) any {
 		return valuer
 	}
 	// implement driver.Valuer interface
-	return &WrapStruct{Dest: in}
+	return &AnyValuer{Source: in}
 }
 
 func (h *StructHelper) ScanAll(rows *sql.Rows, dest any) error {
@@ -110,11 +103,8 @@ func (h *StructHelper) ScanOne(rows *sql.Rows, intov any) error {
 
 func (h *StructHelper) ToDriverScannerMap(target any) map[string]any {
 	ret := map[string]any{}
-	for name, value := range h.mapper.FieldMap(reflect.Indirect(reflect.ValueOf(target))) {
-		if strings.Contains(name, ".") {
-			continue
-		}
-		ret[name] = h.ToDriverScanner(value)
+	for name, value := range h.FieldMap(reflect.ValueOf(target), true) {
+		ret[name] = ToDriverScanner(value)
 	}
 	return ret
 }
@@ -131,44 +121,122 @@ func (h *StructHelper) TrySetTime(v reflect.Value, tim time.Time) {
 	}
 }
 
-// WrapStruct wraps a struct pointer to implement sql.Scanner
-type WrapStruct struct {
-	Dest any
+type ValueScanner struct {
+	Dest reflect.Value
 }
 
-func (a *WrapStruct) Scan(src any) error {
-	switch v := src.(type) {
+func (v ValueScanner) Scan(src any) error {
+	var data []byte
+	switch val := src.(type) {
 	case []byte:
-		return json.Unmarshal(v, a.Dest)
+		data = val
 	case string:
-		return json.Unmarshal([]byte(v), a.Dest)
+		data = []byte(val)
 	case nil:
-		return nil
 	default:
 		return fmt.Errorf("unsupported type: %T", src)
 	}
-}
-
-func (a *WrapStruct) Value() (driver.Value, error) {
-	return json.Marshal(a.Dest)
-}
-
-// ToDriverScanner converts a struct pointer to a sql.Valuer
-func (h *StructHelper) ToDriverScanner(into reflect.Value) any {
-	kind := reflect.Indirect(into).Kind()
-	if kind == reflect.Struct {
-		switch into.Interface().(type) {
-		case time.Time, *time.Time:
-			return into.Addr().Interface()
-		case sql.Scanner:
-			return into.Interface()
-		default:
-			return &WrapStruct{Dest: into.Addr().Interface()}
+	switch v.Dest.Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice:
+		if len(data) == 0 || string(data) == "null" {
+			if v.Dest.CanSet() {
+				v.Dest.SetZero()
+			}
+			return nil
+		}
+		if v.Dest.IsNil() {
+			v.Dest.Set(reflect.New(v.Dest.Type()).Elem())
 		}
 	}
-	if kind == reflect.Map {
-		// implement sql.Scanner interface
-		return &WrapStruct{Dest: into.Addr().Interface()}
+	return json.Unmarshal(data, v.Dest.Addr().Interface())
+}
+
+type AnyValuer struct {
+	Source any
+}
+
+func (a AnyValuer) Value() (driver.Value, error) {
+	if a.Source == nil {
+		return nil, nil
 	}
-	return into.Addr().Interface()
+	return json.Marshal(a.Source)
+}
+
+// ToDriverScanner converts a struct fields to pointers to a sql.Valuer
+func ToDriverScanner(into reflect.Value) any {
+	if scanner, ok := into.Interface().(sql.Scanner); ok {
+		return scanner
+	}
+	switch into.Interface().(type) {
+	case time.Time:
+		return into.Addr().Interface()
+	case *time.Time:
+		return into.Interface()
+	}
+	switch into.Kind() {
+	case reflect.Struct, reflect.Map, reflect.Slice, reflect.Array, reflect.Interface, reflect.Pointer:
+		return &ValueScanner{Dest: into}
+	default:
+		return into.Addr().Interface()
+	}
+}
+
+func (h *StructHelper) FieldMap(v reflect.Value, withinit bool) map[string]reflect.Value {
+	for v.Kind() == reflect.Pointer {
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		return nil
+	}
+	t := v.Type()
+	ret := map[string]reflect.Value{}
+	for i := 0; i < v.NumField(); i++ {
+		structfield, fieldvalues := t.Field(i), v.Field(i)
+		if fieldvalues.Kind() == reflect.Pointer && fieldvalues.IsNil() && withinit {
+			fieldvalues.Set(reflect.New(structfield.Type).Elem())
+		}
+		isEmbedded, isIgnore, filedName := structFieldInfo(structfield, fieldvalues)
+		if !withinit && isIgnore {
+			continue
+		}
+		if isEmbedded {
+			maps.Copy(ret, h.FieldMap(fieldvalues, withinit))
+			continue
+		}
+		if h.NameFunc != nil {
+			filedName = h.NameFunc(filedName)
+		}
+		if filedName == "" {
+			continue
+		}
+		ret[filedName] = fieldvalues
+	}
+	return ret
+}
+
+func structFieldInfo(structField reflect.StructField, value reflect.Value) (bool, bool, string) {
+	isEmbedded, isIgnored, fieldName := structField.Anonymous, false, structField.Name
+	// json
+	if jsonTag := structField.Tag.Get("json"); jsonTag != "" {
+		opts := strings.Split(jsonTag, ",")
+		switch val := opts[0]; val {
+		case "-":
+			isIgnored = true
+		case "":
+		default:
+			fieldName = val
+			isEmbedded = false // if field is embedded,but json tag has name,then it is not embedded
+		}
+		for _, opt := range opts[1:] {
+			switch opt {
+			case "omitempty":
+				if !value.IsValid() || value.IsZero() {
+					isIgnored = true
+				}
+			case "inline":
+				isEmbedded = true
+			}
+		}
+	}
+	return isEmbedded, isIgnored, fieldName
 }
