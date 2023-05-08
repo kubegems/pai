@@ -11,15 +11,15 @@ import (
 
 type ModelSet struct {
 	StorageSet        `json:",inline"`
-	ModelSetExtraInfo *ModelSetExtraInfo `json:"extra"`
+	ModelSetExtraInfo *ModelSetExtraInfo `json:"extra,omitempty" validate:"omitempty"`
 	Status            string             `json:"status"`
 }
 
 // 如果存在modelextrainfo，存储卷创建的时候，同时创建initjob，去对应的地址下载文件
 
 type ModelSetExtraInfo struct {
-	FromHuggingface *FromHuggingface `json:"fromHuggingface,omitempty"`
-	FromURL         *FromURL         `json:"fromURL,omitempty"`
+	FromHuggingface *FromHuggingface `json:"fromHuggingface,omitempty" validate:"omitempty"`
+	FromURL         *FromURL         `json:"fromURL,omitempty" validate:"omitempty"`
 }
 
 type FromHuggingface struct {

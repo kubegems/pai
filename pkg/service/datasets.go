@@ -10,12 +10,12 @@ import (
 
 type DataSet struct {
 	StorageSet       `json:",inline"`
-	DataSetExtraInfo *DataSetExtraInfo `json:"extra"`
+	DataSetExtraInfo *DataSetExtraInfo `json:"extra,omitempty" validate:"omitempty"`
 }
 
 type DataSetExtraInfo struct {
-	FromHuggingface *FromHuggingface `json:"fromHuggingface,omitempty"`
-	FromURL         *FromURL         `json:"fromURL,omitempty"`
+	FromHuggingface *FromHuggingface `json:"fromHuggingface,omitempty" validate:"omitempty"`
+	FromURL         *FromURL         `json:"fromURL,omitempty" validate:"omitempty"`
 }
 
 func (m *CoreService) ListDatasets(ctx context.Context, region string, tenant string, opts request.ListOptions) ([]DataSet, int64, error) {
