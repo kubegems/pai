@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 	"kubegems.io/kubegems/pkg/utils/config"
 	"kubegems.io/pai/pkg/api"
+	"kubegems.io/pai/pkg/node"
 	"kubegems.io/pai/pkg/version"
 )
 
@@ -30,6 +31,7 @@ func NewRootCmd() *cobra.Command {
 	}
 	cmd.AddCommand(
 		NewServerCmd(),
+		NewNodeCmd(),
 		NewVersionCmd(),
 	)
 	return cmd
@@ -58,6 +60,24 @@ func NewServerCmd() *cobra.Command {
 			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer cancel()
 			return api.Run(ctx, options)
+		},
+	}
+	config.AutoRegisterFlags(cmd.Flags(), "", options)
+	return cmd
+}
+
+func NewNodeCmd() *cobra.Command {
+	options := node.NewDefaultOptions()
+	cmd := &cobra.Command{
+		Use:   "node",
+		Short: "Start kubegems pai node annotator",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := config.Parse(cmd.Flags()); err != nil {
+				return err
+			}
+			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer cancel()
+			return node.Run(ctx, options)
 		},
 	}
 	config.AutoRegisterFlags(cmd.Flags(), "", options)

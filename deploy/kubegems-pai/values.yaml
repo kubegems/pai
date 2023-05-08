@@ -136,6 +136,17 @@ cluster:
     gatewayHost: "" # juicefs-gateway base host, full host is {tenant}.{gatewayHost}
     # @title Ingress Class Name
     ingressClassName: "nginx"
+  node:
+    extraArgs: {}
+    image:
+      registry: registry.cn-beijing.aliyuncs.com
+      repository: kubegems/kubegems-pai
+      tag: latest
+      pullPolicy: IfNotPresent
+      pullSecrets: []
+    serviceAccount:
+      create: true
+      name: ""
 
 ingress:
   enabled: false
