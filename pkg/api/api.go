@@ -195,6 +195,30 @@ func (a *API) RegisterRoute(r *route.Group) {
 								route.PathParameter("queue", "queue name")).
 							To(a.DeleteRegionQueue),
 					),
+				route.NewGroup("/priority").Tag("Region Queue").
+					AddRoutes(
+						route.GET("").Doc("list region priority").
+							To(a.ListPriority).
+							Response([]Priority{}),
+						route.POST("").Doc("create region priority").
+							To(a.CreateUpdatePriority).
+							Parameters(
+								route.BodyParameter("body", Priority{}),
+							).
+							Response([]Priority{}),
+						route.GET("{priotiry}").Doc("get region priority").
+							To(a.GetRegionPriority).
+							Response(Priority{}),
+						route.PUT("{priotiry}").Doc("update region priority").
+							To(a.CreateUpdatePriority).
+							Parameters(
+								route.BodyParameter("body", Priority{}),
+							).
+							Response(Priority{}),
+						route.DELETE("{priotiry}").Doc("delete region priority").
+							To(a.DeleteRegionPriority).
+							Response(Priority{}),
+					),
 			),
 		route.NewGroup("/tenants/{tenant}/regions/{region}").
 			Parameters(

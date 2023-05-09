@@ -26,7 +26,6 @@ func (s *CoreService) ApplyQueue(ctx context.Context, region string, name string
 		return err
 	}
 	// todo: apply queue
-
 	return nil
 }
 

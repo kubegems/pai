@@ -173,7 +173,8 @@ func (s *GormStorage) Delete(ctx context.Context, name string, into any) error {
 	if name == "" {
 		return NewStorageError(ErrInvalid, fmt.Errorf("name is empty"))
 	}
-	return mapGormError(s.prepare(ctx, into).Where("name = ?", name).Delete(into).Error)
+	intoV := s.helper.ToDriverValueMap(into, true)
+	return mapGormError(s.prepare(ctx, into).Where("name = ?", name).Delete(intoV).Error)
 }
 
 func (s *GormStorage) count(ctx context.Context, list any, count *int64, opts *ListOptions) error {

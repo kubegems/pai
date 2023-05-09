@@ -67,11 +67,12 @@ func (m *CoreService) GetModelset(ctx context.Context, region string, tenant str
 }
 
 func (m *CoreService) DeleteModelset(ctx context.Context, region string, tenant string, name string) error {
-	ms := &DataSet{}
+	ms := &ModelSet{}
 	ms.SetRegionTenantName(region, tenant, name)
 	return m.onRT(region, tenant).Delete(ctx, name, ms)
 }
 
+// container 生成从huggingface下载数据的容器
 func (hg *FromHuggingface) container() *v1.Container {
 	return &v1.Container{
 		Name:      ContainerNameInitHuggingface,
@@ -104,6 +105,7 @@ func (hg *FromHuggingface) container() *v1.Container {
 	}
 }
 
+// container 生成从url下载数据的容器
 func (furl *FromURL) container() *v1.Container {
 	return &v1.Container{
 		Name:      ContainerNameInitURL,
@@ -128,6 +130,7 @@ func (furl *FromURL) container() *v1.Container {
 	}
 }
 
+// genInitDataJob 生成初始化模型的job
 func (ms *ModelSet) genInitDataJob() *batchv1.Job {
 	if ms.ModelSetExtraInfo == nil {
 		return nil

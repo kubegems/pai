@@ -60,6 +60,7 @@ func (m *CoreService) DeleteCodeset(ctx context.Context, region string, tenant s
 	return m.onRT(region, tenant).Delete(ctx, name, cs)
 }
 
+// container 获取代码仓库初始化容器spec
 func (codeextra *CodeSetExtraInfo) container() *v1.Container {
 	return &v1.Container{
 		Name:      ContainerNameInitRepo,
@@ -92,6 +93,7 @@ func (codeextra *CodeSetExtraInfo) container() *v1.Container {
 	}
 }
 
+// genInitDataJob 生成代码仓库初始化job
 func (cs *CodeSet) genInitDataJob() *batchv1.Job {
 	if cs.Extra == nil {
 		return nil

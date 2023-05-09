@@ -56,6 +56,7 @@ func (m *CoreService) DeleteDataset(ctx context.Context, region string, tenant s
 	return m.onRT(region, tenant).Delete(ctx, name, ds)
 }
 
+// genInitDataJob 生成初始化数据集的job
 func (ds *DataSet) genInitDataJob() *batchv1.Job {
 	if ds.DataSetExtraInfo == nil {
 		return nil

@@ -94,12 +94,12 @@ func (m *CoreService) DeleteJob(ctx context.Context, region string, tenant strin
 	return m.onRT(region, tenant).Delete(ctx, name, &Job{})
 }
 
-// before create:
-// 0. 获取区域客户端
-// 1. 检查是否存在同名job
-// 2. 检查队列是否存在
-// 3. 检查优先级是否正确
-// 4. 检查数据卷是否存在
+// beforeCreateJobChecks 创建job前的检查
+// 0. 获取对应region的k8s客户端, 如果不存在则返回错误
+// 1. 检查是否存在同名job, 如果存在则返回错误
+// 2. 检查队列是否存在, 不存在则返回错误
+// 3. 检查优先级是否正确, 不存在则返回错误
+// 4. 检查数据卷是否存在, 不存在则返回错误
 func (m *CoreService) beforeCreateJobChecks(ctx context.Context, job *Job) error {
 	cli, err := m.c.ClientOf(job.Region)
 	if err != nil {
@@ -144,24 +144,28 @@ func (m *CoreService) beforeCreateJobChecks(ctx context.Context, job *Job) error
 	return nil
 }
 
+// getVJob 在指定集群get volcano job
 func (m *CoreService) getVJob(ctx context.Context, cli client.Client, key types.NamespacedName) (*batch.Job, error) {
 	job := &batch.Job{}
 	err := cli.Get(ctx, key, job)
 	return job, err
 }
 
+// getQueue 在指定集群get volcano queue
 func (m *CoreService) getVQueue(ctx context.Context, cli client.Client, key types.NamespacedName) (*vschd.Queue, error) {
 	q := &vschd.Queue{}
 	err := cli.Get(ctx, key, q)
 	return q, err
 }
 
+// getPriorityClass 在指定集群get priority class
 func (m *CoreService) getPriorityClass(ctx context.Context, cli client.Client, key types.NamespacedName) (*schdv1.PriorityClass, error) {
 	prio := &schdv1.PriorityClass{}
 	err := cli.Get(ctx, key, prio)
 	return prio, err
 }
 
+// 将pai job转换为volcano job manifest
 func (job *Job) AsVolcanoJob() *batch.Job {
 	vjob := &batch.Job{
 		Spec: batch.JobSpec{},
