@@ -121,6 +121,45 @@ func (h *StructHelper) TrySetTime(v reflect.Value, tim time.Time) {
 	}
 }
 
+type BoolScanner struct {
+	Dest reflect.Value
+}
+
+func (b BoolScanner) Scan(src any) error {
+	// handler bitmap(0,1) to bool
+	if data, ok := src.([]byte); ok {
+		if len(data) == 0 {
+			return nil
+		}
+		switch data[0] {
+		case 0:
+			src = false
+		case 1:
+			src = true
+		}
+	}
+	val, err := driver.Bool.ConvertValue(src)
+	if err != nil {
+		return err
+	}
+	bv, _ := val.(bool)
+	b.Dest.SetBool(bv)
+	return nil
+}
+
+type StringScanner struct {
+	Dest reflect.Value
+}
+
+func (s StringScanner) Scan(src any) error {
+	nulstr := sql.NullString{}
+	if err := nulstr.Scan(src); err != nil {
+		return err
+	}
+	s.Dest.SetString(nulstr.String)
+	return nil
+}
+
 type ValueScanner struct {
 	Dest reflect.Value
 }
@@ -136,14 +175,14 @@ func (v ValueScanner) Scan(src any) error {
 	default:
 		return fmt.Errorf("unsupported type: %T", src)
 	}
+	if len(data) == 0 || string(data) == "null" {
+		if v.Dest.CanSet() {
+			v.Dest.SetZero()
+		}
+		return nil
+	}
 	switch v.Dest.Kind() {
 	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice:
-		if len(data) == 0 || string(data) == "null" {
-			if v.Dest.CanSet() {
-				v.Dest.SetZero()
-			}
-			return nil
-		}
 		if v.Dest.IsNil() {
 			v.Dest.Set(reflect.New(v.Dest.Type()).Elem())
 		}
@@ -176,6 +215,10 @@ func ToDriverScanner(into reflect.Value) any {
 	switch into.Kind() {
 	case reflect.Struct, reflect.Map, reflect.Slice, reflect.Array, reflect.Interface, reflect.Pointer:
 		return &ValueScanner{Dest: into}
+	case reflect.Bool:
+		return &BoolScanner{Dest: into}
+	case reflect.String:
+		return &StringScanner{Dest: into}
 	default:
 		return into.Addr().Interface()
 	}
