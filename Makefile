@@ -2,7 +2,7 @@ BUILD_DATE?=$(shell date -u +'%Y-%m-%dT%H:%M:%SZ')
 GIT_VERSION?=$(shell git describe --tags --dirty --abbrev=0 2>/dev/null || git symbolic-ref --short HEAD)
 GIT_COMMIT?=$(shell git rev-parse HEAD 2>/dev/null)
 GIT_BRANCH?=$(shell git symbolic-ref --short HEAD 2>/dev/null)
-VERSION?=$(shell echo "${GIT_VERSION}" | sed -e 's/^v//') # semver version without 'v' prefix
+VERSION?=$(shell echo "${GIT_VERSION}" | sed -e 's/^v//')
 
 BIN_DIR?=bin
 IMAGE_REGISTRY?=harbor.cloudminds.com
@@ -78,9 +78,9 @@ release-image: build ## Build multi platform container image and push.
 HELM_REPO_USERNAME?=kubegems
 HELM_REPO_PASSWORD?=
 CHARTMUSEUM_ADDR?=https://${HELM_REPO_USERNAME}:${HELM_REPO_PASSWORD}@charts.kubegems.io
-.PHONY: helm-release
+.PHONY: release-helm
 release-helm: helm ## Release helm chart.
-	curl -f --data-binary "@${BIN_DIR}/kubegems-pai-${VERSION}.tgz" ${CHARTMUSEUM_ADDR}/kubegems/api/charts
+	curl -f --data-binary "@${BIN_DIR}/kubegems-pai-${VERSION}.tgz" ${CHARTMUSEUM_ADDR}/kubegems-pai/api/charts
 	curl -f --data-binary "@${BIN_DIR}/juicefs-tenant-${JUICE_TENANT_VERSION}.tgz" ${CHARTMUSEUM_ADDR}/kubegems-pai/api/charts
 
 ##@ Tools

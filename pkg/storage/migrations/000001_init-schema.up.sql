@@ -152,3 +152,18 @@ create table if not exists skus (
     primary key (region, name),
     foreign key (region) references regions (name) on delete cascade
 );
+
+-- create workspace table
+create table if not exists workspaces (
+    name varchar(255) not null,
+    region varchar(255) not null,
+    tenant varchar(255) not null,
+    config json, -- json config
+    description varchar(255),
+    creator varchar(255) not null,
+    created_at timestamp,
+    updated_at timestamp,
+    primary key (name,region,tenant),
+    foreign key (region) references regions (name) on delete cascade,
+    foreign key (tenant) references tenants (name) on delete cascade
+);

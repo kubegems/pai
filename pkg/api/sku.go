@@ -25,12 +25,20 @@ func (a *API) ListRegionSKUResources(req *restful.Request, resp *restful.Respons
 func (a *API) ListRegionSKUs(req *restful.Request, resp *restful.Response) {
 	region := req.PathParameter("region")
 	filterdevices := request.Query(req.Request, "device-name", []string{})
-	list, err := a.service.ListSKUs(req.Request.Context(), region, filterdevices...)
+	listopts := request.GetListOptions(req.Request)
+
+	list, total, err := a.service.ListSKUs(req.Request.Context(), region, listopts, filterdevices...)
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, list)
+	page := response.Page[SKU]{
+		Total: total,
+		List:  list,
+		Page:  int64(listopts.Page),
+		Size:  int64(listopts.Size),
+	}
+	response.OK(resp, page)
 }
 
 func (a *API) CreateRegionSKU(req *restful.Request, resp *restful.Response) {

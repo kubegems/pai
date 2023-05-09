@@ -87,10 +87,10 @@ func (m *CoreService) SumRegionNodesResources(ctx context.Context, region string
 	return resources, nil
 }
 
-func (m *CoreService) ListSKUs(ctx context.Context, region string, devicename ...string) ([]SKU, error) {
-	list := []SKU{}
-	if err := m.s.On(CondEqual("region", region)).List(ctx, &list); err != nil {
-		return nil, err
+func (m *CoreService) ListSKUs(ctx context.Context, region string, opts request.ListOptions, devicename ...string) ([]SKU, int64, error) {
+	list, total := []SKU{}, int64(0)
+	if err := m.s.On(CondEqual("region", region)).ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {
+		return nil, 0, err
 	}
 	ret := []SKU{}
 	for i, sku := range list {
@@ -98,7 +98,7 @@ func (m *CoreService) ListSKUs(ctx context.Context, region string, devicename ..
 			ret = append(ret, list[i])
 		}
 	}
-	return ret, nil
+	return ret, total, nil
 }
 
 func SkuContainsAll(list []SKUResource, names []string) bool {
@@ -110,27 +110,6 @@ func SkuContainsAll(list []SKUResource, names []string) bool {
 		}
 	}
 	return true
-}
-
-func (m *CoreService) ListRegionSKUs(ctx context.Context, region string,
-	opts request.ListOptions,
-	filterContainsResource ...string,
-) ([]SKU, int64, error) {
-	list := []SKU{}
-	var total int64
-
-	if opts.Page == 0 && opts.Size == 0 {
-		if err := m.s.On(CondEqual("region", region)).List(ctx, &list); err != nil {
-			return nil, total, err
-		}
-		return list, int64(len(list)), nil
-	}
-
-	if err := m.s.On(CondEqual("region", region)).
-		ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {
-		return nil, total, err
-	}
-	return list, total, nil
 }
 
 func (m *CoreService) CreateRegionSKU(ctx context.Context, region string, sku *SKU) error {

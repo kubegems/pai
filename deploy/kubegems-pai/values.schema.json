@@ -3,12 +3,12 @@
   "properties": {
     "api": {
       "type": "object",
-      "title": "PAI Server 配置",
+      "title": "PAI API 配置",
       "properties": {
         "enabled": {
           "type": "boolean",
           "title": "启用",
-          "default": true,
+          "default": false,
           "x-order": "0",
           "form": true
         },
@@ -30,7 +30,7 @@
           },
           "form": true,
           "hidden": {
-            "path": "server.enabled",
+            "path": "api.enabled",
             "value": false
           }
         },
@@ -38,7 +38,11 @@
           "type": "string",
           "title": "日志级别",
           "default": "info",
-          "form": true
+          "form": true,
+          "hidden": {
+            "path": "api.enabled",
+            "value": false
+          }
         },
         "replicaCount": {
           "type": "integer",
@@ -46,7 +50,7 @@
           "default": 1,
           "form": true,
           "hidden": {
-            "path": "server.enabled",
+            "path": "api.enabled",
             "value": false
           }
         },
@@ -86,7 +90,7 @@
                 "operator": "not",
                 "conditions": [
                   {
-                    "path": "server.service.type",
+                    "path": "api.service.type",
                     "value": "NodePort"
                   }
                 ]
@@ -95,7 +99,7 @@
           },
           "form": true,
           "hidden": {
-            "path": "server.enabled",
+            "path": "api.enabled",
             "value": false
           }
         }
@@ -133,25 +137,28 @@
           "type": "object",
           "title": "S3 配置",
           "properties": {
-            "accessKey": {
-              "type": "string",
-              "title": "Access Key",
-              "form": true
-            },
             "addr": {
               "type": "string",
               "title": "地址",
+              "x-order": "1",
+              "form": true
+            },
+            "accessKey": {
+              "type": "string",
+              "title": "Access Key",
+              "x-order": "2",
+              "form": true
+            },
+            "secretKey": {
+              "type": "string",
+              "title": "Secret Key",
+              "x-order": "3",
               "form": true
             },
             "pathStyle": {
               "type": "boolean",
               "title": "使用Path Style",
               "default": false,
-              "form": true
-            },
-            "secretKey": {
-              "type": "string",
-              "title": "Secret Key",
               "form": true
             }
           },

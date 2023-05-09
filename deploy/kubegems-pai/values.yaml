@@ -3,13 +3,13 @@ global:
   imagePullSecrets: []
   storageClass: ""
 
-# @title PAI Server 配置
+# @title PAI API 配置
 api:
   # @title 启用
   # @order 0
-  enabled: true
+  enabled: false
   # @title 镜像配置
-  # @hidden server.enabled=false
+  # @hidden api.enabled=false
   image:
     registry: registry.cn-beijing.aliyuncs.com
     repository: kubegems/kubegems-pai
@@ -19,9 +19,10 @@ api:
     pullPolicy: IfNotPresent
     pullSecrets: []
   # @title 副本数
-  # @hidden server.enabled=false
+  # @hidden api.enabled=false
   replicaCount: 1
   # @title 日志级别
+  # @hidden api.enabled=false
   logLevel: info
   containerPorts:
     http: 8080
@@ -88,7 +89,7 @@ api:
     create: false
     name: ""
   # @title Service 配置
-  # @hidden server.enabled=false
+  # @hidden api.enabled=false
   service:
     # @title Service类型
     # @schema enum=ClusterIP,NodePort,LoadBalancer
@@ -97,7 +98,7 @@ api:
     ports:
       http: 80
     # @title NodePort 配置
-    # @hidden server.service.type!=NodePort
+    # @hidden api.service.type!=NodePort
     nodePorts:
       # @title HTTP Node 端口号
       # @schema min=30000;max=32767;type=integer
@@ -121,10 +122,13 @@ cluster:
   # @title S3 配置
   s3:
     # @title 地址
+    # @order 1
     addr: ""
     # @title Access Key
+    # @order 2
     accessKey: ""
     # @title Secret Key
+    # @order 3
     secretKey: ""
     # @title 使用Path Style
     pathStyle: false

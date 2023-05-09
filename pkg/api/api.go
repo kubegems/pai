@@ -153,6 +153,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 					AddRoutes(
 						route.GET("").Doc("list skus").
 							To(a.ListRegionSKUs).
+							Paged().
 							Parameters(
 								route.QueryParameter("device-name",
 									"filter by device name,multiple values are separated by commas. e.g. device-name=A100,I5-9400F").Optional(),
@@ -322,6 +323,35 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Parameters(
 								route.PathParameter("modelset", "modelset name")),
 					),
+				route.NewGroup("/workspaces").Tag("Tenant Workspace").AddRoutes(
+					route.GET("").Doc("list workspaces").
+						To(a.ListWorkspaces).
+						Paged().
+						Parameters(
+							route.QueryParameter("search", "search workspace by name").Optional()).
+						Response([]Workspace{}),
+					route.GET("/{workspace}").Doc("get workspace").
+						To(a.GetWorkspace).
+						Parameters(
+							route.PathParameter("workspace", "workspace name")).
+						Response(Workspace{}),
+					route.POST("").Doc("create workspace").
+						To(a.CreateWorkspace).
+						Parameters(
+							route.BodyParameter("workspace", Workspace{})).
+						Response(Workspace{}),
+					route.PUT("/{workspace}").Doc("update workspace").
+						To(a.UpdateWorkspace).
+						Parameters(
+							route.PathParameter("workspace", "workspace name"),
+							route.BodyParameter("workspace", Workspace{}),
+						).
+						Response(Workspace{}),
+					route.DELETE("/{workspace}").Doc("delete workspace").
+						To(a.DeleteWorkspace).
+						Parameters(
+							route.PathParameter("workspace", "workspace name")),
+				),
 				route.NewGroup("/jobs").Tag("Tenant Job").
 					AddRoutes(
 						route.GET("").Doc("list jobs").
