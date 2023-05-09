@@ -23,7 +23,9 @@ type CodeSetExtraInfo struct {
 	Password string `json:"password"` // password or token
 }
 
-func (m *CoreService) ListCodesets(ctx context.Context, region string, tenant string, opts request.ListOptions) ([]CodeSet, int64, error) {
+func (m *CoreService) ListCodesets(ctx context.Context,
+	region string, tenant string, opts request.ListOptions,
+) ([]CodeSet, int64, error) {
 	list := []CodeSet{}
 	var total int64
 	err := m.onRT(region, tenant).ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...)

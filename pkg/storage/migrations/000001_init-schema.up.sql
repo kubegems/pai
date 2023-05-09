@@ -40,7 +40,7 @@ create table if not exists regiontenants (
 create table if not exists images (
     name varchar(255) not null,
     tenant varchar(255) not null,
-    public bit not null default b'0',
+    public tinyint(1) not null default 0,
     image varchar(255) not null,
     framework varchar(255),
     description varchar(255),
@@ -149,6 +149,7 @@ create table if not exists skus (
     updated_at timestamp,
     resources json,
     config json, -- json config
+    enabled tinyint(1) not null default 0,
     primary key (region, name),
     foreign key (region) references regions (name) on delete cascade
 );

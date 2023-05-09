@@ -18,7 +18,9 @@ type DataSetExtraInfo struct {
 	FromURL         *FromURL         `json:"fromURL,omitempty" validate:"omitempty"`
 }
 
-func (m *CoreService) ListDatasets(ctx context.Context, region string, tenant string, opts request.ListOptions) ([]DataSet, int64, error) {
+func (m *CoreService) ListDatasets(ctx context.Context,
+	region string, tenant string, opts request.ListOptions,
+) ([]DataSet, int64, error) {
 	list := []DataSet{}
 	var total int64
 	if err := m.onRT(region, tenant).ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {

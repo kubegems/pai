@@ -54,9 +54,10 @@ var (
 )
 
 type VolumeMountSet struct {
-	Kind       VolumeSetKind `json:"kind,omitempty" validate:"required,oneof='codeset dataset modelset workspace'"` // 数据卷类型 codeset dataset modeset
-	Name       string        `json:"name,omitempty" validate:"required,gt=3,lt=20"`                                 // 数据卷名字
-	TargetPath string        `json:"targetPath,omitempty" validate:"required,dirpath"`                              // 挂载路径
+	// 数据卷类型 codeset dataset modeset
+	Kind       VolumeSetKind `json:"kind,omitempty" validate:"required,oneof='codeset dataset modelset workspace'"`
+	Name       string        `json:"name,omitempty" validate:"required,gt=3,lt=20"`    // 数据卷名字
+	TargetPath string        `json:"targetPath,omitempty" validate:"required,dirpath"` // 挂载路径
 }
 
 func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, jobtype string) ([]Job, error) {
@@ -152,14 +153,18 @@ func (m *CoreService) getVJob(ctx context.Context, cli client.Client, key types.
 }
 
 // getQueue 在指定集群get volcano queue
-func (m *CoreService) getVQueue(ctx context.Context, cli client.Client, key types.NamespacedName) (*vschd.Queue, error) {
+func (m *CoreService) getVQueue(ctx context.Context,
+	cli client.Client, key types.NamespacedName,
+) (*vschd.Queue, error) {
 	q := &vschd.Queue{}
 	err := cli.Get(ctx, key, q)
 	return q, err
 }
 
 // getPriorityClass 在指定集群get priority class
-func (m *CoreService) getPriorityClass(ctx context.Context, cli client.Client, key types.NamespacedName) (*schdv1.PriorityClass, error) {
+func (m *CoreService) getPriorityClass(ctx context.Context,
+	cli client.Client, key types.NamespacedName,
+) (*schdv1.PriorityClass, error) {
 	prio := &schdv1.PriorityClass{}
 	err := cli.Get(ctx, key, prio)
 	return prio, err

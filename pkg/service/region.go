@@ -80,7 +80,7 @@ func (m *CoreService) GetRegionWithDetails(ctx context.Context, name string) (*R
 	if err := m.s.Get(ctx, name, region); err != nil {
 		return nil, err
 	}
-	details, err := m.getRegionDetail(ctx, region.Name)
+	details, err := m.getClusterDetail(ctx, region.ClusterName)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +89,7 @@ func (m *CoreService) GetRegionWithDetails(ctx context.Context, name string) (*R
 
 func (m *CoreService) CreateRegion(ctx context.Context, region *Region) error {
 	// import from kubegems's exists clusters
-	details, err := m.getRegionDetail(ctx, region.Name)
+	details, err := m.getClusterDetail(ctx, region.ClusterName)
 	if err != nil {
 		return err
 	}
@@ -97,8 +97,8 @@ func (m *CoreService) CreateRegion(ctx context.Context, region *Region) error {
 	return applyStorage(ctx, m.s, region.Name, region)
 }
 
-func (m *CoreService) getRegionDetail(ctx context.Context, regionname string) (*RegionDetail, error) {
-	cli, err := m.c.ClientOf(regionname)
+func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) (*RegionDetail, error) {
+	cli, err := m.c.RawClientOf(clustername)
 	if err != nil {
 		return nil, err
 	}

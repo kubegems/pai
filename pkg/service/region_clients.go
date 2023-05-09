@@ -29,6 +29,7 @@ func init() {
 
 type RegionClients interface {
 	ClientOf(region string) (client.Client, error)
+	RawClientOf(clusterName string) (client.Client, error)
 	ListClusters(ctx context.Context) ([]string, error)
 }
 
@@ -47,22 +48,25 @@ func NewKubegemsClients(addr string, store storage.Storage) *KubegemsClients {
 	}
 }
 
-func (k *KubegemsClients) ClientOf(region string) (client.Client, error) {
-	regiondata := &Region{}
-	if err := k.regionsStore.Get(context.Background(), region, regiondata); err != nil {
-		return nil, err
+func (k *KubegemsClients) RawClientOf(clusterName string) (client.Client, error) {
+	if clusterName == "" {
+		return nil, fmt.Errorf("cluster name is empty")
 	}
-	kubegemscluster := regiondata.ClusterName
-	if kubegemscluster == "" {
-		return nil, fmt.Errorf("cluster name of region %s is empty", region)
-	}
-	regionaddr := k.KubegemsAddr + "/internal/agents/" + kubegemscluster
+	regionaddr := k.KubegemsAddr + "/internal/agents/" + clusterName
 	u, err := url.Parse(regionaddr)
 	if err != nil {
 		return nil, err
 	}
 	cli := regions.NewTypedClient(&regions.ClientOptions{Addr: u}, LocalScheme)
 	return cli, nil
+}
+
+func (k *KubegemsClients) ClientOf(region string) (client.Client, error) {
+	regiondata := &Region{}
+	if err := k.regionsStore.Get(context.Background(), region, regiondata); err != nil {
+		return nil, err
+	}
+	return k.RawClientOf(regiondata.ClusterName)
 }
 
 func (k *KubegemsClients) ListClusters(ctx context.Context) ([]string, error) {

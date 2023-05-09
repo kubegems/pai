@@ -12,7 +12,6 @@ import (
 type ModelSet struct {
 	StorageSet        `json:",inline"`
 	ModelSetExtraInfo *ModelSetExtraInfo `json:"extra,omitempty" validate:"omitempty"`
-	Status            string             `json:"status"`
 }
 
 // 如果存在modelextrainfo，存储卷创建的时候，同时创建initjob，去对应的地址下载文件
@@ -34,7 +33,9 @@ type FromURL struct {
 	Format string `json:"format" validate:"oneof='raw tgz zip tar'"`
 }
 
-func (m *CoreService) ListModelsets(ctx context.Context, region string, tenant string, opts request.ListOptions) ([]ModelSet, int64, error) {
+func (m *CoreService) ListModelsets(ctx context.Context,
+	region string, tenant string, opts request.ListOptions,
+) ([]ModelSet, int64, error) {
 	list := []ModelSet{}
 	var total int64
 	if err := m.onRT(region, tenant).ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {

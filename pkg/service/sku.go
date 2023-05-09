@@ -16,6 +16,7 @@ type SKU struct {
 	Region    string       `json:"region" validate:"required"`
 	Resources SKUResources `json:"resources" validate:"required"`
 	Config    SKUConfig    `json:"config"`
+	Enabled   bool         `json:"enabled"`
 }
 
 type SKUResources []SKUResource
@@ -79,7 +80,8 @@ func (m *CoreService) SumRegionNodesResources(ctx context.Context, region string
 				ResourceQuantity: *resource.NewQuantity(gpu.Count, resource.DecimalSI),
 				ResourceName:     NvdiaGPUResourceName,
 				Labels: map[string]string{
-					LabelNvdiaGPUProductName: gpu.Name, // nvidia gpu operator add this node label,we select it as sku resource label
+					// nvidia gpu operator add this node label,we select it as sku resource label
+					LabelNvdiaGPUProductName: gpu.Name,
 				},
 			})
 		}
@@ -87,9 +89,20 @@ func (m *CoreService) SumRegionNodesResources(ctx context.Context, region string
 	return resources, nil
 }
 
-func (m *CoreService) ListSKUs(ctx context.Context, region string, opts request.ListOptions, devicename ...string) ([]SKU, int64, error) {
+func (m *CoreService) ListEnabledSKUNames(ctx context.Context, region string) ([]SKU, error) {
+	list := []SKU{}
+	if err := m.s.On(CondEqual("region", region), CondEqual("enabled", true)).List(ctx, &list); err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+func (m *CoreService) ListSKUs(ctx context.Context, region string,
+	opts request.ListOptions, devicename ...string,
+) ([]SKU, int64, error) {
 	list, total := []SKU{}, int64(0)
-	if err := m.s.On(CondEqual("region", region)).ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {
+	if err := m.s.On(CondEqual("region", region)).
+		ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {
 		return nil, 0, err
 	}
 	ret := []SKU{}
