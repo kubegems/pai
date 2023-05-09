@@ -7,23 +7,30 @@ import (
 	"kubegems.io/pai/pkg/service"
 )
 
-type SKU = service.SKU
+type (
+	SKU                 = service.SKU
+	SKUClusterResources = service.SKUClusterResources
+)
 
-func (a *API) ListRegionSKUs(req *restful.Request, resp *restful.Response) {
+func (a *API) ListRegionSKUResources(req *restful.Request, resp *restful.Response) {
 	region := req.PathParameter("region")
-	opts := request.GetListOptions(req.Request)
-	list, total, err := a.service.ListRegionSKUs(req.Request.Context(), region, opts)
+	resources, err := a.service.SumRegionNodesResources(req.Request.Context(), region)
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	v := response.Page[SKU]{
-		Total: int64(total),
-		List:  list,
-		Page:  int64(opts.Page),
-		Size:  int64(opts.Size),
+	response.OK(resp, resources)
+}
+
+func (a *API) ListRegionSKUs(req *restful.Request, resp *restful.Response) {
+	region := req.PathParameter("region")
+	filterdevices := request.Query(req.Request, "device-name", []string{})
+	list, err := a.service.ListSKUs(req.Request.Context(), region, filterdevices...)
+	if err != nil {
+		response.Error(resp, err)
+		return
 	}
-	response.OK(resp, v)
+	response.OK(resp, list)
 }
 
 func (a *API) CreateRegionSKU(req *restful.Request, resp *restful.Response) {

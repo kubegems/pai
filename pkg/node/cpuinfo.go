@@ -3,38 +3,39 @@ package node
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/go-logr/logr"
 	"github.com/klauspost/cpuid/v2"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/tools/clientcmd"
+	"kubegems.io/pai/pkg/apis/pai"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-const (
-	AnnotationFeatureCPUModelName = "feature.node.pai.kubegems.io/cpu.model_name"
-)
+func encodeCPUModelName(raw string) string {
+	var parts []string
+	for _, part := range strings.Split(raw, " ") {
+		part = strings.TrimSpace(part)
+		part = removeBettwenBrackets(part)
+		if strings.Contains(part, "@") {
+			break
+		}
+		if part != "" {
+			parts = append(parts, part)
+		}
+	}
+	return strings.Join(parts, "-")
+}
 
 func getCPUInfo() map[string]string {
 	return map[string]string{
-		AnnotationFeatureCPUModelName: cpuid.CPU.BrandName,
+		pai.LabelFeatureCPUModelName: encodeCPUModelName(cpuid.CPU.BrandName),
 	}
 }
 
-func SetNodeAnnotations(node *corev1.Node, kvs map[string]string) {
-	if node.Annotations == nil {
-		node.Annotations = map[string]string{}
-	}
-	for k, v := range kvs {
-		node.Annotations[k] = v
-	}
-}
-
-func GetNodeAnnotations(node *corev1.Node, key string) string {
-	if node.Annotations == nil {
-		return ""
-	}
-	return node.Annotations[key]
+func removeBettwenBrackets(s string) string {
+	return strings.Split(s, "(")[0]
 }
 
 func RunNodeAnnotator(ctx context.Context, nodename string) error {
@@ -58,7 +59,12 @@ func RunNodeAnnotator(ctx context.Context, nodename string) error {
 	if err := cli.Get(ctx, client.ObjectKey{Name: nodename}, node); err != nil {
 		return err
 	}
-	SetNodeAnnotations(node, cpuinfokvs)
-	log.Info("update node annotations", "node name", node.Name)
+	if node.Labels == nil {
+		node.Labels = map[string]string{}
+	}
+	for k, v := range cpuinfokvs {
+		node.Labels[k] = v
+	}
+	log.Info("update node labels", "node name", node.Name)
 	return cli.Update(ctx, node)
 }

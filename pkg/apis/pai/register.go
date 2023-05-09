@@ -17,3 +17,7 @@ package pai
 
 // GroupName is the group name used in this package
 const GroupName = "pai.kubegems.io"
+
+const (
+	LabelFeatureCPUModelName = "feature.node.pai.kubegems.io/cpu-model.name"
+)

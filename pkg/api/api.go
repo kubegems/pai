@@ -143,10 +143,20 @@ func (a *API) RegisterRoute(r *route.Group) {
 								route.PathParameter("tenant", "tenant name")).
 							To(a.DeleteRegionTenant),
 					),
+				route.NewGroup("/sku-resources").Tag("Region SKU").
+					AddRoutes(
+						route.GET("").Doc("list sku resources").
+							To(a.ListRegionSKUResources).
+							Response(SKUClusterResources{}),
+					),
 				route.NewGroup("/skus").Tag("Region SKU").
 					AddRoutes(
 						route.GET("").Doc("list skus").
 							To(a.ListRegionSKUs).
+							Parameters(
+								route.QueryParameter("device-name",
+									"filter by device name,multiple values are separated by commas. e.g. device-name=A100,I5-9400F").Optional(),
+							).
 							Response([]SKU{}),
 						route.POST("").Doc("create sku").
 							To(a.CreateRegionSKU).

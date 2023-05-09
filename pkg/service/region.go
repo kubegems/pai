@@ -4,8 +4,17 @@ import (
 	"context"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	nodeutil "k8s.io/component-helpers/node/util"
+	"kubegems.io/pai/pkg/apis/pai"
 )
+
+const (
+	LabelNvdiaGPUProductName = "nvidia.com/gpu.product"
+	LabelCPUModelName        = pai.LabelFeatureCPUModelName
+)
+
+const NvdiaGPUResourceName = corev1.ResourceName("nvidia.com/gpu")
 
 type Region struct {
 	Base
@@ -23,10 +32,12 @@ type RegionDetail struct {
 }
 
 type Node struct {
-	Name   string                    `json:"name"`
-	Status map[NodeStatusKind]Status `json:"usage"`
-	CPUs   []CPUInstance             `json:"cpus"`
-	GPUs   []GPUInstance             `json:"gpus"`
+	Name        string                    `json:"name"`
+	Labels      map[string]string         `json:"labels"`
+	Annotations map[string]string         `json:"annotations"`
+	Status      map[NodeStatusKind]Status `json:"usage"`
+	CPUs        []CPUInstances            `json:"cpus"`
+	GPUs        []GPUInstances            `json:"gpus"`
 }
 
 const (
@@ -34,9 +45,6 @@ const (
 	NodeStatusKindGPU    NodeStatusKind = "gpu"
 	NodeStatusKindMemory NodeStatusKind = "memory"
 	NodeStatusKindPhase  NodeStatusKind = "phase"
-
-	NodeInstanceKindGPU NodeInstanceKind = "gpu"
-	NodeInstanceKindCPU NodeInstanceKind = "cpu"
 )
 
 type (
@@ -47,17 +55,13 @@ type (
 		// e.g.["34.5"]  ["50%"] ["1/2"], ["Ready"], ["GeForce GTX 1080 Ti", "GeForce GTX 3080"]
 		Values []string `json:"values"`
 	}
-
-	NodeInstanceKind string
-
-	CPUInstance struct {
-		Name   string `json:"name"`
-		Family string `json:"family"`
+	CPUInstances struct {
+		Name  string `json:"name"`
+		Count int64  `json:"count"` // kubelet status allocatable cpu cores
 	}
-
-	GPUInstance struct {
+	GPUInstances struct {
 		Name        string `json:"name"`
-		Cores       int    `json:"cores"`
+		Count       int64  `json:"count"` // kubelet status allocatable cpu cores
 		Memory      int64  `json:"memory"`
 		Accelerator string `json:"accelerator"` // Accelerator 加速器类型（1080/2080/3080/tesla p4/a100/h100)
 	}
@@ -76,7 +80,7 @@ func (m *CoreService) GetRegionWithDetails(ctx context.Context, name string) (*R
 	if err := m.s.Get(ctx, name, region); err != nil {
 		return nil, err
 	}
-	details, err := m.getRegionDetail(ctx, region)
+	details, err := m.getRegionDetail(ctx, region.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +89,7 @@ func (m *CoreService) GetRegionWithDetails(ctx context.Context, name string) (*R
 
 func (m *CoreService) CreateRegion(ctx context.Context, region *Region) error {
 	// import from kubegems's exists clusters
-	details, err := m.getRegionDetail(ctx, region)
+	details, err := m.getRegionDetail(ctx, region.Name)
 	if err != nil {
 		return err
 	}
@@ -93,8 +97,8 @@ func (m *CoreService) CreateRegion(ctx context.Context, region *Region) error {
 	return applyStorage(ctx, m.s, region.Name, region)
 }
 
-func (m *CoreService) getRegionDetail(ctx context.Context, region *Region) (*RegionDetail, error) {
-	cli, err := m.c.ClientOf(region.ClusterName)
+func (m *CoreService) getRegionDetail(ctx context.Context, regionname string) (*RegionDetail, error) {
+	cli, err := m.c.ClientOf(regionname)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +109,9 @@ func (m *CoreService) getRegionDetail(ctx context.Context, region *Region) (*Reg
 	regionnodes := make([]Node, len(nodes.Items))
 	for i, node := range nodes.Items {
 		regionnodes[i] = Node{
-			Name: node.Name,
+			Name:        node.Name,
+			Labels:      node.GetLabels(),
+			Annotations: node.GetAnnotations(),
 			Status: map[NodeStatusKind]Status{
 				NodeStatusKindPhase: {Values: []string{
 					func() string {
@@ -120,9 +126,32 @@ func (m *CoreService) getRegionDetail(ctx context.Context, region *Region) (*Reg
 					}(),
 				}},
 			},
+			CPUs: func() []CPUInstances {
+				name := GetMapVal(node.Labels, LabelCPUModelName)
+				count := node.Status.Capacity.Cpu().Value()
+				if name == "" || count == 0 {
+					return []CPUInstances{}
+				}
+				return []CPUInstances{{Name: name, Count: count}}
+			}(),
+			GPUs: func() []GPUInstances {
+				name := GetMapVal(node.Labels, LabelNvdiaGPUProductName)
+				count := node.Status.Capacity.Name(NvdiaGPUResourceName, resource.DecimalSI).Value()
+				if name == "" || count == 0 {
+					return []GPUInstances{}
+				}
+				return []GPUInstances{{Name: name, Count: count}}
+			}(),
 		}
 	}
 	return &RegionDetail{Nodes: regionnodes}, nil
+}
+
+func GetMapVal(kvs map[string]string, key string) string {
+	if kvs == nil {
+		return ""
+	}
+	return kvs[key]
 }
 
 func (m *CoreService) DeleteRegion(ctx context.Context, name string) error {
