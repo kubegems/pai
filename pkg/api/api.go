@@ -128,21 +128,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 		route.NewGroup("/regions/{region}").
 			Parameters(route.PathParameter("region", "region name")).
 			AddSubGroup(
-				route.NewGroup("/tenants").Tag("Region Tenant").
-					AddRoutes(
-						route.GET("").Doc("list tenants").
-							To(a.ListRegionTenants).
-							Response([]Tenant{}),
-						route.PUT("/{tenant}").Doc("add region tenant relation").
-							Parameters(
-								route.PathParameter("tenant", "tenant name")).
-							To(a.CreateRegionTenant).
-							Response(Tenant{}),
-						route.DELETE("/{tenant}").Doc("delete tenant").
-							Parameters(
-								route.PathParameter("tenant", "tenant name")).
-							To(a.DeleteRegionTenant),
-					),
+
 				route.NewGroup("/sku-resources").Tag("Region SKU").
 					AddRoutes(
 						route.GET("").Doc("list sku resources").
@@ -459,6 +445,14 @@ func (a *API) RegisterRoute(r *route.Group) {
 							To(a.DeleteTenantImage).
 							Parameters(
 								route.PathParameter("image", "image name")),
+					),
+				route.NewGroup("/region-status").Tag("Tenant Region Enable").
+					AddRoutes(
+						route.GET("/{region}").Doc("check region enabled status").
+							To(a.GetRegionTenantStatus).
+							Parameters(
+								route.PathParameter("region", "region name"),
+							).Response(RegionStatus{}),
 					),
 			),
 	)

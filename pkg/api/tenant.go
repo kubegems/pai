@@ -23,7 +23,7 @@ func (a *API) CreateTenant(req *restful.Request, resp *restful.Response) {
 		response.Error(resp, err)
 		return
 	}
-	if err := a.service.CreateTenant(req.Request.Context(), *tenant); err != nil {
+	if err := a.service.CreateTenant(req.Request.Context(), tenant); err != nil {
 		response.Error(resp, err)
 		return
 	}
@@ -38,7 +38,7 @@ func (a *API) UpdateTenant(req *restful.Request, resp *restful.Response) {
 		return
 	}
 	tenant.Name = tenantname
-	if err := a.service.UpdateTenant(req.Request.Context(), *tenant); err != nil {
+	if err := a.service.UpdateTenant(req.Request.Context(), tenant); err != nil {
 		response.Error(resp, err)
 		return
 	}

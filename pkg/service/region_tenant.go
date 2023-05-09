@@ -53,6 +53,24 @@ func (m *CoreService) ListTenantRegions(ctx context.Context, tenant string) ([]R
 	return list, nil
 }
 
+func (m *CoreService) IsRegionEnabledForTenant(ctx context.Context, region, tenant string) (bool, error) {
+	if _, err := m.GetRegionTenant(ctx, region, tenant); err != nil {
+		if storage.IsNotFound(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func (m *CoreService) GetRegionTenant(ctx context.Context, region, tenant string) (*RegionTenant, error) {
+	rt := &RegionTenant{Base: Base{Name: region + "-" + tenant}}
+	if err := m.onRT(region, tenant).Get(ctx, rt.Name, rt); err != nil {
+		return nil, err
+	}
+	return rt, nil
+}
+
 func (m *CoreService) EnableRegionForTenant(ctx context.Context, region, tenant string) error {
 	rt := &RegionTenant{
 		Base: Base{
@@ -61,7 +79,15 @@ func (m *CoreService) EnableRegionForTenant(ctx context.Context, region, tenant 
 		Region: region,
 		Tenant: tenant,
 	}
-	cli, err := m.c.ClientOf(region)
+	// check region and tenant exists
+	if _, err := m.GetTenant(ctx, tenant); err != nil {
+		return err
+	}
+	regionobj, err := m.GetRegion(ctx, region)
+	if err != nil {
+		return err
+	}
+	cli, err := m.c.RawClientOf(regionobj.ClusterName)
 	if err != nil {
 		return err
 	}

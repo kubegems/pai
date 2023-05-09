@@ -35,3 +35,23 @@ func (a *API) DeleteRegionTenant(req *restful.Request, resp *restful.Response) {
 	}
 	response.OK(resp, "ok")
 }
+
+type RegionStatus struct {
+	service.RegionTenant
+}
+
+func (a *API) GetRegionTenantStatus(req *restful.Request, resp *restful.Response) {
+	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
+	ctx := req.Request.Context()
+
+	if err := a.service.CheckSync(ctx, region, tenant); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	status, err := a.service.GetRegionTenant(ctx, region, tenant)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, status)
+}

@@ -31,6 +31,7 @@ type RegionClients interface {
 	ClientOf(region string) (client.Client, error)
 	RawClientOf(clusterName string) (client.Client, error)
 	ListClusters(ctx context.Context) ([]string, error)
+	GetTenant(ctx context.Context, name string) (*Tenant, error)
 }
 
 var _ RegionClients = &KubegemsClients{}
@@ -46,6 +47,16 @@ func NewKubegemsClients(addr string, store storage.Storage) *KubegemsClients {
 		KubegemsAddr: baseaddr,
 		regionsStore: store,
 	}
+}
+
+func (k *KubegemsClients) GetTenant(ctx context.Context, name string) (*Tenant, error) {
+	// TODO: check tenant exists from kubegems
+	return &Tenant{
+		Base: Base{
+			Name:        name,
+			Description: fmt.Sprintf("tenant %s from kubegems", name),
+		},
+	}, nil
 }
 
 func (k *KubegemsClients) RawClientOf(clusterName string) (client.Client, error) {

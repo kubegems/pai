@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 
+	"golang.org/x/exp/maps"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/labels"
@@ -62,31 +63,40 @@ func (m *CoreService) SumRegionNodesResources(ctx context.Context, region string
 	if err != nil {
 		return nil, err
 	}
-	resources := &SKUClusterResources{}
+	cpusum := map[string]SKUResource{}
+	gpusum := map[string]SKUResource{}
 	for _, node := range regiondetails.Nodes {
 		for _, cpu := range node.CPUs {
-			resources.CPU = append(resources.CPU, SKUResource{
-				Name:             cpu.Name,
-				ResourceQuantity: *resource.NewQuantity(cpu.Count, resource.DecimalSI),
-				ResourceName:     corev1.ResourceCPU,
-				Labels: map[string]string{
-					LabelCPUModelName: cpu.Name, // cpu model name
-				},
-			})
+			if exists, ok := cpusum[cpu.Name]; !ok {
+				cpusum[cpu.Name] = SKUResource{
+					Name:             cpu.Name,
+					ResourceQuantity: *resource.NewQuantity(cpu.Count, resource.DecimalSI),
+					ResourceName:     corev1.ResourceCPU,
+					Labels: map[string]string{
+						LabelCPUModelName: cpu.Name, // cpu model name
+					},
+				}
+			} else {
+				exists.ResourceQuantity.Add(*resource.NewQuantity(cpu.Count, resource.DecimalSI))
+			}
 		}
 		for _, gpu := range node.GPUs {
-			resources.GPU = append(resources.GPU, SKUResource{
-				Name:             gpu.Name,
-				ResourceQuantity: *resource.NewQuantity(gpu.Count, resource.DecimalSI),
-				ResourceName:     NvdiaGPUResourceName,
-				Labels: map[string]string{
-					// nvidia gpu operator add this node label,we select it as sku resource label
-					LabelNvdiaGPUProductName: gpu.Name,
-				},
-			})
+			if exists, ok := gpusum[gpu.Name]; !ok {
+				gpusum[gpu.Name] = SKUResource{
+					Name:             gpu.Name,
+					ResourceQuantity: *resource.NewQuantity(gpu.Count, resource.DecimalSI),
+					ResourceName:     NvdiaGPUResourceName,
+					Labels: map[string]string{
+						// nvidia gpu operator add this node label,we select it as sku resource label
+						LabelNvdiaGPUProductName: gpu.Name,
+					},
+				}
+			} else {
+				exists.ResourceQuantity.Add(*resource.NewQuantity(gpu.Count, resource.DecimalSI))
+			}
 		}
 	}
-	return resources, nil
+	return &SKUClusterResources{CPU: maps.Values(cpusum), GPU: maps.Values(gpusum)}, nil
 }
 
 func (m *CoreService) ListEnabledSKUNames(ctx context.Context, region string) ([]SKU, error) {

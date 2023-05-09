@@ -27,14 +27,20 @@ type Options struct {
 }
 
 type CoreService struct {
-	s       storage.Storage
-	c       RegionClients
-	options *Options
+	s         storage.Storage
+	c         RegionClients
+	options   *Options
+	someCache *SomeCaches
 }
 
 func NewService(s storage.Storage, options *Options) *CoreService {
 	regionscli := NewKubegemsClients(options.RegionsAddr, s)
-	return &CoreService{s: s, c: regionscli, options: options}
+	return &CoreService{
+		s:         s,
+		c:         regionscli,
+		options:   options,
+		someCache: &SomeCaches{},
+	}
 }
 
 var usernamectxkey struct{}

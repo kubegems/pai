@@ -75,9 +75,17 @@ func (m *CoreService) ListRegions(ctx context.Context) ([]Region, error) {
 	return list, nil
 }
 
-func (m *CoreService) GetRegionWithDetails(ctx context.Context, name string) (*RegionWithDetail, error) {
+func (m *CoreService) GetRegion(ctx context.Context, name string) (*Region, error) {
 	region := &Region{}
 	if err := m.s.Get(ctx, name, region); err != nil {
+		return nil, err
+	}
+	return region, nil
+}
+
+func (m *CoreService) GetRegionWithDetails(ctx context.Context, name string) (*RegionWithDetail, error) {
+	region, err := m.GetRegion(ctx, name)
+	if err != nil {
 		return nil, err
 	}
 	details, err := m.getClusterDetail(ctx, region.ClusterName)
