@@ -40,14 +40,14 @@ func (a *API) CreateRegionTenantCodeSet(req *restful.Request, resp *restful.Resp
 	response.OK(resp, codeset)
 }
 
-func (a *API) CreateUpdateRegionTenantCodeSet(req *restful.Request, resp *restful.Response) {
+func (a *API) UpdateRegionTenantCodeSet(req *restful.Request, resp *restful.Response) {
 	region, tentant := req.PathParameter("region"), req.PathParameter("tenant")
 	codeset := &CodeSet{}
 	if err := ReadEntityWithValidateCtx(req, codeset); err != nil {
 		response.Error(resp, err)
 		return
 	}
-	if err := a.service.ApplyCodeset(req.Request.Context(), region, tentant, codeset); err != nil {
+	if err := a.service.UpdateCodeset(req.Request.Context(), region, tentant, codeset); err != nil {
 		response.Error(resp, err)
 		return
 	}

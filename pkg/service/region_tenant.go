@@ -71,6 +71,23 @@ func (m *CoreService) GetRegionTenant(ctx context.Context, region, tenant string
 	return rt, nil
 }
 
+// check region and tenant exists
+func (m *CoreService) CheckRegionTenant(ctx context.Context, region, tenant string) error {
+	if region == "" {
+		return fmt.Errorf("region cannot be empty")
+	}
+	if tenant == "" {
+		return fmt.Errorf("tenant cannot be empty")
+	}
+	if _, err := m.GetTenant(ctx, tenant); err != nil {
+		return err
+	}
+	if _, err := m.GetRegion(ctx, region); err != nil {
+		return err
+	}
+	return nil
+}
+
 func (m *CoreService) EnableRegionForTenant(ctx context.Context, region, tenant string) error {
 	rt := &RegionTenant{
 		Base: Base{
@@ -80,14 +97,10 @@ func (m *CoreService) EnableRegionForTenant(ctx context.Context, region, tenant 
 		Tenant: tenant,
 	}
 	// check region and tenant exists
-	if _, err := m.GetTenant(ctx, tenant); err != nil {
+	if err := m.CheckRegionTenant(ctx, region, tenant); err != nil {
 		return err
 	}
-	regionobj, err := m.GetRegion(ctx, region)
-	if err != nil {
-		return err
-	}
-	cli, err := m.c.RawClientOf(regionobj.ClusterName)
+	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return err
 	}

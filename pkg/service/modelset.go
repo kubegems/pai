@@ -3,16 +3,12 @@ package service
 import (
 	"context"
 
-	batchv1 "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
 	"kubegems.io/kubegems/pkg/utils/httputil/request"
 	"kubegems.io/pai/pkg/storage"
 )
 
-type ModelSet struct {
-	StorageSet        `json:",inline"`
-	ModelSetExtraInfo *ModelSetExtraInfo `json:"extra,omitempty" validate:"omitempty"`
-}
+type ModelSet = StorageSet[ModelSetExtraInfo, any]
 
 // 如果存在modelextrainfo，存储卷创建的时候，同时创建initjob，去对应的地址下载文件
 
@@ -30,47 +26,41 @@ type FromHuggingface struct {
 
 type FromURL struct {
 	URL    string `json:"url" validate:"required"`
-	Format string `json:"format" validate:"oneof='raw tgz zip tar'"`
+	Format string `json:"format" validate:"oneof=raw tgz zip tar"`
 }
 
-func (m *CoreService) ListModelsets(ctx context.Context,
-	region string, tenant string, opts request.ListOptions,
+func (m *CoreService) ListModelsets(ctx context.Context, region string, tenant string,
+	opts request.ListOptions,
 ) ([]ModelSet, int64, error) {
-	list := []ModelSet{}
-	var total int64
-	if err := m.onRT(region, tenant).ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {
-		return nil, total, err
-	}
-	return list, total, nil
+	return ListStorageSet[ModelSetExtraInfo, any](ctx, m, region, tenant, StorageSetKindModelset, storage.ListOptions{
+		Page:   opts.Page,
+		Size:   opts.Size,
+		Order:  opts.Sort,
+		Search: opts.Search,
+	})
 }
 
 func (m *CoreService) CreateModelset(ctx context.Context, region string, tenant string, modelset *ModelSet) error {
-	modelset.Region = region
-	modelset.Tenant = tenant
-	return m.onRT(region, tenant).Create(ctx, modelset.Name, modelset)
+	modelset.Region, modelset.Tenant, modelset.Kind = region, tenant, StorageSetKindModelset
+	return CreateStorageSet(ctx, m, modelset, StorageSetOptions{CreatePvc: true})
 }
 
-func (m *CoreService) ApplyModelset(ctx context.Context, region string, tenant string, modelset *ModelSet) error {
-	modelset.Region = region
-	modelset.Tenant = tenant
-	if err := applyStorage(ctx, m.onRT(region, tenant), modelset.Name, modelset); err != nil {
-		return err
-	}
-	return m.RunInitDataJob(ctx, modelset)
+func (m *CoreService) UpdateModelset(ctx context.Context, region string, tenant string, modelset *ModelSet) error {
+	modelset.Region, modelset.Tenant, modelset.Kind = region, tenant, StorageSetKindModelset
+	return UpdateStorageSet(ctx, m, modelset, StorageSetOptions{CreatePvc: true})
 }
 
 func (m *CoreService) GetModelset(ctx context.Context, region string, tenant string, name string) (*ModelSet, error) {
 	modelset := &ModelSet{}
-	if err := m.onRT(region, tenant).Get(ctx, name, modelset); err != nil {
-		return nil, err
-	}
-	return modelset, nil
+	modelset.Region, modelset.Tenant, modelset.Kind, modelset.Name = region, tenant, StorageSetKindModelset, name
+	err := GetStorageSet(ctx, m, modelset)
+	return modelset, err
 }
 
 func (m *CoreService) DeleteModelset(ctx context.Context, region string, tenant string, name string) error {
-	ms := &ModelSet{}
-	ms.SetRegionTenantName(region, tenant, name)
-	return m.onRT(region, tenant).Delete(ctx, name, ms)
+	modelset := &ModelSet{}
+	modelset.Region, modelset.Tenant, modelset.Kind, modelset.Name = region, tenant, StorageSetKindModelset, name
+	return DeleteStorageSet(ctx, m, modelset)
 }
 
 // container 生成从huggingface下载数据的容器
@@ -131,22 +121,22 @@ func (furl *FromURL) container() *v1.Container {
 	}
 }
 
-// genInitDataJob 生成初始化模型的job
-func (ms *ModelSet) genInitDataJob() *batchv1.Job {
-	if ms.ModelSetExtraInfo == nil {
-		return nil
-	}
-	job := ms.genEmptyJob()
-	if ms.ModelSetExtraInfo.FromHuggingface != nil {
-		job.Spec.Template.Spec.Containers = append(job.Spec.Template.Spec.Containers, *ms.ModelSetExtraInfo.FromHuggingface.container())
-	}
-	if ms.ModelSetExtraInfo.FromURL != nil {
-		job.Spec.Template.Spec.Containers = append(job.Spec.Template.Spec.Containers, *ms.ModelSetExtraInfo.FromURL.container())
-	}
-	if len(job.Spec.Template.Spec.Containers) == 0 {
-		return nil
-	}
-	job.Spec.Template.Spec.Volumes = append(job.Spec.Template.Spec.Volumes, ms.pvcVolume())
-	job.SetName(JobPrefixInitModelSet + ms.pvcName())
-	return job
-}
+// // genInitDataJob 生成初始化模型的job
+// func (ms *ModelSet) genInitDataJob() *batchv1.Job {
+// 	if ms.ModelSetExtraInfo == nil {
+// 		return nil
+// 	}
+// 	job := ms.genEmptyJob()
+// 	if ms.ModelSetExtraInfo.FromHuggingface != nil {
+// 		job.Spec.Template.Spec.Containers = append(job.Spec.Template.Spec.Containers, *ms.ModelSetExtraInfo.FromHuggingface.container())
+// 	}
+// 	if ms.ModelSetExtraInfo.FromURL != nil {
+// 		job.Spec.Template.Spec.Containers = append(job.Spec.Template.Spec.Containers, *ms.ModelSetExtraInfo.FromURL.container())
+// 	}
+// 	if len(job.Spec.Template.Spec.Containers) == 0 {
+// 		return nil
+// 	}
+// 	job.Spec.Template.Spec.Volumes = append(job.Spec.Template.Spec.Volumes, ms.pvcVolume())
+// 	job.SetName(JobPrefixInitModelSet + ms.pvcName())
+// 	return job
+// }

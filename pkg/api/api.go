@@ -247,7 +247,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 								route.BodyParameter("codeset", CodeSet{})).
 							Response(CodeSet{}),
 						route.PUT("/{codeset}").Doc("update codeset").
-							To(a.CreateUpdateRegionTenantCodeSet).
+							To(a.UpdateRegionTenantCodeSet).
 							Parameters(
 								route.PathParameter("codeset", "codeset name"),
 								route.BodyParameter("codeset", CodeSet{})).
@@ -276,7 +276,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Parameters(
 								route.BodyParameter("dataset", DataSet{})),
 						route.PUT("/{dataset}").Doc("update dataset").
-							To(a.CreateUpdateRegionTenantDataSet).
+							To(a.UpdateRegionTenantDataSet).
 							Response(DataSet{}).
 							Parameters(
 								route.PathParameter("dataset", "dataset name"),
@@ -305,7 +305,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 								route.BodyParameter("modelset", ModelSet{})).
 							Response(ModelSet{}),
 						route.PUT("/{modelset}").Doc("update modelset").
-							To(a.CreateUpdateRegionTenantModelSet).
+							To(a.UpdateRegionTenantModelSet).
 							Parameters(
 								route.PathParameter("modelset", "modelset name"),
 								route.BodyParameter("modelset", ModelSet{})).

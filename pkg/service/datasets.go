@@ -3,77 +3,67 @@ package service
 import (
 	"context"
 
-	batchv1 "k8s.io/api/batch/v1"
 	"kubegems.io/kubegems/pkg/utils/httputil/request"
 	"kubegems.io/pai/pkg/storage"
 )
 
-type DataSet struct {
-	StorageSet       `json:",inline"`
-	DataSetExtraInfo *DataSetExtraInfo `json:"extra,omitempty" validate:"omitempty"`
-}
+type DataSet = StorageSet[DataSetExtraInfo, any]
 
 type DataSetExtraInfo struct {
 	FromHuggingface *FromHuggingface `json:"fromHuggingface,omitempty" validate:"omitempty"`
 	FromURL         *FromURL         `json:"fromURL,omitempty" validate:"omitempty"`
 }
 
-func (m *CoreService) ListDatasets(ctx context.Context,
-	region string, tenant string, opts request.ListOptions,
+func (m *CoreService) ListDatasets(ctx context.Context, region string, tenant string,
+	opts request.ListOptions,
 ) ([]DataSet, int64, error) {
-	list := []DataSet{}
-	var total int64
-	if err := m.onRT(region, tenant).ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {
-		return nil, total, err
-	}
-	return list, total, nil
+	return ListStorageSet[DataSetExtraInfo, any](ctx, m, region, tenant, StorageSetKindDataset, storage.ListOptions{
+		Page:   opts.Page,
+		Size:   opts.Size,
+		Order:  opts.Sort,
+		Search: opts.Search,
+	})
 }
 
 func (m *CoreService) CreateDataset(ctx context.Context, region string, tenant string, dataset *DataSet) error {
-	dataset.Region = region
-	dataset.Tenant = tenant
-	return m.onRT(region, tenant).Create(ctx, dataset.Name, dataset)
+	dataset.Region, dataset.Tenant, dataset.Kind = region, tenant, StorageSetKindDataset
+	return CreateStorageSet(ctx, m, dataset, StorageSetOptions{CreatePvc: true})
 }
 
-func (m *CoreService) ApplyDataset(ctx context.Context, region string, tenant string, dataset *DataSet) error {
-	dataset.Region = region
-	dataset.Tenant = tenant
-	if err := applyStorage(ctx, m.onRT(region, tenant), dataset.Name, dataset); err != nil {
-		return err
-	}
-	return m.RunInitDataJob(ctx, dataset)
+func (m *CoreService) UpdateDataset(ctx context.Context, region string, tenant string, dataset *DataSet) error {
+	dataset.Region, dataset.Tenant, dataset.Kind = region, tenant, StorageSetKindDataset
+	return UpdateStorageSet(ctx, m, dataset, StorageSetOptions{CreatePvc: true})
 }
 
 func (m *CoreService) GetDataset(ctx context.Context, region string, tenant string, name string) (*DataSet, error) {
 	dataset := &DataSet{}
-	if err := m.onRT(region, tenant).Get(ctx, name, dataset); err != nil {
-		return nil, err
-	}
-	return dataset, nil
+	dataset.Region, dataset.Tenant, dataset.Kind, dataset.Name = region, tenant, StorageSetKindDataset, name
+	err := GetStorageSet(ctx, m, dataset)
+	return dataset, err
 }
 
 func (m *CoreService) DeleteDataset(ctx context.Context, region string, tenant string, name string) error {
 	ds := &DataSet{}
-	ds.SetRegionTenantName(region, tenant, name)
-	return m.onRT(region, tenant).Delete(ctx, name, ds)
+	ds.Region, ds.Tenant, ds.Kind, ds.Name = region, tenant, StorageSetKindDataset, name
+	return DeleteStorageSet(ctx, m, ds)
 }
 
 // genInitDataJob 生成初始化数据集的job
-func (ds *DataSet) genInitDataJob() *batchv1.Job {
-	if ds.DataSetExtraInfo == nil {
-		return nil
-	}
-	job := ds.genEmptyJob()
-	if ds.DataSetExtraInfo.FromHuggingface != nil {
-		job.Spec.Template.Spec.Containers = append(job.Spec.Template.Spec.Containers, *ds.DataSetExtraInfo.FromHuggingface.container())
-	}
-	if ds.DataSetExtraInfo.FromURL != nil {
-		job.Spec.Template.Spec.Containers = append(job.Spec.Template.Spec.Containers, *ds.DataSetExtraInfo.FromURL.container())
-	}
-	if len(job.Spec.Template.Spec.Containers) == 0 {
-		return nil
-	}
-	job.Spec.Template.Spec.Volumes = append(job.Spec.Template.Spec.Volumes, ds.pvcVolume())
-	job.SetName(JobPrefixInitDataSet + ds.pvcName())
-	return job
-}
+// func (ds *DataSet) genInitDataJob() *batchv1.Job {
+// 	if ds.DataSetExtraInfo == nil {
+// 		return nil
+// 	}
+// 	job := ds.genEmptyJob()
+// 	if ds.DataSetExtraInfo.FromHuggingface != nil {
+// 		job.Spec.Template.Spec.Containers = append(job.Spec.Template.Spec.Containers, *ds.DataSetExtraInfo.FromHuggingface.container())
+// 	}
+// 	if ds.DataSetExtraInfo.FromURL != nil {
+// 		job.Spec.Template.Spec.Containers = append(job.Spec.Template.Spec.Containers, *ds.DataSetExtraInfo.FromURL.container())
+// 	}
+// 	if len(job.Spec.Template.Spec.Containers) == 0 {
+// 		return nil
+// 	}
+// 	job.Spec.Template.Spec.Volumes = append(job.Spec.Template.Spec.Volumes, ds.pvcVolume())
+// 	job.SetName(JobPrefixInitDataSet + ds.pvcName())
+// 	return job
+// }

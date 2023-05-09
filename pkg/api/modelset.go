@@ -40,14 +40,14 @@ func (a *API) CreateRegionTenantModelSet(req *restful.Request, resp *restful.Res
 	response.OK(resp, modelset)
 }
 
-func (a *API) CreateUpdateRegionTenantModelSet(req *restful.Request, resp *restful.Response) {
+func (a *API) UpdateRegionTenantModelSet(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
 	modelset := &ModelSet{}
 	if err := ReadEntityWithValidateCtx(req, modelset); err != nil {
 		response.Error(resp, err)
 		return
 	}
-	if err := a.service.ApplyModelset(req.Request.Context(), region, tenant, modelset); err != nil {
+	if err := a.service.UpdateModelset(req.Request.Context(), region, tenant, modelset); err != nil {
 		response.Error(resp, err)
 		return
 	}

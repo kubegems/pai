@@ -48,8 +48,8 @@ func (a *API) UpdateWorkspace(req *restful.Request, resp *restful.Response) {
 		response.Error(resp, err)
 		return
 	}
-	workspace.Region, workspace.Tenant, workspace.Name = region, tenant, workspacename
-	if err := a.service.UpdateWorkspace(req.Request.Context(), workspace); err != nil {
+	workspace.Name = workspacename
+	if err := a.service.UpdateWorkspace(req.Request.Context(), region, tenant, workspace); err != nil {
 		response.Error(resp, err)
 		return
 	}

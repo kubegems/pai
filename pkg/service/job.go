@@ -7,7 +7,7 @@ import (
 	v1 "k8s.io/api/core/v1"
 	schdv1 "k8s.io/api/scheduling/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	batch "volcano.sh/apis/pkg/apis/batch/v1alpha1"
@@ -39,7 +39,7 @@ type JobRole struct {
 	Name            string            `json:"name,omitempty"  validate:"required"`
 	Image           string            `json:"image,omitempty"  validate:"required"`
 	Replicas        int64             `json:"replicas,omitempty"  validate:"required"`
-	SKU             map[string]string `json:"sku,omitempty"  validate:"required"`
+	SKU             string            `json:"sku,omitempty"  validate:"required"`
 	Command         []string          `json:"command,omitempty"  validate:"required"`
 	NodeSelector    map[string]string `json:"nodeSelector,omitempty" `
 	VolumeMountSets []VolumeMountSet  `json:"volumeMountSets,omitempty"`
@@ -79,7 +79,10 @@ func (m *CoreService) CreateJob(ctx context.Context, region string, tenant strin
 	if err := m.beforeCreateJobChecks(ctx, job); err != nil {
 		return err
 	}
-	vjob := job.AsVolcanoJob()
+	vjob, err := m.convertJob(ctx, job)
+	if err != nil {
+		return err
+	}
 	return applyStorage(ctx, m.onRT(region, tenant), job.Name, vjob)
 }
 
@@ -171,16 +174,10 @@ func (m *CoreService) getPriorityClass(ctx context.Context,
 }
 
 // 将pai job转换为volcano job manifest
-func (job *Job) AsVolcanoJob() *batch.Job {
-	vjob := &batch.Job{
-		Spec: batch.JobSpec{},
-	}
-	vjob.Name = job.Name
-	vjob.Spec.PriorityClassName = job.Priotiry
+func (m *CoreService) convertJob(ctx context.Context, job *Job) (*batch.Job, error) {
 	roles := make([]batch.TaskSpec, len(job.Config.Roles))
 	for idx, j := range job.Config.Roles {
-		volumes := []v1.Volume{}
-		volumeMounts := []v1.VolumeMount{}
+		volumes, volumeMounts := []v1.Volume{}, []v1.VolumeMount{}
 		for _, vol := range j.VolumeMountSets {
 			volumes = append(volumes, v1.Volume{
 				Name: vol.Name,
@@ -200,11 +197,6 @@ func (job *Job) AsVolcanoJob() *batch.Job {
 				ReadOnly: vol.Kind == VolumeSetCodeSet,
 			})
 		}
-		res := v1.ResourceList{}
-		for k, v := range j.SKU {
-			//  在beforehook中检测格式?
-			res[v1.ResourceName(k)] = resource.MustParse(v)
-		}
 		role := batch.TaskSpec{
 			Name:     j.Name,
 			Replicas: int32(j.Replicas),
@@ -212,13 +204,9 @@ func (job *Job) AsVolcanoJob() *batch.Job {
 				Spec: v1.PodSpec{
 					Containers: []v1.Container{
 						{
-							Name:    j.Name,
-							Image:   j.Image,
-							Command: j.Command,
-							Resources: v1.ResourceRequirements{
-								Limits:   res,
-								Requests: res,
-							},
+							Name:         j.Name,
+							Image:        j.Image,
+							Command:      j.Command,
 							VolumeMounts: volumeMounts,
 						},
 					},
@@ -226,10 +214,43 @@ func (job *Job) AsVolcanoJob() *batch.Job {
 				},
 			},
 		}
+		if err := m.applySku(ctx, job.Region, j.SKU, &role, j.Name); err != nil {
+			return nil, err
+		}
 		roles[idx] = role
 	}
-	vjob.Spec.Tasks = roles
-	return vjob
+	vjob := &batch.Job{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: job.Name,
+		},
+		Spec: batch.JobSpec{
+			PriorityClassName: job.Priotiry,
+			Tasks:             roles,
+		},
+	}
+	return vjob, nil
+}
+
+func (m *CoreService) applySku(ctx context.Context,
+	region string, skuname string,
+	task *batch.TaskSpec, container string,
+) error {
+	sku, err := m.GetRegionSKU(ctx, region, skuname)
+	if err != nil {
+		return err
+	}
+	reslist, labels := sku.Resources.ToResourceList(), sku.Resources.ToNodeSelector()
+	for i, c := range task.Template.Spec.Containers {
+		if c.Name != container {
+			continue
+		}
+		task.Template.Spec.Containers[i].Resources = v1.ResourceRequirements{
+			Requests: reslist,
+			Limits:   reslist,
+		}
+		task.Template.Spec.NodeSelector = labels
+	}
+	return nil
 }
 
 func VolumeSetName(tenant, raw string) string {

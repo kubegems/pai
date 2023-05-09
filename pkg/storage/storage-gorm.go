@@ -104,37 +104,46 @@ func (s *GormStorage) On(conds ...Condition) Storage {
 }
 
 func (s *GormStorage) Create(ctx context.Context, name string, in any) error {
+	resource := TableName(in)
 	if name == "" {
-		return NewStorageError(ErrInvalid, fmt.Errorf("name is empty"))
+		return NewEmptyNameStorageError(resource)
 	}
 	save := s.helper.ToDriverValueMap(in, false)
-	return mapGormError(s.prepare(ctx, in).Create(save).Error)
+	if err := s.prepare(ctx, resource).Create(save).Error; err != nil {
+		return mapGormError(err, resource, name)
+	}
+	return nil
 }
 
 func (s *GormStorage) Get(ctx context.Context, name string, into any) error {
+	resource := TableName(into)
 	if name == "" {
-		return NewStorageError(ErrInvalid, fmt.Errorf("name is empty"))
+		return NewEmptyNameStorageError(resource)
 	}
-	rows, err := s.prepare(ctx, into).Where("name = ?", name).Limit(1).Rows()
+	rows, err := s.prepare(ctx, resource).Where("name = ?", name).Limit(1).Rows()
 	if err != nil {
-		return mapGormError(err)
+		return mapGormError(err, resource, name)
 	}
 	defer rows.Close()
 	if !rows.Next() {
-		return NewStorageError(ErrNotFound, fmt.Errorf("not found"))
+		return NewNotFoundStorageError(resource, name, fmt.Errorf("not found"))
 	}
 	if err := s.helper.ScanOne(rows, into); err != nil {
-		return mapGormError(err)
+		return mapGormError(err, resource, name)
 	}
 	return nil
 }
 
 func (s *GormStorage) Update(ctx context.Context, name string, into any) error {
+	resource := TableName(into)
 	if name == "" {
-		return NewStorageError(ErrInvalid, fmt.Errorf("name is empty"))
+		return NewEmptyNameStorageError(resource)
 	}
 	save := s.helper.ToDriverValueMap(into, true)
-	return mapGormError(s.prepare(ctx, into).Where("name = ?", name).Updates(save).Error)
+	if err := s.prepare(ctx, resource).Where("name = ?", name).Updates(save).Error; err != nil {
+		return mapGormError(err, resource, name)
+	}
+	return nil
 }
 
 func (s *GormStorage) List(ctx context.Context, list any, options ...ListOption) error {
@@ -152,7 +161,7 @@ func (s *GormStorage) Count(ctx context.Context, list any, options ...ListOption
 	}
 	count := new(int64)
 	err := s.count(ctx, list, count, opts)
-	return *count, mapGormError(err)
+	return *count, mapGormError(err, TableName(list), "")
 }
 
 func (s *GormStorage) ListWithTotal(ctx context.Context, list any, total *int64, options ...ListOption) error {
@@ -161,34 +170,43 @@ func (s *GormStorage) ListWithTotal(ctx context.Context, list any, total *int64,
 		opt(opts)
 	}
 	if err := s.count(ctx, list, total, opts); err != nil {
-		return mapGormError(err)
+		return err
 	}
 	if err := s.list(ctx, list, opts); err != nil {
-		return mapGormError(err)
+		return err
 	}
 	return nil
 }
 
 func (s *GormStorage) Delete(ctx context.Context, name string, into any) error {
+	resource := TableName(into)
 	if name == "" {
-		return NewStorageError(ErrInvalid, fmt.Errorf("name is empty"))
+		return NewEmptyNameStorageError(resource)
 	}
 	intoV := s.helper.ToDriverValueMap(into, true)
-	return mapGormError(s.prepare(ctx, into).Where("name = ?", name).Delete(intoV).Error)
+	if err := s.prepare(ctx, resource).Where("name = ?", name).Delete(intoV).Error; err != nil {
+		return mapGormError(err, resource, name)
+	}
+	return nil
 }
 
 func (s *GormStorage) count(ctx context.Context, list any, count *int64, opts *ListOptions) error {
-	err := s.applyListOptions(s.prepare(ctx, list), opts, false).Count(count).Error
-	return mapGormError(err)
+	resource := TableName(list)
+	err := s.applyListOptions(s.prepare(ctx, resource), opts, false).Count(count).Error
+	return mapGormError(err, resource, "")
 }
 
 func (s *GormStorage) list(ctx context.Context, list any, opts *ListOptions) error {
-	rows, err := s.applyListOptions(s.prepare(ctx, list), opts, true).Rows()
+	resource := TableName(list)
+	rows, err := s.applyListOptions(s.prepare(ctx, resource), opts, true).Rows()
 	if err != nil {
-		return mapGormError(err)
+		return mapGormError(err, resource, "")
 	}
 	defer rows.Close()
-	return mapGormError(s.helper.ScanAll(rows, list))
+	if err := s.helper.ScanAll(rows, list); err != nil {
+		return mapGormError(err, resource, "")
+	}
+	return nil
 }
 
 func (s *GormStorage) applyListOptions(db *gorm.DB, opts *ListOptions, withpage bool) *gorm.DB {
@@ -208,9 +226,8 @@ func (s *GormStorage) applyListOptions(db *gorm.DB, opts *ListOptions, withpage 
 	return db
 }
 
-func (s *GormStorage) prepare(ctx context.Context, example any) *gorm.DB {
+func (s *GormStorage) prepare(ctx context.Context, tablename string) *gorm.DB {
 	db := s.db
-	tablename := TableName(example)
 	for _, cond := range s.conditions {
 		switch cond.Op {
 		case ConditionOperatorEqual:
@@ -228,29 +245,25 @@ func (s *GormStorage) prepare(ctx context.Context, example any) *gorm.DB {
 	return db.Table(tablename)
 }
 
-func mapGormError(err error) error {
+func mapGormError(err error, resource string, name string) error {
 	if err == nil {
 		return nil
 	}
 	switch err {
 	case gorm.ErrRecordNotFound:
-		return NewStorageError(ErrNotFound, err)
+		return NewNotFoundStorageError(resource, name, err)
 	case gorm.ErrDuplicatedKey:
-		return NewStorageError(ErrAlreadyExists, err)
+		return NewAlreadyExistsStorageError(resource, name, err)
 	}
-	return mapMysqlErr(err)
-}
-
-func mapMysqlErr(err error) error {
 	mysqle := &gomysql.MySQLError{}
 	if errors.As(err, &mysqle) {
 		switch mysqle.Number {
 		case 1062: // duplicate key
-			return NewStorageError(ErrAlreadyExists, err)
+			return NewAlreadyExistsStorageError(resource, name, err)
 		case 1452: // foreign key constraint fails
-			return NewStorageError(ErrNotFound, err)
+			return NewNotFoundStorageError(resource, name, err)
 		default:
-			return NewStorageError(ErrInvalid, err)
+			return NewStorageError(ErrInvalid, resource, name, err)
 		}
 	}
 	return err
@@ -264,5 +277,10 @@ func TableName(example any) string {
 	for t.Kind() == reflect.Ptr || t.Kind() == reflect.Slice {
 		t = t.Elem()
 	}
-	return inflection.Plural(strings.ToLower(t.Name()))
+	name := t.Name()
+	// remove [] from name (generic type)
+	if i := strings.Index(name, "["); i != -1 {
+		name = name[:i]
+	}
+	return inflection.Plural(strings.ToLower(name))
 }

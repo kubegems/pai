@@ -63,6 +63,15 @@ func WithSearch(search string) ListOption {
 	}
 }
 
+func RawListOptions(opt request.ListOptions) ListOption {
+	return func(o *ListOptions) {
+		o.Page = opt.Page
+		o.Size = opt.Size
+		o.Order = opt.Sort
+		o.Search = opt.Search
+	}
+}
+
 func WithListOptions(opt request.ListOptions) []ListOption {
 	var ret []ListOption
 	if opt.Page > 0 && opt.Size > 0 {
@@ -80,23 +89,52 @@ func WithListOptions(opt request.ListOptions) []ListOption {
 type StorageErrorReason string
 
 const (
-	ErrNotFound      StorageErrorReason = "not found"
-	ErrAlreadyExists StorageErrorReason = "already exists"
-	ErrInvalid       StorageErrorReason = "invalid"
-	ErrInternal      StorageErrorReason = "internal"
+	ErrNotFound      StorageErrorReason = "NotFound"
+	ErrAlreadyExists StorageErrorReason = "AlreadyExists"
+	ErrInvalid       StorageErrorReason = "Invalid"
+	ErrInternal      StorageErrorReason = "Internal"
 )
 
 type StorageError struct {
-	Reason  StorageErrorReason `json:"reason,omitempty"`
-	Message string             `json:"message,omitempty"`
+	Resource string             `json:"resource,omitempty"`
+	Name     string             `json:"name,omitempty"`
+	Reason   StorageErrorReason `json:"reason,omitempty"`
+	Message  string             `json:"message,omitempty"`
 }
 
 func (e *StorageError) Error() string {
-	return fmt.Sprintf("%s: %s", e.Reason, e.Message)
+	if e.Name == "" {
+		if e.Message == "" {
+			return fmt.Sprintf("%s: %s", e.Reason, e.Resource)
+		}
+		return fmt.Sprintf("%s: %s %s", e.Reason, e.Resource, e.Message)
+	}
+	if e.Message == "" {
+		return fmt.Sprintf("%s: %s/%s", e.Reason, e.Resource, e.Name)
+	}
+	return fmt.Sprintf("%s: %s/%s %s", e.Reason, e.Resource, e.Name, e.Message)
 }
 
-func NewStorageError(reason StorageErrorReason, err error) *StorageError {
-	return &StorageError{Reason: reason, Message: err.Error()}
+func NewEmptyNameStorageError(resource string) *StorageError {
+	return &StorageError{Reason: ErrInvalid, Resource: resource, Message: "name is empty"}
+}
+
+func NewNotFoundStorageError(resource, name string, err error) *StorageError {
+	if err != nil {
+		return &StorageError{Reason: ErrNotFound, Resource: resource, Name: name, Message: err.Error()}
+	}
+	return &StorageError{Reason: ErrNotFound, Resource: resource, Name: name}
+}
+
+func NewAlreadyExistsStorageError(resource, name string, err error) *StorageError {
+	return &StorageError{Reason: ErrAlreadyExists, Resource: resource, Name: name, Message: err.Error()}
+}
+
+func NewStorageError(reason StorageErrorReason, resource, name string, err error) *StorageError {
+	if err != nil {
+		return &StorageError{Reason: reason, Resource: resource, Name: name, Message: err.Error()}
+	}
+	return &StorageError{Reason: reason, Resource: resource, Name: name}
 }
 
 func IsNotFound(err error) bool {

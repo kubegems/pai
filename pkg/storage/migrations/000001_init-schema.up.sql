@@ -2,10 +2,10 @@
 
 -- create region table
 create table if not exists regions (
-    name varchar(255) not null,
-    cluster_name varchar(255) not null,
+    name varchar(64) not null,
+    cluster_name varchar(64) not null,
     description varchar(255),
-    creator varchar(255) not null,
+    creator varchar(64) not null,
     created_at timestamp,
     updated_at timestamp,
     primary key (name)
@@ -13,9 +13,9 @@ create table if not exists regions (
 
 -- create tenant table
 create table if not exists tenants (
-    name varchar(255) not null,
+    name varchar(64) not null,
     description varchar(255),
-    creator varchar(255) not null,
+    creator varchar(64) not null,
     created_at timestamp,
     updated_at timestamp,
     primary key (name)
@@ -23,12 +23,12 @@ create table if not exists tenants (
  
 -- create region_tenant table
 create table if not exists regiontenants (
-    name varchar(255) not null,
-    region varchar(255) not null,
-    tenant varchar(255) not null,
+    name varchar(64) not null,
+    region varchar(64) not null,
+    tenant varchar(64) not null,
     config json, -- json config
     description varchar(255),
-    creator varchar(255) not null,
+    creator varchar(64) not null,
     created_at timestamp,
     updated_at timestamp,
     primary key (region, tenant),
@@ -38,79 +38,28 @@ create table if not exists regiontenants (
 
 -- create images table
 create table if not exists images (
-    name varchar(255) not null,
-    tenant varchar(255) not null,
+    name varchar(64) not null,
+    tenant varchar(64) not null,
     public tinyint(1) not null default 0,
     image varchar(255) not null,
     framework varchar(255),
     description varchar(255),
-    creator varchar(255) not null,
+    creator varchar(64) not null,
     created_at timestamp,
     updated_at timestamp,
     primary key (name,tenant),
     foreign key (tenant) references tenants (name) on delete cascade
 );
 
--- create codeset table
-create table if not exists codesets (
-    name varchar(255) not null,
-    region varchar(255) not null,
-    tenant varchar(255) not null,
-    capacity varchar(255) not null,
-    labels json,
-    extra json,
-    description varchar(255),
-    creator varchar(255) not null,
-    created_at timestamp,
-    updated_at timestamp,
-    primary key (name,region,tenant),
-    foreign key (region) references regions (name) on delete cascade,
-    foreign key (tenant) references tenants (name) on delete cascade
-);
-
--- create dataset table
-create table if not exists datasets (
-    name varchar(255) not null,
-    region varchar(255) not null,
-    tenant varchar(255) not null,
-    capacity varchar(255) not null,
-    labels json,
-    extra json,
-    description varchar(255),
-    creator varchar(255) not null,
-    created_at timestamp,
-    updated_at timestamp,
-    primary key (name,region,tenant),
-    foreign key (region) references regions (name) on delete cascade,
-    foreign key (tenant) references tenants (name) on delete cascade
-);
-
--- create modelset table
-create table if not exists modelsets (
-    name varchar(255) not null,
-    region varchar(255) not null,
-    tenant varchar(255) not null,
-    capacity varchar(255) not null,
-    labels json,
-    extra json,
-    description varchar(255),
-    creator varchar(255) not null,
-    created_at timestamp,
-    updated_at timestamp,
-    primary key (name,region,tenant),
-    foreign key (region) references regions (name) on delete cascade,
-    foreign key (tenant) references tenants (name) on delete cascade
-);
-
 -- create job table
 create table if not exists jobs (
-    name varchar(255) not null,
-    region varchar(255) not null,
-    tenant varchar(255) not null,
+    name varchar(64) not null,
+    region varchar(64) not null,
+    tenant varchar(64) not null,
     type varchar(64) not null,
     config json, -- json config
     description varchar(255),
-    creator varchar(255) not null,
+    creator varchar(64) not null,
     created_at timestamp,
     updated_at timestamp,
     primary key (name,region,tenant),
@@ -120,10 +69,10 @@ create table if not exists jobs (
 
 -- create audit_logs table
 create table if not exists audit_logs (
-    username varchar(255),
+    username varchar(64),
     action varchar(64),
-    region varchar(255),
-    tenant varchar(255),
+    region varchar(64),
+    tenant varchar(64),
     resource varchar(255) not null,
     resource_name varchar(255) not null,
     operation_time timestamp not null,
@@ -141,10 +90,10 @@ create index audit_logs_resource on audit_logs (resource, resource_name);
 
 -- create sku table
 create table if not exists skus (
-    name varchar(255) not null,
-    region varchar(255) not null,
+    name varchar(64) not null,
+    region varchar(64) not null,
     description varchar(255),
-    creator varchar(255) not null,
+    creator varchar(64) not null,
     created_at timestamp,
     updated_at timestamp,
     resources json,
@@ -156,15 +105,33 @@ create table if not exists skus (
 
 -- create workspace table
 create table if not exists workspaces (
-    name varchar(255) not null,
-    region varchar(255) not null,
-    tenant varchar(255) not null,
+    name varchar(64) not null,
+    region varchar(64) not null,
+    tenant varchar(64) not null,
     config json, -- json config
     description varchar(255),
-    creator varchar(255) not null,
+    creator varchar(64) not null,
     created_at timestamp,
     updated_at timestamp,
     primary key (name,region,tenant),
+    foreign key (region) references regions (name) on delete cascade,
+    foreign key (tenant) references tenants (name) on delete cascade
+);
+
+-- storageset table
+create table if not exists storagesets (
+    name varchar(64) not null,
+    kind varchar(10) not null,
+    region varchar(64) not null,
+    tenant varchar(64) not null,
+    labels json, -- json labels
+    status json, -- json status
+    config json, -- json config
+    description varchar(255),
+    creator varchar(64) not null,
+    created_at timestamp,
+    updated_at timestamp,
+    primary key (name,kind,region,tenant),
     foreign key (region) references regions (name) on delete cascade,
     foreign key (tenant) references tenants (name) on delete cascade
 );

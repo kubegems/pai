@@ -7,12 +7,7 @@ import (
 	"kubegems.io/pai/pkg/storage"
 )
 
-type Workspace struct {
-	Base
-	Region string          `json:"region" validate:"required"`
-	Tenant string          `json:"tenant" validate:"required"`
-	Config WorkspaceConfig `json:"config" validate:"required"`
-}
+type Workspace = StorageSet[WorkspaceConfig, any]
 
 type WorkspaceConfig struct {
 	Addr     string `json:"addr"` // workspace web ui address
@@ -23,29 +18,33 @@ type WorkspaceConfig struct {
 func (m *CoreService) ListWorkspaces(ctx context.Context,
 	region, tenant string, opts request.ListOptions,
 ) ([]Workspace, int64, error) {
-	list, total := []Workspace{}, int64(0)
-	if err := m.onRT(region, tenant).ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {
-		return nil, 0, err
-	}
-	return list, total, nil
+	return ListStorageSet[WorkspaceConfig, any](ctx, m, region, tenant, StorageSetKindWorkspace, storage.ListOptions{
+		Page:   opts.Page,
+		Size:   opts.Size,
+		Order:  opts.Sort,
+		Search: opts.Search,
+	})
 }
 
 func (m *CoreService) CreateWorkspace(ctx context.Context, region, tenant string, workspace *Workspace) error {
-	return m.onRT(region, tenant).Create(ctx, workspace.Name, workspace)
+	workspace.Region, workspace.Tenant, workspace.Kind = region, tenant, StorageSetKindWorkspace
+	return CreateStorageSet(ctx, m, workspace, StorageSetOptions{CreatePvc: true})
 }
 
 func (m *CoreService) GetWorkspace(ctx context.Context, region, tenant, name string) (*Workspace, error) {
 	workspace := &Workspace{}
-	if err := m.onRT(region, tenant).Get(ctx, name, workspace); err != nil {
-		return nil, err
-	}
-	return workspace, nil
+	workspace.Region, workspace.Tenant, workspace.Kind, workspace.Name = region, tenant, StorageSetKindWorkspace, name
+	err := GetStorageSet(ctx, m, workspace)
+	return workspace, err
 }
 
 func (m *CoreService) DeleteWorkspace(ctx context.Context, region, tenant, name string) error {
-	return m.onRT(region, tenant).Delete(ctx, name, &Workspace{})
+	workspace := &Workspace{}
+	workspace.Region, workspace.Tenant, workspace.Kind, workspace.Name = region, tenant, StorageSetKindWorkspace, name
+	return DeleteStorageSet(ctx, m, workspace)
 }
 
-func (m *CoreService) UpdateWorkspace(ctx context.Context, workspace *Workspace) error {
-	return m.onRT(workspace.Region, workspace.Tenant).Update(ctx, workspace.Name, workspace)
+func (m *CoreService) UpdateWorkspace(ctx context.Context, region, tenant string, workspace *Workspace) error {
+	workspace.Region, workspace.Tenant, workspace.Kind = region, tenant, StorageSetKindWorkspace
+	return UpdateStorageSet(ctx, m, workspace, StorageSetOptions{CreatePvc: true})
 }
