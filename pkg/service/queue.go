@@ -15,9 +15,16 @@ type Queue struct {
 	Reclaimable bool   `json:"reclaimable"`
 }
 
-func (s *CoreService) ListQueues(ctx context.Context, region string) ([]Queue, error) {
-	list := []Queue{}
-	return list, nil
+func (s *CoreService) ListQueues(ctx context.Context, region string) ([]*Queue, error) {
+	cli, err := s.c.ClientOf(region)
+	if err != nil {
+		return nil, err
+	}
+	var vqList vschd.QueueList
+	if err := cli.List(ctx, &vqList); err != nil {
+		return nil, err
+	}
+	return queueListKube2Service(vqList, region), nil
 }
 
 func (s *CoreService) ApplyQueue(ctx context.Context, region string, name string, queue *Queue) error {
@@ -25,17 +32,52 @@ func (s *CoreService) ApplyQueue(ctx context.Context, region string, name string
 	if err := s.beforeCreateQueueChecks(ctx, queue); err != nil {
 		return err
 	}
-	// todo: apply queue
+	cli, err := s.c.ClientOf(region)
+	if err != nil {
+		return err
+	}
+	var exist vschd.Queue
+	exist.SetName(name)
+	if err := cli.Get(ctx, types.NamespacedName{Name: name}, &exist); err != nil {
+		if errors.IsNotFound(err) {
+			if err := cli.Create(ctx, queue.AsVolcanoQueue()); err != nil {
+				return err
+			}
+		} else {
+			return err
+		}
+	} else {
+		exist.Spec.Weight = queue.Weight
+		exist.Spec.Reclaimable = &queue.Reclaimable
+		if err := cli.Update(ctx, &exist); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 func (s *CoreService) GetQueue(ctx context.Context, region, name string) (*Queue, error) {
-	queue := &Queue{Base: Base{Name: name}}
-	return queue, nil
+	cli, err := s.c.ClientOf(region)
+	if err != nil {
+		return nil, err
+	}
+	vq, err := s.getVQueue(ctx, cli, types.NamespacedName{Name: name})
+	if err != nil {
+		return nil, err
+	}
+	return queueKube2Service(*vq, region), nil
 }
 
 func (s *CoreService) DeleteQueue(ctx context.Context, region, name string) error {
-	return nil
+	cli, err := s.c.ClientOf(region)
+	if err != nil {
+		return err
+	}
+	vq, err := s.getVQueue(ctx, cli, types.NamespacedName{Name: name})
+	if err != nil {
+		return err
+	}
+	return cli.Delete(ctx, vq)
 }
 
 // beforeCreateQueueChecks
@@ -62,4 +104,20 @@ func (q *Queue) AsVolcanoQueue() *vschd.Queue {
 	}
 	vq.SetName(q.Name)
 	return vq
+}
+
+func queueListKube2Service(list vschd.QueueList, region string) []*Queue {
+	result := make([]*Queue, len(list.Items))
+	for _, item := range list.Items {
+		result = append(result, queueKube2Service(item, region))
+	}
+	return result
+}
+
+func queueKube2Service(item vschd.Queue, region string) *Queue {
+	q := Queue{}
+	q.Name = item.Name
+	q.Region = region
+	q.Weight = item.Spec.Weight
+	return &q
 }

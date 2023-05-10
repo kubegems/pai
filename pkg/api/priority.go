@@ -28,7 +28,7 @@ func (a *API) CreateUpdatePriority(req *restful.Request, resp *restful.Response)
 	if name != "" {
 		priority.Name = name
 	}
-	if err := a.service.ApplyPriority(req.Request.Context(), region, priority.Name, *priority); err != nil {
+	if err := a.service.ApplyPriority(req.Request.Context(), region, priority.Name, priority); err != nil {
 		response.Error(resp, err)
 		return
 	}

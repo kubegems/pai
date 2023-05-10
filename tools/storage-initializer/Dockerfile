@@ -2,7 +2,7 @@
 # ALPINE IMAGE CAN'T USE WHEELS DIRECTLY, WILL REBUILD DEPENDENCIES.
 
 FROM python:3.10-slim-buster
-MAINTAINER support@kubegems.io
+LABEL maintainer="support@kubegems.io"
 COPY ./apt.source.list /etc/apt/source.list
 RUN apt update && apt install -y g++ curl git
 
