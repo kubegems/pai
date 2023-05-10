@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 
+	v1 "k8s.io/api/core/v1"
 	"kubegems.io/kubegems/pkg/utils/httputil/request"
 	"kubegems.io/pai/pkg/storage"
 )
@@ -47,4 +48,8 @@ func (m *CoreService) DeleteWorkspace(ctx context.Context, region, tenant, name 
 func (m *CoreService) UpdateWorkspace(ctx context.Context, region, tenant string, workspace *Workspace) error {
 	workspace.Region, workspace.Tenant, workspace.Kind = region, tenant, StorageSetKindWorkspace
 	return UpdateStorageSet(ctx, m, workspace, StorageSetOptions{CreatePvc: true})
+}
+
+func (extra WorkspaceConfig) InitDataContainerSpec() *v1.Container {
+	return nil
 }

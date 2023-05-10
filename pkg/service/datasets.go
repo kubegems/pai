@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 
+	v1 "k8s.io/api/core/v1"
 	"kubegems.io/kubegems/pkg/utils/httputil/request"
 	"kubegems.io/pai/pkg/storage"
 )
@@ -46,6 +47,16 @@ func (m *CoreService) DeleteDataset(ctx context.Context, region string, tenant s
 	ds := &DataSet{}
 	ds.Region, ds.Tenant, ds.Kind, ds.Name = region, tenant, StorageSetKindDataset, name
 	return DeleteStorageSet(ctx, m, ds)
+}
+
+func (extra DataSetExtraInfo) InitDataContainerSpec() *v1.Container {
+	if extra.FromHuggingface != nil {
+		return extra.FromHuggingface.container()
+	}
+	if extra.FromURL != nil {
+		return extra.FromURL.container()
+	}
+	return nil
 }
 
 // genInitDataJob 生成初始化数据集的job

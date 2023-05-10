@@ -53,7 +53,7 @@ func (m *CoreService) DeleteCodeset(ctx context.Context, region string, tenant s
 }
 
 // container 获取代码仓库初始化容器spec
-func (codeextra *CodeSetConfig) container() *v1.Container {
+func (extra CodeSetConfig) InitDataContainerSpec() *v1.Container {
 	return &v1.Container{
 		Name:      ContainerNameInitRepo,
 		Image:     InitCodeRepoImage,
@@ -61,19 +61,19 @@ func (codeextra *CodeSetConfig) container() *v1.Container {
 		Env: []v1.EnvVar{
 			{
 				Name:  EnvKeyRepoURL,
-				Value: codeextra.Repo,
+				Value: extra.Repo,
 			},
 			{
 				Name:  EnvKeyRepoREV,
-				Value: codeextra.Revision,
+				Value: extra.Revision,
 			},
 			{
 				Name:  EnvKeyRepoUser,
-				Value: codeextra.Username,
+				Value: extra.Username,
 			},
 			{
 				Name:  EnvKeyRepoPass,
-				Value: codeextra.Password,
+				Value: extra.Password,
 			},
 		},
 		VolumeMounts: []v1.VolumeMount{

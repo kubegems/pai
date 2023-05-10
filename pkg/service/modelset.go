@@ -63,7 +63,16 @@ func (m *CoreService) DeleteModelset(ctx context.Context, region string, tenant 
 	return DeleteStorageSet(ctx, m, modelset)
 }
 
-// container 生成从huggingface下载数据的容器
+func (extra ModelSetExtraInfo) InitDataContainerSpec() *v1.Container {
+	if extra.FromHuggingface != nil {
+		return extra.FromHuggingface.container()
+	}
+	if extra.FromURL != nil {
+		return extra.FromURL.container()
+	}
+	return nil
+}
+
 func (hg *FromHuggingface) container() *v1.Container {
 	return &v1.Container{
 		Name:      ContainerNameInitHuggingface,

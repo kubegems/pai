@@ -71,21 +71,29 @@ var commonResource v1.ResourceRequirements = v1.ResourceRequirements{
 	},
 }
 
-type StoreObject interface {
-	GetTenant() string
-	GetRegion() string
-}
-
 // RunInitDataJob 为指定的storageset启动数据初始化job
-func (m *CoreService) RunInitDataJob(ctx context.Context, storeObj StoreObject) error {
-	// TODO: 对接k8s api
-	return nil
-	cli, err := m.c.ClientOf(storeObj.GetRegion())
+func (m *CoreService) RunInitDataJob(ctx context.Context, ss *StorageSet[StorageSetConfigIface, any]) error {
+	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err
 	}
-	// job := storeObj.genInitDataJob()
-	return cli.Create(ctx, nil)
+	job := ss.GetJob(m.options.Namespace)
+	if job == nil {
+		return nil
+	}
+	return cli.Create(ctx, job)
+}
+
+func RunInitDataJob[T StorageSetConfigIface, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
+	cli, err := m.c.ClientOf(ss.Region)
+	if err != nil {
+		return err
+	}
+	job := ss.GetJob(m.options.Namespace)
+	if job == nil {
+		return nil
+	}
+	return cli.Create(ctx, job)
 }
 
 // 为指定storageset启动文件浏览器服务
@@ -102,9 +110,10 @@ func (ss *StorageSet[T, F]) RunFileBrowser(ctx context.Context, cli client.Clien
 		return nil
 	}
 
-	cli.Create(ctx, ss.browserPod())
-	cli.Create(ctx, ss.browserService())
-	return nil
+	if err := cli.Create(ctx, ss.browserPod()); err != nil {
+		return err
+	}
+	return cli.Create(ctx, ss.browserService())
 }
 
 // StopFileBrowser 停止指定storageset的文件浏览器服务
