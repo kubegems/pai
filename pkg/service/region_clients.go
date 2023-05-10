@@ -14,6 +14,8 @@ import (
 	"kubegems.io/pai/pkg/regions"
 	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	batch "volcano.sh/apis/pkg/apis/batch/v1alpha1"
+	vschd "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
 )
 
 var LocalScheme = runtime.NewScheme()
@@ -21,6 +23,9 @@ var LocalScheme = runtime.NewScheme()
 func AddToschema(schema *runtime.Scheme) {
 	_ = clientgoscheme.AddToScheme(schema)
 	_ = pluginsv1beta1.AddToScheme(schema)
+	batch.AddToScheme(schema)
+	vschd.AddToScheme(schema)
+
 }
 
 func init() {

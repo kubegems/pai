@@ -108,14 +108,16 @@ func (q *Queue) AsVolcanoQueue() *vschd.Queue {
 
 func queueListKube2Service(list vschd.QueueList, region string) []*Queue {
 	result := make([]*Queue, len(list.Items))
-	for _, item := range list.Items {
-		result = append(result, queueKube2Service(item, region))
+	for idx, item := range list.Items {
+		result[idx] = queueKube2Service(item, region)
 	}
 	return result
 }
 
 func queueKube2Service(item vschd.Queue, region string) *Queue {
 	q := Queue{}
+	q.CreatedAt = item.CreationTimestamp.Time
+	q.UpdatedAt = item.CreationTimestamp.Time
 	q.Name = item.Name
 	q.Region = region
 	q.Weight = item.Spec.Weight

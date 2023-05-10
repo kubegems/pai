@@ -50,9 +50,7 @@ func (m *CoreService) GetPriority(ctx context.Context, region, name string) (*Pr
 		return nil, err
 	}
 	priority := schdv1.PriorityClass{}
-	if err := cli.Get(ctx, types.NamespacedName{
-		Name: name,
-	}, &priority); err != nil {
+	if err := cli.Get(ctx, types.NamespacedName{Name: name}, &priority); err != nil {
 		return nil, err
 	}
 	return priorityKube2Service(priority, region), nil
@@ -70,14 +68,16 @@ func (m *CoreService) DeletePriority(ctx context.Context, region, name string) e
 
 func priorityListKube2Service(list schdv1.PriorityClassList, region string) []*Priority {
 	result := make([]*Priority, len(list.Items))
-	for _, item := range list.Items {
-		result = append(result, priorityKube2Service(item, region))
+	for idx, item := range list.Items {
+		result[idx] = priorityKube2Service(item, region)
 	}
 	return result
 }
 
 func priorityKube2Service(item schdv1.PriorityClass, region string) *Priority {
 	p := Priority{}
+	p.CreatedAt = item.CreationTimestamp.Time
+	p.UpdatedAt = item.CreationTimestamp.Time
 	p.Name = item.Name
 	p.Region = region
 	p.Weight = item.Value
