@@ -8,6 +8,10 @@ api:
   # @title 启用
   # @order 0
   enabled: false
+  # @title OIDC 配置
+  oidc:
+    # @title Issuer URL
+    issuer: ""
   # @title 镜像配置
   # @hidden api.enabled=false
   image:

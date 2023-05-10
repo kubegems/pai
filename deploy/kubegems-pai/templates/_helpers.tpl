@@ -193,4 +193,8 @@ Return the proper image name
   value: {{ include "kubegems-pai.database.database" . | quote }}
 - name: DATABASE_DRIVER
   value: {{ include "kubegems-pai.database.driver" . | quote }}
+{{- if .Values.api.oidc.issuer }}
+- name: OIDC_ISSUER
+  value: {{ .Values.api.oidc.issuer | quote }}
+{{- end }}
 {{- end }}
