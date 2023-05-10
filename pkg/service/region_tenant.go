@@ -9,7 +9,10 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/pointer"
 	pluginv1beta1 "kubegems.io/kubegems/pkg/apis/plugins/v1beta1"
 	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -190,6 +193,7 @@ func (m *StorageApplyer) applyJuiceFSTenant(ctx context.Context, tenant string) 
 	if err != nil {
 		return nil, fmt.Errorf("unable to parse s3 base addr: %s", err)
 	}
+	s3buket := TenantBucketName(tenant)
 	juicesetting := JuicefsSettings{
 		Name:      tenant,
 		Namespace: m.namespace,
@@ -201,21 +205,100 @@ func (m *StorageApplyer) applyJuiceFSTenant(ctx context.Context, tenant string) 
 		// juicefs format s3 bucket automatically
 		Bucket: func() string {
 			if s3opts.PathStyle {
-				return s3baseaddr.JoinPath(tenant).String()
+				return s3baseaddr.JoinPath(s3buket).String()
 			} else {
-				s3baseaddr.Host = fmt.Sprintf("%s.%s", tenant, s3baseaddr.Host)
+				s3baseaddr.Host = fmt.Sprintf("%s.%s", s3buket, s3baseaddr.Host)
 				return s3baseaddr.String()
 			}
 		}(),
 		GatewayHost:             fmt.Sprintf("%s.%s", tenant, juicefsbase.GatewayHost),
 		GatewayIngressClassName: juicefsbase.IngressClassName,
-		GatewayUsername:         tenant,
+		GatewayUsername:         randS3AccessKey(),
 		GatewayPassword:         randS3SecretKey(),
 	}
 	if err := m.applyJuiceFS(ctx, juicesetting); err != nil {
 		return nil, err
 	}
 	return &juicesetting, nil
+}
+
+func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context, tenantname, ssname string) (*TenantStorageOptions, error) {
+	basesetting, err := m.getBaseStorageSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	hostname := fmt.Sprintf("%s.%s", ssname, basesetting.Juicefs.GatewayHost)
+	ingress := &networkingv1.Ingress{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      ssname,
+			Namespace: m.namespace,
+		},
+		Spec: networkingv1.IngressSpec{
+			IngressClassName: pointer.String(basesetting.Juicefs.IngressClassName),
+			Rules: []networkingv1.IngressRule{
+				{
+					Host: hostname,
+					IngressRuleValue: networkingv1.IngressRuleValue{
+						HTTP: &networkingv1.HTTPIngressRuleValue{
+							Paths: []networkingv1.HTTPIngressPath{
+								{
+									Path: "/",
+									PathType: func() *networkingv1.PathType {
+										pt := networkingv1.PathTypeImplementationSpecific
+										return &pt
+									}(),
+									Backend: networkingv1.IngressBackend{
+										Service: &networkingv1.IngressServiceBackend{
+											Name: TenantGateWayName(tenantname),
+											Port: networkingv1.ServiceBackendPort{
+												Name: "http",
+											},
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	exist := ingress.DeepCopy()
+	_, err = controllerutil.CreateOrUpdate(ctx, m.client, exist, func() error {
+		exist.Spec = ingress.Spec
+		return nil
+	})
+	return &TenantStorageOptions{
+		S3Addr:    hostname,
+		AccessKey: basesetting.S3.AccessKey,
+		SecretKey: basesetting.S3.SecretKey,
+	}, nil
+}
+
+func (m *StorageApplyer) removeStorageSetIngress(ctx context.Context, tenantname, ssname string) error {
+	ingress := &networkingv1.Ingress{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      ssname,
+			Namespace: m.namespace,
+		},
+	}
+	if err := m.client.Delete(ctx, ingress); err != nil {
+		if !apierrors.IsNotFound(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+// bucket name must be:
+// 1. lowercase letters, numbers, dots(.) and hyphens(-)
+// 2. length between 3 and 63
+func TenantBucketName(tenant string) string {
+	tenant = strings.Replace(tenant, "_", "-", -1)
+	tenant = strings.TrimSpace(tenant)
+	return strings.ToLower("pai-" + tenant)
 }
 
 func (m *StorageApplyer) applyJuiceFS(ctx context.Context, jucesetting JuicefsSettings) error {
@@ -250,6 +333,10 @@ func (m *StorageApplyer) getBaseStorageSettings(ctx context.Context) (*RegionBas
 }
 
 func randS3SecretKey() string {
+	return randString(16)
+}
+
+func randS3AccessKey() string {
 	return randString(16)
 }
 
@@ -355,6 +442,10 @@ func getkey(kvs any, keys ...string) string {
 
 func TenantStorageClassName(tenant string) string {
 	return JuiceFSTenantPluginPrefix + tenant
+}
+
+func TenantGateWayName(tenant string) string {
+	return JuiceFSTenantPluginPrefix + tenant + "-gateway"
 }
 
 func (j JuicefsSettings) ToPlugin() *pluginv1beta1.Plugin {

@@ -98,7 +98,7 @@ func createDatabaseIfNotExists(ctx context.Context, options *Options) error {
 func (s *GormStorage) On(conds ...Condition) Storage {
 	return &GormStorage{
 		db:         s.db,
-		conditions: conds,
+		conditions: append(s.conditions, conds...),
 		helper:     s.helper,
 	}
 }

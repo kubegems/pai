@@ -135,10 +135,10 @@ func (a *API) RegisterRoute(r *route.Group) {
 							To(a.ListRegionSKUResources).
 							Response(SKUClusterResources{}),
 					),
-				route.NewGroup("/sku-names").Tag("Region SKU").
+				route.NewGroup("/sku-infos").Tag("Region SKU Info").
 					AddRoutes(
-						route.GET("").Doc("list enabled sku name").
-							To(a.ListEnabledSkuNames).
+						route.GET("").Doc("list enabled sku").
+							To(a.ListEnabledSkuInfos).
 							Response([]string{}),
 					),
 				route.NewGroup("/skus").Tag("Region SKU").

@@ -22,18 +22,28 @@ func (a *API) ListRegionSKUResources(req *restful.Request, resp *restful.Respons
 	response.OK(resp, resources)
 }
 
-func (a *API) ListEnabledSkuNames(req *restful.Request, resp *restful.Response) {
+type SKUInfo struct {
+	Name      string               `json:"name,omitempty"`
+	Resources service.SKUResources `json:"resources,omitempty"`
+	Config    service.SKUConfig    `json:"config,omitempty"`
+}
+
+func (a *API) ListEnabledSkuInfos(req *restful.Request, resp *restful.Response) {
 	region := req.PathParameter("region")
-	list, err := a.service.ListEnabledSKUNames(req.Request.Context(), region)
+	list, err := a.service.ListEnabledSKU(req.Request.Context(), region)
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	names := make([]string, len(list))
+	ret := make([]SKUInfo, len(list))
 	for i, sku := range list {
-		names[i] = sku.Name
+		ret[i] = SKUInfo{
+			Name:      sku.Name,
+			Resources: sku.Resources,
+			Config:    sku.Config,
+		}
 	}
-	response.OK(resp, names)
+	response.OK(resp, ret)
 }
 
 func (a *API) ListRegionSKUs(req *restful.Request, resp *restful.Response) {
@@ -95,7 +105,8 @@ func (a *API) UpdateRegionSKU(req *restful.Request, resp *restful.Response) {
 		response.Error(resp, err)
 		return
 	}
-	if err := a.service.UpdateRegionSKU(req.Request.Context(), region, name, sku); err != nil {
+	sku.Name = name
+	if err := a.service.UpdateRegionSKU(req.Request.Context(), region, sku); err != nil {
 		response.Error(resp, err)
 		return
 	}

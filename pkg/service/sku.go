@@ -49,7 +49,7 @@ type SKUResource struct {
 
 type SKUConfig struct {
 	FLOPS       resource.Quantity `json:"flops"`
-	Price       float32           `json:"price"` // unit price per hour
+	Price       int               `json:"price"` // unit price per hour
 	Accelerator string            `json:"accelerator"`
 }
 
@@ -99,7 +99,7 @@ func (m *CoreService) SumRegionNodesResources(ctx context.Context, region string
 	return &SKUClusterResources{CPU: maps.Values(cpusum), GPU: maps.Values(gpusum)}, nil
 }
 
-func (m *CoreService) ListEnabledSKUNames(ctx context.Context, region string) ([]SKU, error) {
+func (m *CoreService) ListEnabledSKU(ctx context.Context, region string) ([]SKU, error) {
 	list := []SKU{}
 	if err := m.s.On(CondEqual("region", region), CondEqual("enabled", true)).List(ctx, &list); err != nil {
 		return nil, err
@@ -115,24 +115,27 @@ func (m *CoreService) ListSKUs(ctx context.Context, region string,
 		ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {
 		return nil, 0, err
 	}
-	ret := []SKU{}
-	for i, sku := range list {
-		if SkuContainsAll(sku.Resources, devicename) {
-			ret = append(ret, list[i])
+	if len(devicename) != 0 {
+		ret := []SKU{}
+		for i, sku := range list {
+			if SkuContains(sku.Resources, devicename) {
+				ret = append(ret, list[i])
+			}
 		}
+		list = ret
 	}
-	return ret, total, nil
+	return list, total, nil
 }
 
-func SkuContainsAll(list []SKUResource, names []string) bool {
+func SkuContains(list []SKUResource, names []string) bool {
 	for _, item := range list {
 		for _, name := range names {
-			if item.Name != name {
-				return false
+			if item.Name == name {
+				return true
 			}
 		}
 	}
-	return true
+	return false
 }
 
 func (m *CoreService) CreateRegionSKU(ctx context.Context, region string, sku *SKU) error {
@@ -161,10 +164,9 @@ func (m *CoreService) GetRegionSKU(ctx context.Context, region, name string) (*S
 	return sku, nil
 }
 
-func (m *CoreService) UpdateRegionSKU(ctx context.Context, region, name string, sku *SKU) error {
-	sku.Name = name
+func (m *CoreService) UpdateRegionSKU(ctx context.Context, region string, sku *SKU) error {
 	sku.Region = region
-	if err := m.s.On(CondEqual("region", region)).Update(ctx, name, sku); err != nil {
+	if err := m.s.On(CondEqual("region", region)).Update(ctx, sku.Name, sku); err != nil {
 		return err
 	}
 	return nil

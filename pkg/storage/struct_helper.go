@@ -40,26 +40,35 @@ func (h *StructHelper) ToDriverValueMap(target any, isupdate bool) map[string]an
 		if (isupdate && name == FieldUpdatedAt) || (!isupdate && (name == FieldCreatedAt || name == FieldUpdatedAt)) {
 			h.TrySetTime(value, nowv)
 		}
-		result[name] = ToDriverValue(value.Interface())
+		result[name] = ToDriverValue(value)
 	}
 	return result
 }
 
-func ToDriverValue(in any) any {
-	if driver.IsValue(in) {
-		return in
+func ToDriverValue(v reflect.Value) any {
+	if driver.IsValue(v.Interface()) {
+		return v.Interface()
 	}
-	switch in.(type) {
-	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
-		return reflect.ValueOf(in).Int()
-	case float32:
-		return reflect.ValueOf(in).Float()
-	}
-	if valuer, ok := in.(driver.Valuer); ok {
+	if valuer, ok := v.Interface().(driver.Valuer); ok {
 		return valuer
 	}
-	// implement driver.Valuer interface
-	return &AnyValuer{Source: in}
+	switch v.Kind() {
+	case reflect.String:
+		return v.String()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return v.Int()
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return int64(v.Uint())
+	case reflect.Float32, reflect.Float64:
+		return v.Float()
+	case reflect.Slice:
+		if v.Type().Elem().Kind() == reflect.Uint8 {
+			return v.Bytes()
+		}
+	case reflect.Bool:
+		return v.Bool()
+	}
+	return &AnyValuer{Source: v.Interface()}
 }
 
 func (h *StructHelper) ScanAll(rows *sql.Rows, dest any) error {

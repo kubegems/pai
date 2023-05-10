@@ -40,8 +40,11 @@ type StorageSet[T any, F any] struct {
 }
 
 type StorageSetStatus[T any] struct {
-	Status  T      `json:",inline"`
-	PVCName string `json:"pvcName"` // 对应的pvc名字
+	Status   T      `json:",inline"`
+	PVCName  string `json:"pvcName"` // 对应的pvc名字
+	Host     string `json:"host"`
+	Username string `json:"username"`
+	Password string `json:"password"`
 }
 
 type StorageSetConfig[F any] struct {
@@ -172,13 +175,15 @@ func staticCheckStorageSet[T any, F any](ss *StorageSet[T, F]) error {
 	if name == "" {
 		return response.NewStatusErrorMessage(http.StatusBadRequest, "storageset name is required")
 	}
-	if ss.Config.Capacity.IsZero() {
-		return response.NewStatusErrorMessage(http.StatusBadRequest, "storageset capacity is required")
-	}
 	return nil
 }
 
 func applyStorageSetPvc[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
+	rt, err := m.GetRegionTenant(ctx, ss.Region, ss.Tenant)
+	if err != nil {
+		return err
+	}
+
 	pvc := &corev1.PersistentVolumeClaim{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      ss.GeneratedPVCName(),
@@ -210,6 +215,16 @@ func applyStorageSetPvc[T any, F any](ctx context.Context, m *CoreService, ss *S
 	}); err != nil {
 		return err
 	}
+	// apply ingress
+	applyer := &StorageApplyer{
+		namespace: m.options.StoragNamespace,
+		client:    cli,
+	}
+	meta, err := applyer.applyStorageSetIngress(ctx, ss.Tenant, ss.GeneratedPVCName())
+	if err != nil {
+		return err
+	}
+	ss.Status.Host, ss.Status.Username, ss.Status.Password = meta.S3Addr, rt.Config.AccessKey, rt.Config.SecretKey
 	return nil
 }
 
@@ -227,9 +242,13 @@ func removeStorageSetPvc[T any, F any](ctx context.Context, m *CoreService, ss *
 		Namespace: m.options.Namespace,
 	}}
 	if err := cli.Delete(ctx, pvc); err != nil {
-		if apierrors.IsNotFound(err) {
-			return nil
+		if !apierrors.IsNotFound(err) {
+			return err
 		}
 	}
-	return err
+	applyer := &StorageApplyer{
+		namespace: m.options.StoragNamespace,
+		client:    cli,
+	}
+	return applyer.removeStorageSetIngress(ctx, ss.Tenant, ss.GeneratedPVCName())
 }
