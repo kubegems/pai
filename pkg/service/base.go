@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"reflect"
+	"strings"
 	"time"
 
+	"kubegems.io/pai/pkg/apis/pai"
 	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -23,22 +25,43 @@ func (b *Base) SetCreator(username string) {
 
 func (b *Base) From(metadata client.Object) {
 	b.Name = metadata.GetName()
-	if annotations := metadata.GetAnnotations(); annotations != nil {
-		b.Description = annotations["description"]
-		b.Creator = annotations["creator"]
-	}
 	b.CreatedAt = metadata.GetCreationTimestamp().Time
 	b.UpdatedAt = metadata.GetCreationTimestamp().Time
+	if annotations := metadata.GetAnnotations(); annotations != nil {
+		b.Description = annotations[pai.AnnotationDescription]
+		b.Creator = annotations[pai.AnnotationCreator]
+		if originalname := annotations[pai.AnnotationOriginalName]; originalname != "" {
+			b.Name = originalname
+		}
+		if updatetime := annotations[pai.AnnotationUpdateTime]; updatetime != "" {
+			uptim, err := time.Parse(time.RFC3339, updatetime)
+			if err == nil {
+				b.UpdatedAt = uptim
+			}
+		}
+	}
+}
+
+func encodeToK8sName(in string) string {
+	return strings.ToLower(in)
 }
 
 func (b *Base) To(obj client.Object) {
-	obj.SetName(b.Name)
 	annotations := obj.GetAnnotations()
 	if annotations == nil {
 		annotations = map[string]string{}
 	}
-	annotations["description"] = b.Description
-	annotations["creator"] = b.Creator
+	encodename := encodeToK8sName(b.Name)
+	if encodename != b.Name {
+		annotations[pai.AnnotationOriginalName] = b.Name
+	}
+	obj.SetName(encodename)
+	annotations[pai.AnnotationDescription] = b.Description
+	annotations[pai.AnnotationCreator] = b.Creator
+	if b.UpdatedAt.IsZero() {
+		b.UpdatedAt = time.Now()
+	}
+	annotations[pai.AnnotationUpdateTime] = b.UpdatedAt.Format(time.RFC3339)
 	obj.SetAnnotations(annotations)
 }
 

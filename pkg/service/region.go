@@ -36,8 +36,7 @@ type Node struct {
 	Labels      map[string]string         `json:"labels"`
 	Annotations map[string]string         `json:"annotations"`
 	Status      map[NodeStatusKind]Status `json:"usage"`
-	CPUs        []CPUInstances            `json:"cpus"`
-	GPUs        []GPUInstances            `json:"gpus"`
+	Resources   map[string]ResourceStatus `json:"resources"`
 }
 
 const (
@@ -55,17 +54,47 @@ type (
 		// e.g.["34.5"]  ["50%"] ["1/2"], ["Ready"], ["GeForce GTX 1080 Ti", "GeForce GTX 3080"]
 		Values []string `json:"values"`
 	}
-	CPUInstances struct {
-		Name  string `json:"name"`
-		Count int64  `json:"count"` // kubelet status allocatable cpu cores
-	}
-	GPUInstances struct {
-		Name        string `json:"name"`
-		Count       int64  `json:"count"` // kubelet status allocatable cpu cores
-		Memory      int64  `json:"memory"`
-		Accelerator string `json:"accelerator"` // Accelerator 加速器类型（1080/2080/3080/tesla p4/a100/h100)
+
+	ResourceStatus struct {
+		Name        corev1.ResourceName `json:"name,omitempty"`
+		ProductName string              `json:"productName,omitempty"` // human readable name
+		Total       resource.Quantity   `json:"total,omitempty"`
+		Used        resource.Quantity   `json:"used,omitempty"`
+		Selector    map[string]string   `json:"selector,omitempty"` // node selector to match
+		Annotations map[string]string   `json:"annotations,omitempty"`
 	}
 )
+
+func GetCPUStatus(node *corev1.Node) *ResourceStatus {
+	instance := GetDeviceInstance(node, LabelCPUModelName, corev1.ResourceCPU)
+	if annotations := node.Annotations; annotations != nil {
+		if rawname := annotations[pai.AnnotationFeatureCPUModelNameRaw]; rawname != "" {
+			instance.ProductName = rawname
+		}
+	}
+	return instance
+}
+
+func GetDeviceInstance(node *corev1.Node, productlabel string, resourcename corev1.ResourceName) *ResourceStatus {
+	total := node.Status.Capacity.Name(resourcename, resource.DecimalSI)
+	if total.IsZero() {
+		return nil
+	}
+	used := node.Status.Allocatable.Name(resourcename, resource.DecimalSI)
+	instance := &ResourceStatus{
+		Name:        resourcename,
+		ProductName: productlabel,
+		Total:       *total,
+		Used:        *used,
+	}
+	if labels := node.GetLabels(); labels != nil {
+		if product, ok := labels[productlabel]; ok {
+			instance.ProductName = product
+			instance.Selector = map[string]string{productlabel: product}
+		}
+	}
+	return instance
+}
 
 func (m *CoreService) ListRegions(ctx context.Context) ([]Region, error) {
 	list := []Region{}
@@ -134,21 +163,18 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 					}(),
 				}},
 			},
-			CPUs: func() []CPUInstances {
-				name := GetMapVal(node.Labels, LabelCPUModelName)
-				count := node.Status.Capacity.Cpu().Value()
-				if name == "" || count == 0 {
-					return []CPUInstances{}
+			Resources: func() map[string]ResourceStatus {
+				resources := map[string]ResourceStatus{}
+				if cpu := GetCPUStatus(&node); cpu != nil {
+					resources[cpu.Name.String()] = *cpu
 				}
-				return []CPUInstances{{Name: name, Count: count}}
-			}(),
-			GPUs: func() []GPUInstances {
-				name := GetMapVal(node.Labels, LabelNvdiaGPUProductName)
-				count := node.Status.Capacity.Name(NvdiaGPUResourceName, resource.DecimalSI).Value()
-				if name == "" || count == 0 {
-					return []GPUInstances{}
+				if gpu := GetDeviceInstance(&node, LabelNvdiaGPUProductName, NvdiaGPUResourceName); gpu != nil {
+					resources[gpu.Name.String()] = *gpu
 				}
-				return []GPUInstances{{Name: name, Count: count}}
+				if mem := GetDeviceInstance(&node, "memory", corev1.ResourceMemory); mem != nil {
+					resources[mem.Name.String()] = *mem
+				}
+				return resources
 			}(),
 		}
 	}

@@ -61,6 +61,31 @@ spec:
                       type: array
                     name:
                       type: string
+                    nodeSelector:
+                      additionalProperties:
+                        type: string
+                      type: object
+                    ports:
+                      items:
+                        properties:
+                          access:
+                            properties:
+                              host:
+                                type: string
+                              password:
+                                type: string
+                              type:
+                                type: string
+                              username:
+                                type: string
+                            type: object
+                          name:
+                            type: string
+                          port:
+                            format: int32
+                            type: integer
+                        type: object
+                      type: array
                     replicas:
                       format: int64
                       type: integer
@@ -78,6 +103,32 @@ spec:
               observedGeneration:
                 format: int64
                 type: integer
+              roles:
+                items:
+                  properties:
+                    ports:
+                      items:
+                        properties:
+                          access:
+                            properties:
+                              host:
+                                type: string
+                              password:
+                                type: string
+                              type:
+                                type: string
+                              username:
+                                type: string
+                            type: object
+                          name:
+                            type: string
+                          port:
+                            format: int32
+                            type: integer
+                        type: object
+                      type: array
+                  type: object
+                type: array
             type: object
         type: object
     served: true

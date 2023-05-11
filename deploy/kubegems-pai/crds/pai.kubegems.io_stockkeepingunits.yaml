@@ -17,7 +17,11 @@ spec:
     singular: stockkeepingunit
   scope: Namespaced
   versions:
-  - name: v1beta1
+  - additionalPrinterColumns:
+    - jsonPath: .status.soldOut
+      name: SoldOut
+      type: string
+    name: v1beta1
     schema:
       openAPIV3Schema:
         properties:
@@ -38,13 +42,17 @@ spec:
               resources:
                 items:
                   properties:
+                    annotations:
+                      additionalProperties:
+                        type: string
+                      type: object
                     labels:
                       additionalProperties:
                         type: string
                       type: object
                     name:
-                      type: string
-                    product:
+                      description: ResourceName is the name identifying various resources
+                        in a ResourceList.
                       type: string
                     quantity:
                       anyOf:
@@ -56,6 +64,11 @@ spec:
                 type: array
             type: object
           status:
+            properties:
+              soldOut:
+                type: boolean
+            required:
+            - soldOut
             type: object
         type: object
     served: true

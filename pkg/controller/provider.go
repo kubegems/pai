@@ -13,3 +13,13 @@ type StorageProvider interface {
 	RemoveStorageSet(ctx context.Context, ss *paiv1beta1.StorageSet) error
 	SyncStorageSet(ctx context.Context, ss *paiv1beta1.StorageSet) error
 }
+
+type NetworkProvider interface {
+	SyncJobNetwork(ctx context.Context, job *paiv1beta1.Job) error
+	RemoveJobNetwork(ctx context.Context, job *paiv1beta1.Job) error
+}
+
+type JobProvider interface {
+	SyncJob(ctx context.Context, job *paiv1beta1.Job) error
+	RemoveJob(ctx context.Context, job *paiv1beta1.Job) error
+}

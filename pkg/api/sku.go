@@ -22,12 +22,6 @@ func (a *API) ListRegionSKUResources(req *restful.Request, resp *restful.Respons
 	response.OK(resp, resources)
 }
 
-type SKUInfo struct {
-	Name      string               `json:"name,omitempty"`
-	Resources service.SKUResources `json:"resources,omitempty"`
-	Config    service.SKUConfig    `json:"config,omitempty"`
-}
-
 func (a *API) ListEnabledSkuInfos(req *restful.Request, resp *restful.Response) {
 	region := req.PathParameter("region")
 	list, err := a.service.ListEnabledSKU(req.Request.Context(), region)
@@ -35,15 +29,7 @@ func (a *API) ListEnabledSkuInfos(req *restful.Request, resp *restful.Response) 
 		response.Error(resp, err)
 		return
 	}
-	ret := make([]SKUInfo, len(list))
-	for i, sku := range list {
-		ret[i] = SKUInfo{
-			Name:      sku.Name,
-			Resources: sku.Resources,
-			Config:    sku.Config,
-		}
-	}
-	response.OK(resp, ret)
+	response.OK(resp, list)
 }
 
 func (a *API) ListRegionSKUs(req *restful.Request, resp *restful.Response) {

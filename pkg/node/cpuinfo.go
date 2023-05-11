@@ -28,10 +28,12 @@ func encodeCPUModelName(raw string) string {
 	return strings.Join(parts, "-")
 }
 
-func getCPUInfo() map[string]string {
+func getCPUInfo() (map[string]string, map[string]string) {
 	return map[string]string{
-		pai.LabelFeatureCPUModelName: encodeCPUModelName(cpuid.CPU.BrandName),
-	}
+			pai.LabelFeatureCPUModelName: encodeCPUModelName(cpuid.CPU.BrandName),
+		}, map[string]string{
+			pai.AnnotationFeatureCPUModelNameRaw: cpuid.CPU.BrandName,
+		}
 }
 
 func removeBettwenBrackets(s string) string {
@@ -42,10 +44,9 @@ func RunNodeAnnotator(ctx context.Context, nodename string) error {
 	if nodename == "" {
 		return fmt.Errorf("nodename is empty")
 	}
-	cpuinfokvs := getCPUInfo()
-
+	cpuinfolabels, cpuintoannotations := getCPUInfo()
 	log := logr.FromContextOrDiscard(ctx)
-	log.Info("get cpuinfo", "cpuinfo", cpuinfokvs)
+	log.Info("get cpuinfo", "labels", cpuinfolabels, "annotations", cpuintoannotations)
 	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
 		clientcmd.NewDefaultClientConfigLoadingRules(), nil).ClientConfig()
 	if err != nil {
@@ -59,12 +60,7 @@ func RunNodeAnnotator(ctx context.Context, nodename string) error {
 	if err := cli.Get(ctx, client.ObjectKey{Name: nodename}, node); err != nil {
 		return err
 	}
-	if node.Labels == nil {
-		node.Labels = map[string]string{}
-	}
-	for k, v := range cpuinfokvs {
-		node.Labels[k] = v
-	}
+	pai.MergeLabelsAnnotations(node, cpuinfolabels, cpuintoannotations)
 	log.Info("update node labels", "node name", node.Name)
 	return cli.Update(ctx, node)
 }

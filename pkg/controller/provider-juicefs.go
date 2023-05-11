@@ -21,24 +21,32 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
+const (
+	StorageJuiceFSNamespace = "juicefs-system"
+)
+
 var _ StorageProvider = &JuiceFSStorageProvider{}
 
 type JuiceFSStorageProvider struct {
+	*StorageApplyer
 	Cli       client.Client
 	Namespcae string
 }
 
 func NewJuiceFSStorageProvider(cli client.Client, namespace string) *JuiceFSStorageProvider {
 	if namespace == "" {
-		namespace = "juicefs-system"
+		namespace = StorageJuiceFSNamespace
 	}
-	return &JuiceFSStorageProvider{Cli: cli, Namespcae: namespace}
+	return &JuiceFSStorageProvider{
+		Cli:            cli,
+		Namespcae:      namespace,
+		StorageApplyer: &StorageApplyer{namespace: namespace, client: cli},
+	}
 }
 
 // SyncTenant syncs tenant to storage provider
 func (p *JuiceFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1beta1.Tenant) error {
-	applyer := &StorageApplyer{namespace: p.Namespcae, client: p.Cli}
-	tenantstorageopts, err := applyer.applyPerTenantStorage(ctx, tenant.Name)
+	tenantstorageopts, err := p.applyPerTenantStorage(ctx, tenant.Name)
 	if err != nil {
 		return err
 	}
@@ -47,8 +55,7 @@ func (p *JuiceFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1be
 }
 
 func (p *JuiceFSStorageProvider) RemoveTenant(ctx context.Context, tenant *paiv1beta1.Tenant) error {
-	applyer := &StorageApplyer{namespace: p.Namespcae, client: p.Cli}
-	return applyer.removePerTenantStorage(ctx, tenant.Name)
+	return p.removePerTenantStorage(ctx, tenant.Name)
 }
 
 func (p *JuiceFSStorageProvider) TenantStorageClassName(tenantname string) string {
@@ -211,7 +218,7 @@ func (m *StorageApplyer) applyJuiceFSTenant(ctx context.Context, tenant string) 
 		return existssetting, nil
 	}
 	// newly created
-	basesetting, err := m.getBaseStorageSettings(ctx)
+	basesetting, err := GetBaseStorageSettings(ctx, m.client)
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +260,7 @@ func (m *StorageApplyer) applyJuiceFSTenant(ctx context.Context, tenant string) 
 func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 	tenantname, ssname string,
 ) (*TenantStorageOptions, error) {
-	basesetting, err := m.getBaseStorageSettings(ctx)
+	basesetting, err := GetBaseStorageSettings(ctx, m.client)
 	if err != nil {
 		return nil, err
 	}
@@ -343,11 +350,11 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, jucesetting JuicefsSe
 	return err
 }
 
-func (m *StorageApplyer) getBaseStorageSettings(ctx context.Context) (*RegionBaseStorageOptions, error) {
+func GetBaseStorageSettings(ctx context.Context, cli client.Client) (*RegionBaseStorageOptions, error) {
 	secret := &corev1.Secret{}
-	if err := m.client.Get(ctx, client.ObjectKey{
+	if err := cli.Get(ctx, client.ObjectKey{
 		Name:      RegionBaseStorageSecretName,
-		Namespace: m.namespace,
+		Namespace: StorageJuiceFSNamespace,
 	}, secret); err != nil {
 		return nil, err
 	}

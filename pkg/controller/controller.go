@@ -103,6 +103,12 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 	}
 	jobr := &JobReconciler{
 		Client: cli,
+		NetworkProvider: &IngressNetworkProvider{
+			Client: cli,
+		},
+		JobProvider: &VolcanoJobProvider{
+			Client: cli,
+		},
 	}
 	if err := jobr.SetupWithManager(mgr, options.Concurrent); err != nil {
 		return err
@@ -113,5 +119,13 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 	if err := qr.SetupWithManager(mgr); err != nil {
 		return err
 	}
+
+	skur := &SkuReconciler{
+		Client: cli,
+	}
+	if err := skur.SetupWithManager(mgr); err != nil {
+		return err
+	}
+
 	return nil
 }

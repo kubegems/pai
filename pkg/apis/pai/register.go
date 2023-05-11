@@ -15,13 +15,43 @@
 
 package pai
 
+import (
+	"golang.org/x/exp/maps"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
 // GroupName is the group name used in this package
 const GroupName = "pai.kubegems.io"
 
 const (
-	LabelFeatureCPUModelName = "feature.node.pai.kubegems.io/cpu-model.name"
-	LabelTenant              = "pai.kubegems.io/tenant"
-	LabelStorageSetKind      = "pai.kubegems.io/storageset-kind"
-	AnnotationCreator        = "pai.kubegems.io/creator"
-	AnnotationDescription    = "pai.kubegems.io/description"
+	LabelFeatureCPUModelName         = "feature.node.pai.kubegems.io/cpu-model.name"
+	AnnotationFeatureCPUModelNameRaw = "feature.node.pai.kubegems.io/cpu-model.raw-name"
+	LabelTenant                      = "pai.kubegems.io/tenant"
+	LabelStorageSetKind              = "pai.kubegems.io/storageset-kind"
+	AnnotationCreator                = "pai.kubegems.io/creator"
+	AnnotationDescription            = "pai.kubegems.io/description"
+	AnnotationOriginalName           = "pai.kubegems.io/original-name"
+	AnnotationUpdateTime             = "pai.kubegems.io/update-time" // last update time
 )
+
+func MergeLabelsAnnotations(obj client.Object, labels, annotations map[string]string) {
+	if len(labels) == 0 {
+		return
+	}
+	dest := obj.GetLabels()
+	if dest == nil {
+		dest = make(map[string]string)
+	}
+	maps.Copy(dest, labels)
+	obj.SetLabels(dest)
+
+	if len(annotations) == 0 {
+		return
+	}
+	dest = obj.GetAnnotations()
+	if dest == nil {
+		dest = make(map[string]string)
+	}
+	maps.Copy(dest, annotations)
+	obj.SetAnnotations(dest)
+}

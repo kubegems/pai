@@ -1,6 +1,8 @@
 package v1beta1
 
-import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+import (
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
 
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:scope=Namespaced
@@ -26,8 +28,31 @@ type JobRole struct {
 	Image                string            `json:"image,omitempty"`
 	Replicas             int64             `json:"replicas,omitempty"`
 	StockKeepingUnitName string            `json:"stockKeepingUnitName,omitempty"`
+	NodeSelector         map[string]string `json:"nodeSelector,omitempty"`
 	Command              []string          `json:"command,omitempty"`
 	Mounts               []StorageSetMount `json:"mounts,omitempty"`
+	Ports                []JobSpecPort     `json:"ports,omitempty"`
+}
+
+type JobSpecPort struct {
+	Name   string             `json:"name,omitempty"`
+	Port   int32              `json:"port,omitempty"`
+	Access *JobSpecPortAccess `json:"access,omitempty"`
+}
+
+type JobAccessType string
+
+const (
+	JobAccessTypeNone JobAccessType = ""
+	JobAccessTypeHTTP JobAccessType = "HTTP"
+	JobAccessTypeSSH  JobAccessType = "SSH"
+)
+
+type JobSpecPortAccess struct {
+	Type     JobAccessType `json:"type,omitempty"`
+	Host     string        `json:"host,omitempty"`
+	Username string        `json:"username,omitempty"`
+	Password string        `json:"password,omitempty"`
 }
 
 type StorageSetMount struct {
@@ -37,8 +62,19 @@ type StorageSetMount struct {
 }
 
 type JobStatus struct {
-	Message            string `json:"message,omitempty"`
-	ObservedGeneration int64  `json:"observedGeneration,omitempty"`
+	Message            string          `json:"message,omitempty"`
+	Roles              []JobRoleStatus `json:"roles,omitempty"`
+	ObservedGeneration int64           `json:"observedGeneration,omitempty"`
+}
+
+type JobRoleStatus struct {
+	Ports []JobRolPortStatus `json:"ports,omitempty"`
+}
+
+type JobRolPortStatus struct {
+	Name   string             `json:"name,omitempty"`
+	Port   int32              `json:"port,omitempty"`
+	Access *JobSpecPortAccess `json:"access,omitempty"`
 }
 
 // +kubebuilder:object:root=true

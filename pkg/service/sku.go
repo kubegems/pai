@@ -2,16 +2,22 @@ package service
 
 import (
 	"context"
+	"strconv"
 
 	"golang.org/x/exp/maps"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"kubegems.io/kubegems/pkg/utils/httputil/request"
+	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+)
+
+const (
+	LabelEnabled          = "pai.kubegems.io/enabled"
+	AnnotationProductName = "pai.kubegems.io/product-name"
 )
 
 // SKU 为平台预设的资源单元
@@ -23,16 +29,41 @@ type SKU struct {
 	Enabled   bool         `json:"enabled"`
 }
 
+func (s SKU) To(paisku *paiv1beta1.StockKeepingUnit, ns string) {
+	s.Base.To(paisku)
+	paisku.Namespace = ns
+	paisku.Spec.Resources = s.Resources.PaiSKUResource()
+}
+
+func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
+	s.Base.From(paisku)
+	for _, resource := range paisku.Spec.Resources {
+		s.Resources = append(s.Resources, SKUResource{
+			ResourceName:     resource.Name,
+			Labels:           resource.Labels,
+			ResourceQuantity: resource.Quantity,
+			Name: func() string {
+				if annotations := resource.Annotations; annotations != nil {
+					return annotations[AnnotationProductName]
+				}
+				return ""
+			}(),
+		})
+	}
+}
+
 type SKUResources []SKUResource
 
 func (r SKUResources) PaiSKUResource() []paiv1beta1.StockKeepingUnitResource {
 	skus := make([]paiv1beta1.StockKeepingUnitResource, 0, len(r))
 	for _, resource := range r {
 		skus = append(skus, paiv1beta1.StockKeepingUnitResource{
-			Name:     resource.ResourceName.String(),
+			Name:     resource.ResourceName,
 			Quantity: resource.ResourceQuantity,
-			Product:  resource.Name, // device model
 			Labels:   resource.Labels,
+			Annotations: map[string]string{
+				AnnotationProductName: resource.Name,
+			},
 		})
 	}
 	return skus
@@ -52,8 +83,9 @@ type SKUConfig struct {
 }
 
 type SKUClusterResources struct {
-	CPU SKUResources `json:"cpu"`
-	GPU SKUResources `json:"gpu"`
+	CPU    SKUResources `json:"cpu"`
+	GPU    SKUResources `json:"gpu"`
+	Memory SKUResources `json:"memory"`
 }
 
 func (m *CoreService) SumRegionNodesResources(ctx context.Context, region string) (*SKUClusterResources, error) {
@@ -61,48 +93,70 @@ func (m *CoreService) SumRegionNodesResources(ctx context.Context, region string
 	if err != nil {
 		return nil, err
 	}
+	sum := func(into map[string]SKUResource, status ResourceStatus) {
+		if exists, ok := into[status.ProductName]; !ok {
+			into[status.ProductName] = SKUResource{
+				Name:             status.ProductName,
+				ResourceQuantity: status.Total.DeepCopy(),
+				ResourceName:     corev1.ResourceCPU,
+				Labels:           exists.Labels,
+			}
+		} else {
+			exists.ResourceQuantity.Add(status.Total)
+		}
+	}
 	cpusum := map[string]SKUResource{}
 	gpusum := map[string]SKUResource{}
+	memsum := map[string]SKUResource{}
 	for _, node := range regiondetails.Nodes {
-		for _, cpu := range node.CPUs {
-			if exists, ok := cpusum[cpu.Name]; !ok {
-				cpusum[cpu.Name] = SKUResource{
-					Name:             cpu.Name,
-					ResourceQuantity: *resource.NewQuantity(cpu.Count, resource.DecimalSI),
-					ResourceName:     corev1.ResourceCPU,
-					Labels: map[string]string{
-						LabelCPUModelName: cpu.Name, // cpu model name
-					},
-				}
-			} else {
-				exists.ResourceQuantity.Add(*resource.NewQuantity(cpu.Count, resource.DecimalSI))
-			}
-		}
-		for _, gpu := range node.GPUs {
-			if exists, ok := gpusum[gpu.Name]; !ok {
-				gpusum[gpu.Name] = SKUResource{
-					Name:             gpu.Name,
-					ResourceQuantity: *resource.NewQuantity(gpu.Count, resource.DecimalSI),
-					ResourceName:     NvdiaGPUResourceName,
-					Labels: map[string]string{
-						// nvidia gpu operator add this node label,we select it as sku resource label
-						LabelNvdiaGPUProductName: gpu.Name,
-					},
-				}
-			} else {
-				exists.ResourceQuantity.Add(*resource.NewQuantity(gpu.Count, resource.DecimalSI))
+		for _, res := range node.Resources {
+			switch res.Name {
+			case corev1.ResourceCPU:
+				sum(cpusum, res)
+			case NvdiaGPUResourceName:
+				sum(gpusum, res)
+			case corev1.ResourceMemory:
+				sum(memsum, res)
 			}
 		}
 	}
-	return &SKUClusterResources{CPU: maps.Values(cpusum), GPU: maps.Values(gpusum)}, nil
+	return &SKUClusterResources{
+		CPU:    maps.Values(cpusum),
+		GPU:    maps.Values(gpusum),
+		Memory: maps.Values(memsum),
+	}, nil
 }
 
-func (m *CoreService) ListEnabledSKU(ctx context.Context, region string) ([]SKU, error) {
-	list := []SKU{}
-	if err := m.s.On(CondEqual("region", region), CondEqual("enabled", true)).List(ctx, &list); err != nil {
+type SKUInfo struct {
+	Name      string       `json:"name,omitempty"`
+	Resources SKUResources `json:"resources,omitempty"`
+	Config    SKUConfig    `json:"config,omitempty"`
+	Soldout   bool         `json:"soldout,omitempty"`
+}
+
+func (m *CoreService) ListEnabledSKU(ctx context.Context, region string) ([]SKUInfo, error) {
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
 		return nil, err
 	}
-	return list, nil
+	list := &paiv1beta1.StockKeepingUnitList{}
+	if err := cli.List(ctx, list,
+		client.MatchingLabels{LabelEnabled: "true"},
+		client.InNamespace(m.options.Namespace)); err != nil {
+		return nil, err
+	}
+	ret := make([]SKUInfo, 0, len(list.Items))
+	for _, item := range list.Items {
+		sku := SKU{}
+		sku.From(&item)
+		ret = append(ret, SKUInfo{
+			Name:      sku.Name,
+			Resources: sku.Resources,
+			Config:    sku.Config,
+			Soldout:   item.Status.SoldOut,
+		})
+	}
+	return ret, nil
 }
 
 func (m *CoreService) ListSKUs(ctx context.Context, region string,
@@ -148,16 +202,13 @@ func (m *CoreService) CreateRegionSKU(ctx context.Context, region string, sku *S
 }
 
 func (m *CoreService) DeleteRegionSKU(ctx context.Context, region, name string) error {
-	paisku := &paiv1beta1.StockKeepingUnit{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: m.options.Namespace,
-		},
-	}
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return err
 	}
+	paisku := &paiv1beta1.StockKeepingUnit{}
+	// use the converted name
+	SKU{Base: Base{Name: name}, Region: region}.To(paisku, m.options.Namespace)
 	if err := client.IgnoreNotFound(cli.Delete(ctx, paisku)); err != nil {
 		return err
 	}
@@ -187,22 +238,17 @@ func (m *CoreService) UpdateRegionSKU(ctx context.Context, region string, sku *S
 }
 
 func (m *CoreService) applyPaiSku(ctx context.Context, region string, sku *SKU) error {
-	paisku := &paiv1beta1.StockKeepingUnit{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      sku.Name,
-			Namespace: m.options.Namespace,
-		},
-		Spec: paiv1beta1.StockKeepingUnitSpec{
-			Resources: sku.Resources.PaiSKUResource(),
-		},
-	}
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return err
 	}
-	exists := paisku.DeepCopy()
-	if _, err := controllerutil.CreateOrUpdate(ctx, cli, exists, func() error {
-		exists.Spec = paisku.Spec
+	paisku := &paiv1beta1.StockKeepingUnit{}
+	sku.To(paisku, m.options.Namespace)
+	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paisku, func() error {
+		pai.MergeLabelsAnnotations(paisku, map[string]string{
+			LabelEnabled: strconv.FormatBool(sku.Enabled),
+		}, nil)
+		sku.To(paisku, m.options.Namespace)
 		return nil
 	}); err != nil {
 		return err

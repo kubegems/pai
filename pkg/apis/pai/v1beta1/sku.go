@@ -1,6 +1,7 @@
 package v1beta1
 
 import (
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -8,6 +9,7 @@ import (
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:scope=Namespaced,shortName=sku
 // +kubebuilder:subresource:status
+// +kubebuilder:printcolumn:name="SoldOut",type="string",JSONPath=".status.soldOut"
 type StockKeepingUnit struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
@@ -21,13 +23,15 @@ type StockKeepingUnitSpec struct {
 }
 
 type StockKeepingUnitResource struct {
-	Name     string            `json:"name,omitempty"` // e.g. "cpu", "memory" resource name
-	Quantity resource.Quantity `json:"quantity,omitempty"`
-	Product  string            `json:"product,omitempty"` // e.g. "Nvidia Tesla V100"
-	Labels   map[string]string `json:"labels,omitempty"`  // node labels to match
+	Name        corev1.ResourceName `json:"name,omitempty"` // e.g. "cpu", "memory" resource name
+	Quantity    resource.Quantity   `json:"quantity,omitempty"`
+	Labels      map[string]string   `json:"labels,omitempty"`      // node labels to match
+	Annotations map[string]string   `json:"annotations,omitempty"` // anonoations to describe the resource
 }
 
-type StockKeepingUnitStatus struct{}
+type StockKeepingUnitStatus struct {
+	SoldOut bool `json:"soldOut"`
+}
 
 // +kubebuilder:object:root=true
 type StockKeepingUnitList struct {

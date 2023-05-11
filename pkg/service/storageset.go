@@ -176,7 +176,8 @@ func getPaiStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *Sto
 		return err
 	}
 	name, namespace := GenerateStorageSetName(ss.Tenant, string(ss.Kind), ss.Name), m.options.Namespace
-	if err := cli.Get(ctx, client.ObjectKey{Name: name, Namespace: namespace}, storageset); err != nil {
+	if err := client.IgnoreNotFound(
+		cli.Get(ctx, client.ObjectKey{Name: name, Namespace: namespace}, storageset)); err != nil {
 		return err
 	}
 	ss.Config.Capacity = storageset.Spec.Capacity
