@@ -14,3 +14,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 package v1beta1
+
+type S3Endpoint struct {
+	Endpoint  string `json:"endpoint,omitempty"`
+	Bucket    string `json:"bucket,omitempty"`
+	AccessKey string `json:"accessKey,omitempty"`
+	SecretKey string `json:"secretKey,omitempty"`
+}

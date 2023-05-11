@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"kubegems.io/pai/pkg/storage"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 type Base struct {
@@ -18,6 +19,27 @@ type Base struct {
 
 func (b *Base) SetCreator(username string) {
 	b.Creator = username
+}
+
+func (b *Base) From(metadata client.Object) {
+	b.Name = metadata.GetName()
+	if annotations := metadata.GetAnnotations(); annotations != nil {
+		b.Description = annotations["description"]
+		b.Creator = annotations["creator"]
+	}
+	b.CreatedAt = metadata.GetCreationTimestamp().Time
+	b.UpdatedAt = metadata.GetCreationTimestamp().Time
+}
+
+func (b *Base) To(obj client.Object) {
+	obj.SetName(b.Name)
+	annotations := obj.GetAnnotations()
+	if annotations == nil {
+		annotations = map[string]string{}
+	}
+	annotations["description"] = b.Description
+	annotations["creator"] = b.Creator
+	obj.SetAnnotations(annotations)
 }
 
 type Options struct {

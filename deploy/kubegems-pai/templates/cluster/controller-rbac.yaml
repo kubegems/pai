@@ -1,0 +1,105 @@
+apiVersion: {{ include "common.capabilities.rbac.apiVersion" . }}
+kind: ClusterRole
+metadata:
+  name: {{ include "kubegems-pai.controller.fullname" . }}
+  labels: {{- include "common.labels.standard" . | nindent 4 }}
+    app.kubernetes.io/component: controller
+    {{- if .Values.commonLabels }}
+    {{- include "common.tplvalues.render" ( dict "value" .Values.commonLabels "context" $ ) | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+rules:
+  - apiGroups:
+      - 'coordination.k8s.io/v1'
+    resources:
+      - 'leases'
+    verbs:
+      - '*'
+  - apiGroups:
+      - 'events.k8s.io/v1'
+    resources:
+      - 'events'
+    verbs:
+      - '*'
+  - apiGroups:
+      - ''
+    resources:
+      - 'nodes'
+      - 'pods'
+      - 'services'
+      - 'persistentvolumeclaims'
+      - 'secrets'
+      - 'configmaps'
+    verbs:
+      - '*'
+  - apiGroups:
+      - 'networking.k8s.io'
+    resources:
+      - 'ingresses'
+    verbs:
+      - '*'
+  - apiGroups:
+      - 'plugins.kubegems.io'
+    resources:
+      - 'plugins'
+    verbs:
+      - '*'
+  - apiGroups:
+      - 'scheduling.k8s.io'
+    resources:
+      - 'priorityclasses'
+    verbs:
+      - '*'
+  - apiGroups:
+      - 'scheduling.volcano.sh'
+      - 'batch.volcano.sh'
+      - 'bus.volcano.sh'
+    resources:
+      - '*'
+    verbs:
+      - '*'
+  - apiGroups:
+      - 'pai.kubegems.io'
+    resources:
+      - '*'
+    verbs:
+      - '*'
+---
+kind: ClusterRoleBinding
+apiVersion: {{ include "common.capabilities.rbac.apiVersion" . }}
+metadata:
+  name: {{ include "kubegems-pai.controller.fullname" . }}
+  labels: {{- include "common.labels.standard" . | nindent 4 }}
+    app.kubernetes.io/component: controller
+    {{- if .Values.commonLabels }}
+    {{- include "common.tplvalues.render" ( dict "value" .Values.commonLabels "context" $ ) | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "kubegems-pai.controller.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kubegems-pai.controller.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+{{- if .Values.controller.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "kubegems-pai.controller.serviceAccountName" . }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels: {{- include "common.labels.standard" . | nindent 4 }}
+    app.kubernetes.io/component: controller
+    {{- if .Values.commonLabels }}
+    {{- include "common.tplvalues.render" ( dict "value" .Values.commonLabels "context" $ ) | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+{{- end }}

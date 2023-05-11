@@ -121,51 +121,16 @@ api:
       enabled: true
       jobLabel: app.kubernetes.io/name
 
-# @title PAI Cluster 配置
-cluster:
-  # @title S3 配置
-  s3:
-    # @title 地址
-    # @order 1
-    addr: ""
-    # @title Access Key
-    # @order 2
-    accessKey: ""
-    # @title Secret Key
-    # @order 3
-    secretKey: ""
-    # @title 使用Path Style
-    pathStyle: false
-  # @title JuiceFS 配置
-  juicefs:
-    # @title Meta 地址
-    metaurl: ""
-    # @title Gateway Base Host
-    gatewayHost: "" # juicefs-gateway base host, full host is {tenant}.{gatewayHost}
-    # @title Ingress Class Name
-    ingressClassName: "nginx"
-  node:
-    extraArgs: {}
-    image:
-      registry: registry.cn-beijing.aliyuncs.com
-      repository: kubegems/kubegems-pai
-      tag: latest
-      pullPolicy: IfNotPresent
-      pullSecrets: []
-    serviceAccount:
-      create: true
-      name: ""
-
-ingress:
-  enabled: false
-  pathType: ImplementationSpecific
-  path: /
-  annotations: {}
-  tls: false
-  selfSigned: false
-  extraPaths: []
-  extraTls: []
-  secrets: []
+  ingress:
+    enabled: false
+    pathType: ImplementationSpecific
+    path: /
+    annotations: {}
+    tls: false
+    selfSigned: false
+    extraPaths: []
+    extraTls: []
+    secrets: []
 
 mysql:
   enabled: true
@@ -193,3 +158,60 @@ externalDatabase:
   password: ""
   existingSecret: "mysql"
   existingSecretPasswordKey: "mysql-root-password"
+
+# @title PAI Storage 配置
+storage:
+  # @title S3 配置
+  s3:
+    # @title 地址
+    # @order 1
+    addr: ""
+    # @title Access Key
+    # @order 2
+    accessKey: ""
+    # @title Secret Key
+    # @order 3
+    secretKey: ""
+    # @title 使用Path Style
+    pathStyle: false
+  # @title JuiceFS 配置
+  juicefs:
+    # @title Meta 地址
+    metaurl: ""
+    # @title Gateway Base Host
+    gatewayHost: "" # juicefs-gateway base host, full host is {tenant}.{gatewayHost}
+    # @title Ingress Class Name
+    ingressClassName: "nginx"
+
+# @title PAI Node Daemon 配置
+node:
+  # @title 启用
+  enabled: true
+  image:
+    registry: registry.cn-beijing.aliyuncs.com
+    repository: kubegems/kubegems-pai
+    tag: latest
+    pullPolicy: IfNotPresent
+    pullSecrets: []
+  serviceAccount:
+    create: true
+    name: ""
+  extraArgs: {}
+
+# @title PAI Controller 配置
+controller:
+  # @title 启用
+  enabled: true
+  replicas: 1
+  image:
+    registry: registry.cn-beijing.aliyuncs.com
+    repository: kubegems/kubegems-pai
+    tag: latest
+    pullPolicy: IfNotPresent
+    pullSecrets: []
+  serviceAccount:
+    create: true
+    name: ""
+  containerPorts:
+    http: 8080
+  extraArgs: {}

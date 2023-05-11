@@ -34,32 +34,40 @@ Return the proper image name
 {{- printf "%s-node" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
+{{- define "kubegems-pai.controller.fullname" -}}
+{{- printf "%s-controller" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
 {{- define "kubegems-pai.node.serviceAccountName" -}}
-{{- if .Values.cluster.node.serviceAccount.create -}}
-    {{ default (include "kubegems-pai.node.fullname" .) .Values.cluster.node.serviceAccount.name }}
+{{- if .Values.node.serviceAccount.create -}}
+    {{ default (include "kubegems-pai.node.fullname" .) .Values.node.serviceAccount.name }}
 {{- else -}}
-    {{ default "default" .Values.clustrer.node.serviceAccount.name }}
+    {{ default "default" .Values.node.serviceAccount.name }}
 {{- end -}}
 {{- end -}}
 
+{{- define "kubegems-pai.controller.serviceAccountName" -}}
+{{- if .Values.controller.serviceAccount.create -}}
+    {{ default (include "kubegems-pai.controller.fullname" .) .Values.controller.serviceAccount.name }}
+{{- else -}}
+    {{ default "default" .Values.controller.serviceAccount.name }}
+{{- end -}}
+{{- end -}}
+
+{{- define "kubegems-pai.controller.image" -}}
+{{ include "kubegems-pai.images.image" (dict "imageRoot" .Values.controller.image "global" .Values.global "root" .) }}
+{{- end -}}
+
 {{- define "kubegems-pai.node.image" -}}
-{{ include "kubegems-pai.images.image" (dict "imageRoot" .Values.cluster.node.image "global" .Values.global "root" .) }}
+{{ include "kubegems-pai.images.image" (dict "imageRoot" .Values.node.image "global" .Values.global "root" .) }}
 {{- end -}}
 
 {{- define "kubegems-pai.api.image" -}}
 {{ include "kubegems-pai.images.image" (dict "imageRoot" .Values.api.image "global" .Values.global "root" .) }}
 {{- end -}}
 
-{{- define "kubegems-pai.api.serviceAccountName" -}}
-{{- if .Values.api.serviceAccount.create -}}
-    {{ default (include "kubegems-pai.api.fullname" .) .Values.api.serviceAccount.name }}
-{{- else -}}
-    {{ default "default" .Values.api.serviceAccount.name }}
-{{- end -}}
-{{- end -}}
-
 {{- define "kubegems-pai.imagePullSecrets" -}}
-{{- include "common.images.pullSecrets" (dict "images" (list .Values.api.image) "global" .Values.global) -}}
+{{- include "common.images.pullSecrets" (dict "images" (list .Values.api.image .Values.node.image .Values.controller.image ) "global" .Values.global) -}}
 {{- end -}}
 
 {{/* Start mysql config section */}}

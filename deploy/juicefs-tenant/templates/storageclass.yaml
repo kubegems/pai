@@ -15,8 +15,8 @@ parameters:
   csi.storage.k8s.io/node-publish-secret-namespace: {{ .Release.Namespace }}
   csi.storage.k8s.io/provisioner-secret-name: {{ include "juicefs-tenant.secret.name" . }}
   csi.storage.k8s.io/provisioner-secret-namespace: {{ .Release.Namespace }}
-  {{- if .Values.pathPattern }}
-  pathPattern: {{ .Values.pathPattern }}
+  {{- if .Values.storageClass.pathPattern }}
+  pathPattern: {{ .Values.storageClass.pathPattern }}
   {{- end }}
   {{- if .Values.cachePVC }}
   juicefs/mount-cache-pvc: {{ .Values.cachePVC }}

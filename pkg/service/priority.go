@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 
-	schdv1 "k8s.io/api/scheduling/v1"
-	"k8s.io/apimachinery/pkg/types"
+	schedulingv1 "k8s.io/api/scheduling/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
 type Priority struct {
@@ -13,33 +15,50 @@ type Priority struct {
 	Weight int32  `json:"weight"`
 }
 
-func (m *CoreService) ListPriority(ctx context.Context, region string) ([]*Priority, error) {
+func (p *Priority) From(pc *schedulingv1.PriorityClass) {
+	p.Base.From(pc)
+	p.Weight = pc.Value
+}
+
+func (p *Priority) To(pc *schedulingv1.PriorityClass) {
+	p.Base.To(pc)
+	pc.Value = p.Weight
+}
+
+func (m *CoreService) ListPriority(ctx context.Context, region string) ([]Priority, error) {
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return nil, err
 	}
-	list := schdv1.PriorityClassList{}
-	if err := cli.List(ctx, &list); err != nil {
+	priorityList := &schedulingv1.PriorityClassList{}
+	if err := cli.List(ctx, priorityList); err != nil {
 		return nil, err
 	}
-	return priorityListKube2Service(list, region), nil
+	list := []Priority{}
+	for _, pc := range priorityList.Items {
+		priority := Priority{}
+		priority.From(&pc)
+		list = append(list, priority)
+	}
+	return list, nil
 }
 
 func (m *CoreService) ApplyPriority(ctx context.Context, region, name string, priority *Priority) error {
+	priority.Region = region
+	pc := &schedulingv1.PriorityClass{
+		ObjectMeta: metav1.ObjectMeta{Name: name},
+		Value:      priority.Weight,
+	}
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return err
 	}
-	var exist schdv1.PriorityClass
-	if err := cli.Get(ctx, types.NamespacedName{Name: name}, &exist); err != nil {
-		if err := cli.Create(ctx, priority.AsKubePriorityClass()); err != nil {
-			return err
-		}
-	} else {
-		exist.Value = priority.Weight
-		if err := cli.Update(ctx, &exist); err != nil {
-			return err
-		}
+	exists := pc.DeepCopy()
+	if _, err := controllerutil.CreateOrUpdate(ctx, cli, exists, func() error {
+		exists.Value = pc.Value
+		return nil
+	}); err != nil {
+		return err
 	}
 	return nil
 }
@@ -49,11 +68,13 @@ func (m *CoreService) GetPriority(ctx context.Context, region, name string) (*Pr
 	if err != nil {
 		return nil, err
 	}
-	priority := schdv1.PriorityClass{}
-	if err := cli.Get(ctx, types.NamespacedName{Name: name}, &priority); err != nil {
+	pc := &schedulingv1.PriorityClass{}
+	if err := cli.Get(ctx, client.ObjectKey{Name: name}, pc); err != nil {
 		return nil, err
 	}
-	return priorityKube2Service(priority, region), nil
+	priority := &Priority{Region: region}
+	priority.From(pc)
+	return priority, nil
 }
 
 func (m *CoreService) DeletePriority(ctx context.Context, region, name string) error {
@@ -61,33 +82,6 @@ func (m *CoreService) DeletePriority(ctx context.Context, region, name string) e
 	if err != nil {
 		return err
 	}
-	todel := schdv1.PriorityClass{}
-	todel.SetName(name)
-	return cli.Delete(ctx, &todel)
-}
-
-func priorityListKube2Service(list schdv1.PriorityClassList, region string) []*Priority {
-	result := make([]*Priority, len(list.Items))
-	for idx, item := range list.Items {
-		result[idx] = priorityKube2Service(item, region)
-	}
-	return result
-}
-
-func priorityKube2Service(item schdv1.PriorityClass, region string) *Priority {
-	p := Priority{}
-	p.CreatedAt = item.CreationTimestamp.Time
-	p.UpdatedAt = item.CreationTimestamp.Time
-	p.Name = item.Name
-	p.Region = region
-	p.Weight = item.Value
-	return &p
-}
-
-func (p *Priority) AsKubePriorityClass() *schdv1.PriorityClass {
-	kubeP := &schdv1.PriorityClass{
-		Value: p.Weight,
-	}
-	kubeP.SetName(p.Name)
-	return kubeP
+	pc := &schedulingv1.PriorityClass{ObjectMeta: metav1.ObjectMeta{Name: name}}
+	return client.IgnoreNotFound(cli.Delete(ctx, pc))
 }

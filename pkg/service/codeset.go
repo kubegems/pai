@@ -31,12 +31,12 @@ func (m *CoreService) ListCodesets(ctx context.Context, region string, tenant st
 
 func (m *CoreService) CreateCodeset(ctx context.Context, region string, tenant string, codeset *CodeSet) error {
 	codeset.Region, codeset.Tenant, codeset.Kind = region, tenant, StorageSetKindCodeset
-	return CreateStorageSet(ctx, m, codeset, StorageSetOptions{})
+	return CreateStorageSet(ctx, m, codeset)
 }
 
 func (m *CoreService) UpdateCodeset(ctx context.Context, region string, tenant string, codeset *CodeSet) error {
 	codeset.Region, codeset.Tenant, codeset.Kind = region, tenant, StorageSetKindCodeset
-	return UpdateStorageSet(ctx, m, codeset, StorageSetOptions{})
+	return UpdateStorageSet(ctx, m, codeset)
 }
 
 func (m *CoreService) GetCodeset(ctx context.Context, region string, tenant string, name string) (*CodeSet, error) {

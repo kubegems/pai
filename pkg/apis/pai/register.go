@@ -20,4 +20,8 @@ const GroupName = "pai.kubegems.io"
 
 const (
 	LabelFeatureCPUModelName = "feature.node.pai.kubegems.io/cpu-model.name"
+	LabelTenant              = "pai.kubegems.io/tenant"
+	LabelStorageSetKind      = "pai.kubegems.io/storageset-kind"
+	AnnotationCreator        = "pai.kubegems.io/creator"
+	AnnotationDescription    = "pai.kubegems.io/description"
 )

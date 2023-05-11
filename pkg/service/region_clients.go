@@ -11,6 +11,7 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	pluginsv1beta1 "kubegems.io/kubegems/pkg/apis/plugins/v1beta1"
 	"kubegems.io/kubegems/pkg/utils/httputil/response"
+	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/regions"
 	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -23,9 +24,9 @@ var LocalScheme = runtime.NewScheme()
 func AddToschema(schema *runtime.Scheme) {
 	_ = clientgoscheme.AddToScheme(schema)
 	_ = pluginsv1beta1.AddToScheme(schema)
-	batch.AddToScheme(schema)
-	vschd.AddToScheme(schema)
-
+	_ = batch.AddToScheme(schema)
+	_ = vschd.AddToScheme(schema)
+	_ = paiv1beta1.AddToScheme(schema)
 }
 
 func init() {
@@ -55,7 +56,6 @@ func NewKubegemsClients(addr string, store storage.Storage) *KubegemsClients {
 }
 
 func (k *KubegemsClients) GetTenant(ctx context.Context, name string) (*Tenant, error) {
-	// TODO: check tenant exists from kubegems
 	return &Tenant{
 		Base: Base{
 			Name:        name,

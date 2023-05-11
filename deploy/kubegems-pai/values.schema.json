@@ -118,9 +118,35 @@
       },
       "form": true
     },
-    "cluster": {
+    "controller": {
       "type": "object",
-      "title": "PAI Cluster 配置",
+      "title": "PAI Controller 配置",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "启用",
+          "default": true,
+          "form": true
+        }
+      },
+      "form": true
+    },
+    "node": {
+      "type": "object",
+      "title": "PAI Node Daemon 配置",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "启用",
+          "default": true,
+          "form": true
+        }
+      },
+      "form": true
+    },
+    "storage": {
+      "type": "object",
+      "title": "PAI Storage 配置",
       "properties": {
         "juicefs": {
           "type": "object",

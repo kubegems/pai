@@ -44,5 +44,16 @@ var (
 )
 
 func init() {
-	SchemeBuilder.Register()
+	SchemeBuilder.Register(
+		&StorageSet{},
+		&StorageSetList{},
+		&StockKeepingUnit{},
+		&StockKeepingUnitList{},
+		&Tenant{},
+		&TenantList{},
+		&Job{},
+		&JobList{},
+		&Queue{},
+		&QueueList{},
+	)
 }

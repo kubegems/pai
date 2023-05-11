@@ -5,15 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 
-	batchv1 "k8s.io/api/batch/v1"
-	corev1 "k8s.io/api/core/v1"
-	v1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"golang.org/x/exp/maps"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/pointer"
 	"kubegems.io/kubegems/pkg/utils/httputil/response"
+	"kubegems.io/pai/pkg/apis/pai"
+	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/storage"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
@@ -27,16 +26,11 @@ const (
 	StorageSetKindOutput    StorageSetKind = "output"
 )
 
-// StorageSetConfigIface 存储类型配置接口
-type StorageSetConfigIface interface {
-	InitDataContainerSpec() *v1.Container
-}
-
 // StorageSet 为所有的存储类型对象提供统一的文件浏览器和数据初始化功能
 // Dataset, Modelset, Codeset, Workspace 等都继承自StorageSet
 // StorageSet 本身不会被创建，只是作为其他对象的"基类"存在
 // 可以通过StorageSet的方法为其他对象启动文件浏览器和数据初始化job
-type StorageSet[T StorageSetConfigIface, F any] struct {
+type StorageSet[T any, F any] struct {
 	Base   `json:",inline"`
 	Kind   StorageSetKind      `json:"kind"`
 	Region string              `json:"region" validate:"required"`
@@ -48,10 +42,10 @@ type StorageSet[T StorageSetConfigIface, F any] struct {
 
 type StorageSetStatus[T any] struct {
 	Status   T      `json:",inline"`
-	PVCName  string `json:"pvcName"` // 对应的pvc名字
 	Host     string `json:"host"`
 	Username string `json:"username"`
 	Password string `json:"password"`
+	Bucket   string `json:"bucket"`
 }
 
 type StorageSetConfig[F any] struct {
@@ -88,12 +82,7 @@ func (c *StorageSetConfig[T]) UnmarshalJSON(data []byte) error {
 	return json.Unmarshal(data, &c.Config)
 }
 
-// pvcName StorageSet对应的pvc名字
-func (ss *StorageSet[T, F]) GeneratedPVCName() string {
-	return ss.Tenant + "-" + string(ss.Kind) + "-" + ss.Name
-}
-
-func ListStorageSet[T StorageSetConfigIface, F any](ctx context.Context, m *CoreService,
+func ListStorageSet[T any, F any](ctx context.Context, m *CoreService,
 	region string, tenant string, kind StorageSetKind,
 	opts storage.ListOptions,
 ) ([]StorageSet[T, F], int64, error) {
@@ -104,21 +93,25 @@ func ListStorageSet[T StorageSetConfigIface, F any](ctx context.Context, m *Core
 	return list, total, nil
 }
 
-func GetStorageSet[T StorageSetConfigIface, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
+func GetStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
 	if err := staticCheckStorageSet(ss); err != nil {
 		return err
 	}
 	region, tenant, kind, name := ss.Region, ss.Tenant, ss.Kind, ss.Name
-	return m.onRT(region, tenant).On(CondEqual("kind", string(kind))).Get(ctx, name, ss)
+	if err := m.onRT(region, tenant).On(CondEqual("kind", string(kind))).Get(ctx, name, ss); err != nil {
+		return err
+	}
+	if err := getPaiStorageSet(ctx, m, ss); err != nil {
+		return err
+	}
+	return nil
 }
 
 type StorageSetOptions struct {
 	CreatePvc bool
 }
 
-func CreateStorageSet[T StorageSetConfigIface, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F],
-	options StorageSetOptions,
-) error {
+func CreateStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
 	if err := staticCheckStorageSet(ss); err != nil {
 		return err
 	}
@@ -126,20 +119,13 @@ func CreateStorageSet[T StorageSetConfigIface, F any](ctx context.Context, m *Co
 	if err := m.CheckRegionTenant(ctx, region, tenant); err != nil {
 		return err
 	}
-	if options.CreatePvc {
-		if err := applyStorageSetPvc(ctx, m, ss); err != nil {
-			return err
-		}
-	}
-	if err := RunInitDataJob(ctx, m, ss); err != nil {
+	if err := applyPaiStorageSet(ctx, m, ss); err != nil {
 		return err
 	}
 	return m.onRT(region, tenant).On(CondEqual("kind", string(kind))).Create(ctx, name, ss)
 }
 
-func UpdateStorageSet[T StorageSetConfigIface, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F],
-	options StorageSetOptions,
-) error {
+func UpdateStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
 	if err := staticCheckStorageSet(ss); err != nil {
 		return err
 	}
@@ -147,28 +133,23 @@ func UpdateStorageSet[T StorageSetConfigIface, F any](ctx context.Context, m *Co
 	if err := m.CheckRegionTenant(ctx, region, tenant); err != nil {
 		return err
 	}
-	if options.CreatePvc {
-		if err := applyStorageSetPvc(ctx, m, ss); err != nil {
-			return err
-		}
+	if err := applyPaiStorageSet(ctx, m, ss); err != nil {
+		return err
 	}
 	return m.onRT(region, tenant).On(CondEqual("kind", string(kind))).Update(ctx, name, ss)
 }
 
-func DeleteStorageSet[T StorageSetConfigIface, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
+func DeleteStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
 	if err := staticCheckStorageSet(ss); err != nil {
 		return err
 	}
-	if err := GetStorageSet(ctx, m, ss); err != nil {
-		return err
-	}
-	if err := removeStorageSetPvc(ctx, m, ss); err != nil {
+	if err := removePaiStorageSet(ctx, m, ss); err != nil {
 		return err
 	}
 	return m.onRT(ss.Region, ss.Tenant).On(CondEqual("kind", string(ss.Kind))).Delete(ctx, ss.Name, ss)
 }
 
-func staticCheckStorageSet[T StorageSetConfigIface, F any](ss *StorageSet[T, F]) error {
+func staticCheckStorageSet[T any, F any](ss *StorageSet[T, F]) error {
 	if ss == nil {
 		return response.NewStatusErrorMessage(http.StatusBadRequest, "storageset is required")
 	}
@@ -188,94 +169,63 @@ func staticCheckStorageSet[T StorageSetConfigIface, F any](ss *StorageSet[T, F])
 	return nil
 }
 
-func (ss *StorageSet[StorageSetConfigIface, F]) GetJob(namespace string) *batchv1.Job {
-	job := ss.genEmptyJob()
-	container := ss.Config.Config.InitDataContainerSpec()
-	if container == nil {
-		return nil
-	}
-	job.Spec.Template.Spec.Containers = append(job.Spec.Template.Spec.Containers, *container)
-	job.Spec.Template.Spec.Volumes = append(job.Spec.Template.Spec.Volumes, ss.pvcVolume())
-	job.SetName(JobPrefixInitCodeSet + ss.Name)
-	job.SetNamespace(namespace)
-	return job
-}
-
-func (ss *StorageSet[StorageSetConfigIface, F]) GetPersistentVolumeClaim() *v1.PersistentVolumeClaim {
-	pvc := &corev1.PersistentVolumeClaim{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: ss.GeneratedPVCName(),
-		},
-		Spec: corev1.PersistentVolumeClaimSpec{
-			AccessModes: []corev1.PersistentVolumeAccessMode{
-				corev1.ReadWriteMany,
-			},
-			Resources: corev1.ResourceRequirements{
-				Requests: corev1.ResourceList{
-					corev1.ResourceStorage: ss.Config.Capacity,
-				},
-			},
-			StorageClassName: pointer.String(TenantStorageClassName(ss.Tenant)),
-		},
-	}
-	return pvc
-}
-
-func applyStorageSetPvc[T StorageSetConfigIface, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
-	rt, err := m.GetRegionTenant(ctx, ss.Region, ss.Tenant)
-	if err != nil {
-		return err
-	}
-	pvc := ss.GetPersistentVolumeClaim()
-	pvc.SetNamespace(m.options.Namespace)
-	ss.Status.PVCName = pvc.Name
+func getPaiStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
+	storageset := &paiv1beta1.StorageSet{}
 	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err
 	}
+	name, namespace := GenerateStorageSetName(ss.Tenant, string(ss.Kind), ss.Name), m.options.Namespace
+	if err := cli.Get(ctx, client.ObjectKey{Name: name, Namespace: namespace}, storageset); err != nil {
+		return err
+	}
+	ss.Config.Capacity = storageset.Spec.Capacity
+	if s3 := storageset.Status.S3; s3 != nil {
+		ss.Status.Host = s3.Endpoint
+		ss.Status.Username = s3.AccessKey
+		ss.Status.Password = s3.SecretKey
+		ss.Status.Bucket = s3.Bucket
+	}
+	return nil
+}
 
-	exists := pvc.DeepCopy()
+func applyPaiStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
+	storageset := &paiv1beta1.StorageSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      GenerateStorageSetName(ss.Tenant, string(ss.Kind), ss.Name),
+			Namespace: m.options.Namespace,
+			Labels: map[string]string{
+				pai.LabelTenant:         ss.Tenant, // used in controller
+				pai.LabelStorageSetKind: string(ss.Kind),
+			},
+		},
+		Spec: paiv1beta1.StorageSetSpec{
+			Capacity:  ss.Config.Capacity,
+			IsVirtual: ss.Kind == StorageSetKindCodeset,
+		},
+	}
+	cli, err := m.c.ClientOf(ss.Region)
+	if err != nil {
+		return err
+	}
+	exists := storageset.DeepCopy()
 	if _, err := controllerutil.CreateOrUpdate(ctx, cli, exists, func() error {
-		// only update storage size
-		exists.Spec.Resources.Requests.Storage().Set(pvc.Spec.Resources.Requests.Storage().Value())
+		exists.Spec = storageset.Spec
+		maps.Copy(exists.Labels, storageset.Labels)
+		maps.Copy(exists.Annotations, storageset.Annotations)
 		return nil
 	}); err != nil {
 		return err
 	}
-	// apply ingress
-	applyer := &StorageApplyer{
-		namespace: m.options.StoragNamespace,
-		client:    cli,
-	}
-	meta, err := applyer.applyStorageSetIngress(ctx, ss.Tenant, ss.GeneratedPVCName())
-	if err != nil {
-		return err
-	}
-	ss.Status.Host, ss.Status.Username, ss.Status.Password = meta.S3Addr, rt.Config.AccessKey, rt.Config.SecretKey
 	return nil
 }
 
-func removeStorageSetPvc[T StorageSetConfigIface, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
+func removePaiStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
 	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err
 	}
-	pvcname := ss.Status.PVCName
-	if pvcname == "" {
-		pvcname = ss.GeneratedPVCName()
-	}
-	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{
-		Name:      pvcname,
-		Namespace: m.options.Namespace,
-	}}
-	if err := cli.Delete(ctx, pvc); err != nil {
-		if !apierrors.IsNotFound(err) {
-			return err
-		}
-	}
-	applyer := &StorageApplyer{
-		namespace: m.options.StoragNamespace,
-		client:    cli,
-	}
-	return applyer.removeStorageSetIngress(ctx, ss.Tenant, ss.GeneratedPVCName())
+	ssname := GenerateStorageSetName(ss.Tenant, string(ss.Kind), ss.Name)
+	paiss := &paiv1beta1.StorageSet{ObjectMeta: metav1.ObjectMeta{Name: ssname, Namespace: m.options.Namespace}}
+	return client.IgnoreNotFound(cli.Delete(ctx, paiss))
 }

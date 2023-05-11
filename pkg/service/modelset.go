@@ -42,12 +42,12 @@ func (m *CoreService) ListModelsets(ctx context.Context, region string, tenant s
 
 func (m *CoreService) CreateModelset(ctx context.Context, region string, tenant string, modelset *ModelSet) error {
 	modelset.Region, modelset.Tenant, modelset.Kind = region, tenant, StorageSetKindModelset
-	return CreateStorageSet(ctx, m, modelset, StorageSetOptions{CreatePvc: true})
+	return CreateStorageSet(ctx, m, modelset)
 }
 
 func (m *CoreService) UpdateModelset(ctx context.Context, region string, tenant string, modelset *ModelSet) error {
 	modelset.Region, modelset.Tenant, modelset.Kind = region, tenant, StorageSetKindModelset
-	return UpdateStorageSet(ctx, m, modelset, StorageSetOptions{CreatePvc: true})
+	return UpdateStorageSet(ctx, m, modelset)
 }
 
 func (m *CoreService) GetModelset(ctx context.Context, region string, tenant string, name string) (*ModelSet, error) {

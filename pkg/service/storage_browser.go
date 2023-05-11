@@ -71,29 +71,17 @@ var commonResource v1.ResourceRequirements = v1.ResourceRequirements{
 	},
 }
 
-// RunInitDataJob 为指定的storageset启动数据初始化job
-func (m *CoreService) RunInitDataJob(ctx context.Context, ss *StorageSet[StorageSetConfigIface, any]) error {
-	cli, err := m.c.ClientOf(ss.Region)
-	if err != nil {
-		return err
-	}
-	job := ss.GetJob(m.options.Namespace)
-	if job == nil {
-		return nil
-	}
-	return cli.Create(ctx, job)
-}
-
-func RunInitDataJob[T StorageSetConfigIface, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
-	cli, err := m.c.ClientOf(ss.Region)
-	if err != nil {
-		return err
-	}
-	job := ss.GetJob(m.options.Namespace)
-	if job == nil {
-		return nil
-	}
-	return cli.Create(ctx, job)
+func RunInitDataJob[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
+	// cli, err := m.c.ClientOf(ss.Region)
+	// if err != nil {
+	// 	return err
+	// }
+	// job := ss.GetJob(m.options.Namespace)
+	// if job == nil {
+	// 	return nil
+	// }
+	// return cli.Create(ctx, job)
+	return nil
 }
 
 // 为指定storageset启动文件浏览器服务
@@ -150,7 +138,7 @@ func (ss *StorageSet[T, F]) pvcVolume() v1.Volume {
 		Name: CommonDataVolumeName,
 		VolumeSource: v1.VolumeSource{
 			PersistentVolumeClaim: &v1.PersistentVolumeClaimVolumeSource{
-				ClaimName: ss.GeneratedPVCName(),
+				// ClaimName: ss.GeneratedPVCName(),
 			},
 		},
 	}
@@ -159,7 +147,7 @@ func (ss *StorageSet[T, F]) pvcVolume() v1.Volume {
 // labels 存储类型的标签
 func (ss *StorageSet[T, F]) labels() map[string]string {
 	return map[string]string{
-		PAIBrowserSelectorPvc: ss.GeneratedPVCName(),
+		// PAIBrowserSelectorPvc: ss.GeneratedPVCName(),
 	}
 }
 

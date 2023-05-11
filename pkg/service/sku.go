@@ -6,9 +6,12 @@ import (
 	"golang.org/x/exp/maps"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
-	"k8s.io/apimachinery/pkg/labels"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"kubegems.io/kubegems/pkg/utils/httputil/request"
+	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/storage"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
 // SKU 为平台预设的资源单元
@@ -22,22 +25,17 @@ type SKU struct {
 
 type SKUResources []SKUResource
 
-func (r SKUResources) ToResourceList() corev1.ResourceList {
-	list := corev1.ResourceList{}
+func (r SKUResources) PaiSKUResource() []paiv1beta1.StockKeepingUnitResource {
+	skus := make([]paiv1beta1.StockKeepingUnitResource, 0, len(r))
 	for _, resource := range r {
-		list[resource.ResourceName] = resource.ResourceQuantity
+		skus = append(skus, paiv1beta1.StockKeepingUnitResource{
+			Name:     resource.ResourceName.String(),
+			Quantity: resource.ResourceQuantity,
+			Product:  resource.Name, // device model
+			Labels:   resource.Labels,
+		})
 	}
-	return list
-}
-
-func (r SKUResources) ToNodeSelector() labels.Set {
-	selector := labels.Set{}
-	for _, resource := range r {
-		for k, v := range resource.Labels {
-			selector[k] = v
-		}
-	}
-	return selector
+	return skus
 }
 
 type SKUResource struct {
@@ -140,6 +138,9 @@ func SkuContains(list []SKUResource, names []string) bool {
 
 func (m *CoreService) CreateRegionSKU(ctx context.Context, region string, sku *SKU) error {
 	sku.Region = region
+	if err := m.applyPaiSku(ctx, region, sku); err != nil {
+		return err
+	}
 	if err := m.s.On(CondEqual("region", region)).Create(ctx, sku.Name, sku); err != nil {
 		return err
 	}
@@ -147,10 +148,20 @@ func (m *CoreService) CreateRegionSKU(ctx context.Context, region string, sku *S
 }
 
 func (m *CoreService) DeleteRegionSKU(ctx context.Context, region, name string) error {
-	sku := &SKU{}
-	sku.Name = name
-	sku.Region = region
-	if err := m.s.On(CondEqual("region", region)).Delete(ctx, name, sku); err != nil {
+	paisku := &paiv1beta1.StockKeepingUnit{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      name,
+			Namespace: m.options.Namespace,
+		},
+	}
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
+		return err
+	}
+	if err := client.IgnoreNotFound(cli.Delete(ctx, paisku)); err != nil {
+		return err
+	}
+	if err := m.s.On(CondEqual("region", region)).Delete(ctx, name, &SKU{}); err != nil {
 		return err
 	}
 	return nil
@@ -166,7 +177,34 @@ func (m *CoreService) GetRegionSKU(ctx context.Context, region, name string) (*S
 
 func (m *CoreService) UpdateRegionSKU(ctx context.Context, region string, sku *SKU) error {
 	sku.Region = region
+	if err := m.applyPaiSku(ctx, region, sku); err != nil {
+		return err
+	}
 	if err := m.s.On(CondEqual("region", region)).Update(ctx, sku.Name, sku); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *CoreService) applyPaiSku(ctx context.Context, region string, sku *SKU) error {
+	paisku := &paiv1beta1.StockKeepingUnit{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      sku.Name,
+			Namespace: m.options.Namespace,
+		},
+		Spec: paiv1beta1.StockKeepingUnitSpec{
+			Resources: sku.Resources.PaiSKUResource(),
+		},
+	}
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
+		return err
+	}
+	exists := paisku.DeepCopy()
+	if _, err := controllerutil.CreateOrUpdate(ctx, cli, exists, func() error {
+		exists.Spec = paisku.Spec
+		return nil
+	}); err != nil {
 		return err
 	}
 	return nil

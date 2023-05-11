@@ -29,7 +29,7 @@ func (m *CoreService) ListWorkspaces(ctx context.Context,
 
 func (m *CoreService) CreateWorkspace(ctx context.Context, region, tenant string, workspace *Workspace) error {
 	workspace.Region, workspace.Tenant, workspace.Kind = region, tenant, StorageSetKindWorkspace
-	return CreateStorageSet(ctx, m, workspace, StorageSetOptions{CreatePvc: true})
+	return CreateStorageSet(ctx, m, workspace)
 }
 
 func (m *CoreService) GetWorkspace(ctx context.Context, region, tenant, name string) (*Workspace, error) {
@@ -47,7 +47,7 @@ func (m *CoreService) DeleteWorkspace(ctx context.Context, region, tenant, name 
 
 func (m *CoreService) UpdateWorkspace(ctx context.Context, region, tenant string, workspace *Workspace) error {
 	workspace.Region, workspace.Tenant, workspace.Kind = region, tenant, StorageSetKindWorkspace
-	return UpdateStorageSet(ctx, m, workspace, StorageSetOptions{CreatePvc: true})
+	return UpdateStorageSet(ctx, m, workspace)
 }
 
 func (extra WorkspaceConfig) InitDataContainerSpec() *v1.Container {

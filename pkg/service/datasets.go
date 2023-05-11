@@ -28,12 +28,12 @@ func (m *CoreService) ListDatasets(ctx context.Context, region string, tenant st
 
 func (m *CoreService) CreateDataset(ctx context.Context, region string, tenant string, dataset *DataSet) error {
 	dataset.Region, dataset.Tenant, dataset.Kind = region, tenant, StorageSetKindDataset
-	return CreateStorageSet(ctx, m, dataset, StorageSetOptions{CreatePvc: true})
+	return CreateStorageSet(ctx, m, dataset)
 }
 
 func (m *CoreService) UpdateDataset(ctx context.Context, region string, tenant string, dataset *DataSet) error {
 	dataset.Region, dataset.Tenant, dataset.Kind = region, tenant, StorageSetKindDataset
-	return UpdateStorageSet(ctx, m, dataset, StorageSetOptions{CreatePvc: true})
+	return UpdateStorageSet(ctx, m, dataset)
 }
 
 func (m *CoreService) GetDataset(ctx context.Context, region string, tenant string, name string) (*DataSet, error) {

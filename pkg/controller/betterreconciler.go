@@ -1,0 +1,87 @@
+package controller
+
+import (
+	"context"
+	"reflect"
+
+	"github.com/go-logr/logr"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+)
+
+type BetterReconciler[T client.Object] interface {
+	Sync(ctx context.Context, obj T) error
+	Remove(ctx context.Context, obj T) error
+}
+
+type BaseBetterReconciler[T client.Object] struct {
+	Finalizer string
+	Client    client.Client
+	BetterReconciler[T]
+}
+
+func NewBetterReconciler[T client.Object](br BetterReconciler[T],
+	finalizer string, mgr ctrl.Manager,
+) reconcile.Reconciler {
+	return &BaseBetterReconciler[T]{
+		Finalizer:        finalizer,
+		BetterReconciler: br,
+		Client:           mgr.GetClient(),
+	}
+}
+
+func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	log := logr.FromContextOrDiscard(ctx)
+	obj, _ := reflect.New(reflect.TypeOf(*new(T)).Elem()).Interface().(T)
+	if err := r.Client.Get(ctx, req.NamespacedName, obj); err != nil {
+		log.Error(err, "unable to fetch")
+		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+	if obj.GetDeletionTimestamp() != nil {
+		log.Info("is being deleted")
+		if !controllerutil.ContainsFinalizer(obj, StorageSetFinalizer) {
+			return ctrl.Result{}, nil
+		}
+		controllerutil.RemoveFinalizer(obj, StorageSetFinalizer)
+		if err := r.Client.Update(ctx, obj); err != nil {
+			return ctrl.Result{}, err
+		}
+		if err := r.BetterReconciler.Remove(ctx, obj); err != nil {
+			log.Error(err, "unable to remove")
+			return ctrl.Result{}, err
+		}
+		return ctrl.Result{}, nil
+	}
+	if !controllerutil.ContainsFinalizer(obj, StorageSetFinalizer) {
+		controllerutil.AddFinalizer(obj, StorageSetFinalizer)
+	}
+	if err := r.BetterReconciler.Sync(ctx, obj); err != nil {
+		log.Error(err, "unable to sync")
+		r.reflectSetMessage(obj, err.Error())
+		return ctrl.Result{}, err
+	}
+	return ctrl.Result{}, nil
+}
+
+func (r *BaseBetterReconciler[T]) reflectSetMessage(obj any, msg string) {
+	v := reflect.ValueOf(obj)
+	for v.Kind() == reflect.Ptr {
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		return
+	}
+	statusv := v.FieldByName("Status")
+	if statusv.IsZero() || statusv.Kind() != reflect.Struct {
+		return
+	}
+	msgv := statusv.FieldByName("Message")
+	if msgv.IsZero() || msgv.Kind() != reflect.String {
+		return
+	}
+	if msgv.CanSet() {
+		msgv.SetString(msg)
+	}
+}
