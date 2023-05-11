@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -31,6 +32,10 @@ func (j Job) To(paijob *paiv1beta1.Job, tenant, namespace string) {
 	j.Base.To(paijob)
 	paijob.Name = GenerateJobName(j.Tenant, j.Name)
 	paijob.Namespace = namespace
+	if paijob.Labels == nil {
+		paijob.Labels = map[string]string{}
+	}
+	paijob.Labels[pai.LabelTenant] = tenant
 	paijob.Spec = paiv1beta1.JobSpec{
 		Priotiry:  j.Priotiry,
 		QueueName: j.Queue,
@@ -62,13 +67,33 @@ func (j Job) To(paijob *paiv1beta1.Job, tenant, namespace string) {
 }
 
 func (j *Job) From(paijob *paiv1beta1.Job, tenant, region string) {
-	job := Job{}
-	job.Base.From(paijob)
-	job.Name = strings.TrimPrefix(job.Name, fmt.Sprintf("%s-", tenant))
-	job.Region, job.Tenant = region, tenant
-	job.Priotiry, job.Queue = paijob.Spec.Priotiry, paijob.Spec.QueueName
-	job.Status = JobStatus(paijob.Status)
-	job.Config.Roles = []JobRole{} // TODO
+	j.Base.From(paijob)
+	j.Name = strings.TrimPrefix(j.Name, fmt.Sprintf("%s-", tenant))
+	j.Region, j.Tenant = region, tenant
+	j.Priotiry, j.Queue = paijob.Spec.Priotiry, paijob.Spec.QueueName
+	j.Status = JobStatus(paijob.Status)
+	j.Config.Roles = []JobRole{}
+
+	for _, r := range paijob.Spec.Roles {
+		role := JobRole{
+			Name:     r.Name,
+			Image:    r.Image,
+			Replicas: r.Replicas,
+			SKU:      r.StockKeepingUnitName,
+			Command:  r.Command,
+			VolumeMountSets: func() []VolumeMountSet {
+				sets := []VolumeMountSet{}
+				for _, ss := range r.Mounts {
+					sets = append(sets, VolumeMountSet{
+						Name:       ss.Name,
+						TargetPath: ss.Path,
+					})
+				}
+				return sets
+			}(),
+		}
+		j.Config.Roles = append(j.Config.Roles, role)
+	}
 }
 
 type JobConfig struct {
@@ -94,13 +119,18 @@ type VolumeMountSet struct {
 	TargetPath string         `json:"targetPath,omitempty" validate:"required,dirpath"` // 挂载路径
 }
 
-func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, jobtype string) ([]Job, error) {
+func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, search string) ([]Job, error) {
 	joblist := &paiv1beta1.JobList{}
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return nil, err
 	}
-	if err = cli.List(ctx, joblist, client.InNamespace(m.options.Namespace)); err != nil {
+	if err = cli.List(ctx, joblist,
+		client.InNamespace(m.options.Namespace),
+		client.MatchingLabels{
+			pai.LabelTenant: tenant,
+		},
+	); err != nil {
 		return nil, err
 	}
 	list := []Job{}

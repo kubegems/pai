@@ -107,12 +107,14 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 	if err != nil {
 		return err
 	}
-	s3 := &paiv1beta1.S3Endpoint{
+	if tenant.Status.S3 == nil {
+		return fmt.Errorf("tenant %s s3 not setup", tenantname)
+	}
+	ss.Status.S3 = &paiv1beta1.S3Endpoint{
 		Endpoint:  meta.S3Addr,
 		AccessKey: tenant.Status.S3.AccessKey,
 		SecretKey: tenant.Status.S3.SecretKey,
 	}
-	ss.Status.S3 = s3
 	return nil
 }
 

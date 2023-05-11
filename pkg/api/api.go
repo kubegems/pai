@@ -347,25 +347,25 @@ func (a *API) RegisterRoute(r *route.Group) {
 				route.NewGroup("/jobs").Tag("Tenant Job").
 					AddRoutes(
 						route.GET("").Doc("list jobs").
-							To(a.ListRegionTenantJobs).
+							To(a.ListJobs).
 							Paged().
 							Response(Job{}),
 						route.POST("").Doc("create job").
-							To(a.CreateRegionTenantJob).
+							To(a.CreateJob).
 							Parameters(
 								route.BodyParameter("job", Job{})).
 							Response(Job{}),
 						route.GET("/{job}").Doc("get job").
-							To(a.GetRegionTenantJob).
+							To(a.GetJob).
 							Parameters(
 								route.PathParameter("job", "job name")).
 							Response(Job{}),
 						route.DELETE("/{job}").Doc("delete job").
-							To(a.DeleteRegionTenantJob).
+							To(a.DeleteJob).
 							Parameters(
 								route.PathParameter("job", "job name")),
 						route.POST("/{job}:start").Doc("start job").
-							To(a.StartRegionTenantJob).
+							To(a.StartJob).
 							Parameters(
 								route.PathParameter("job", "job name")).
 							Response(Job{}),

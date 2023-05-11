@@ -34,6 +34,10 @@ func NewBetterReconciler[T client.Object](br BetterReconciler[T],
 
 func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	log := logr.FromContextOrDiscard(ctx)
+
+	log.Info("start reconcile")
+	defer log.Info("finish reconcile")
+
 	obj, _ := reflect.New(reflect.TypeOf(*new(T)).Elem()).Interface().(T)
 	if err := r.Client.Get(ctx, req.NamespacedName, obj); err != nil {
 		log.Error(err, "unable to fetch")
@@ -57,12 +61,16 @@ func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Reques
 	if !controllerutil.ContainsFinalizer(obj, StorageSetFinalizer) {
 		controllerutil.AddFinalizer(obj, StorageSetFinalizer)
 	}
-	if err := r.BetterReconciler.Sync(ctx, obj); err != nil {
+	err := r.BetterReconciler.Sync(ctx, obj)
+	if err != nil {
 		log.Error(err, "unable to sync")
 		r.reflectSetMessage(obj, err.Error())
+	}
+	if err := r.Client.Status().Update(ctx, obj); err != nil {
+		log.Error(err, "unable to update status")
 		return ctrl.Result{}, err
 	}
-	return ctrl.Result{}, nil
+	return ctrl.Result{}, err
 }
 
 func (r *BaseBetterReconciler[T]) reflectSetMessage(obj any, msg string) {
@@ -73,12 +81,13 @@ func (r *BaseBetterReconciler[T]) reflectSetMessage(obj any, msg string) {
 	if v.Kind() != reflect.Struct {
 		return
 	}
+
 	statusv := v.FieldByName("Status")
-	if statusv.IsZero() || statusv.Kind() != reflect.Struct {
+	if !statusv.IsValid() || statusv.Kind() != reflect.Struct {
 		return
 	}
 	msgv := statusv.FieldByName("Message")
-	if msgv.IsZero() || msgv.Kind() != reflect.String {
+	if !msgv.IsValid() || msgv.Kind() != reflect.String {
 		return
 	}
 	if msgv.CanSet() {

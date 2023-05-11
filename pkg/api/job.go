@@ -8,7 +8,7 @@ import (
 
 type Job = service.Job
 
-func (a *API) ListRegionTenantJobs(req *restful.Request, resp *restful.Response) {
+func (a *API) ListJobs(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
 	jobtype := req.QueryParameter("type")
 
@@ -17,10 +17,11 @@ func (a *API) ListRegionTenantJobs(req *restful.Request, resp *restful.Response)
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, jobs)
+	page := response.PageObjectFromRequest(req.Request, jobs)
+	response.OK(resp, page)
 }
 
-func (a *API) CreateRegionTenantJob(req *restful.Request, resp *restful.Response) {
+func (a *API) CreateJob(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
 	job := &Job{}
 	if err := ReadEntityWithValidate(req, job); err != nil {
@@ -34,17 +35,17 @@ func (a *API) CreateRegionTenantJob(req *restful.Request, resp *restful.Response
 	response.OK(resp, job)
 }
 
-func (a *API) GetRegionTenantJob(req *restful.Request, resp *restful.Response) {
+func (a *API) GetJob(req *restful.Request, resp *restful.Response) {
 	region, tenant, job := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("job")
 	_, _, _ = region, tenant, job
 }
 
-func (a *API) DeleteRegionTenantJob(req *restful.Request, resp *restful.Response) {
+func (a *API) DeleteJob(req *restful.Request, resp *restful.Response) {
 	region, tenant, job := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("job")
 	_, _, _ = region, tenant, job
 }
 
-func (a *API) StartRegionTenantJob(req *restful.Request, resp *restful.Response) {
+func (a *API) StartJob(req *restful.Request, resp *restful.Response) {
 	region, tenant, job := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("job")
 	_, _, _ = region, tenant, job
 }
