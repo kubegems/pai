@@ -52,6 +52,7 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 	if err != nil {
 		return err
 	}
+	var rolePortsStatus []paiv1beta1.JobRoleStatus
 	for _, role := range job.Spec.Roles {
 		if len(role.Ports) == 0 {
 			continue
@@ -60,7 +61,7 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 		svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: roleitemname, Namespace: job.Namespace}}
 		_, err := controllerutil.CreateOrUpdate(ctx, p.Client, svc, func() error {
 			pai.MergeLabelsAnnotations(svc, job.Labels, job.Annotations)
-			var existsports map[string]*corev1.ServicePort
+			existsports := map[string]*corev1.ServicePort{}
 			for i, p := range svc.Spec.Ports {
 				existsports[p.Name] = &svc.Spec.Ports[i]
 			}
@@ -73,6 +74,9 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 				existsport.Port = port.Port
 				existsport.TargetPort = intstr.FromString(port.Name)
 			}
+			if svc.Spec.Selector == nil {
+				svc.Spec.Selector = make(map[string]string)
+			}
 			maps.Copy(svc.Spec.Selector, JobRolePodLabel(job, role))
 			return nil
 		})
@@ -80,6 +84,7 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 			return err
 		}
 		// ingress
+		ingresshost := fmt.Sprintf("%s.job.%s", job.Name, baseoptions.BaseHost)
 		ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: roleitemname, Namespace: job.Namespace}}
 		if _, err = controllerutil.CreateOrUpdate(ctx, p.Client, ingress, func() error {
 			pai.MergeLabelsAnnotations(ingress, job.Labels, job.Annotations)
@@ -87,10 +92,11 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 				ingress.Spec.IngressClassName = pointer.String(baseoptions.IngressClassName)
 			}
 			ingress.Spec.Rules = []networkingv1.IngressRule{{
-				Host: fmt.Sprintf("%s.job.%s", job.Name, baseoptions.BaseHost),
+				Host: ingresshost,
 				IngressRuleValue: networkingv1.IngressRuleValue{HTTP: &networkingv1.HTTPIngressRuleValue{
 					Paths: func() []networkingv1.HTTPIngressPath {
 						paths := make([]networkingv1.HTTPIngressPath, len(role.Ports))
+						var portsStatus []paiv1beta1.JobRolPortStatus
 						for i, port := range role.Ports {
 							paths[i] = networkingv1.HTTPIngressPath{
 								Path:     "/",
@@ -101,7 +107,18 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 									},
 								},
 							}
+							portsStatus = append(portsStatus, paiv1beta1.JobRolPortStatus{
+								Name: port.Name,
+								Port: port.Port,
+								Access: &paiv1beta1.JobSpecPortAccess{
+									Type: paiv1beta1.JobAccessTypeHTTP,
+									Host: ingresshost,
+								},
+							})
 						}
+						rolePortsStatus = append(rolePortsStatus, paiv1beta1.JobRoleStatus{
+							Ports: portsStatus,
+						})
 						return paths
 					}(),
 				}},
@@ -111,5 +128,6 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 			return err
 		}
 	}
+	job.Status.Roles = rolePortsStatus
 	return nil
 }

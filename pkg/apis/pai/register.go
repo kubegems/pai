@@ -26,12 +26,17 @@ const GroupName = "pai.kubegems.io"
 const (
 	LabelFeatureCPUModelName         = "feature.node.pai.kubegems.io/cpu-model.name"
 	AnnotationFeatureCPUModelNameRaw = "feature.node.pai.kubegems.io/cpu-model.raw-name"
-	LabelTenant                      = "pai.kubegems.io/tenant"
-	LabelStorageSetKind              = "pai.kubegems.io/storageset-kind"
-	AnnotationCreator                = "pai.kubegems.io/creator"
-	AnnotationDescription            = "pai.kubegems.io/description"
-	AnnotationOriginalName           = "pai.kubegems.io/original-name"
-	AnnotationUpdateTime             = "pai.kubegems.io/update-time" // last update time
+
+	LabelTenant         = "pai.kubegems.io/tenant"
+	LabelStorageSetKind = "pai.kubegems.io/storageset-kind"
+	LabelJobName        = "pai.kubegems.io/job-name"
+	LabelRoleName       = "pai.kubegems.io/role-name"
+	LabelGeneration     = "pai.kubegems.io/generation"
+
+	AnnotationCreator      = "pai.kubegems.io/creator"
+	AnnotationDescription  = "pai.kubegems.io/description"
+	AnnotationOriginalName = "pai.kubegems.io/original-name"
+	AnnotationUpdateTime   = "pai.kubegems.io/update-time" // last update time
 )
 
 func MergeLabelsAnnotations(obj client.Object, labels, annotations map[string]string) {

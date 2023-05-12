@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -17,11 +16,27 @@ type Queue struct {
 	Reclaimable bool   `json:"reclaimable"`
 }
 
-func (q *Queue) From(paiqueue *paiv1beta1.Queue) {
+func (q *Queue) From(paiqueue *paiv1beta1.Queue, region string) {
 	q.Base.From(paiqueue)
+	q.Region = region
 	q.Weight = paiqueue.Spec.Weight
 	q.Reclaimable = paiqueue.Spec.ReclaimPolicy != nil &&
 		*paiqueue.Spec.ReclaimPolicy == paiv1beta1.ReclaimPolicyAllowEviction
+}
+
+func (q Queue) To(paiqueue *paiv1beta1.Queue, ns string) {
+	q.Base.To(paiqueue)
+	paiqueue.Namespace = ns
+	paiqueue.Spec = paiv1beta1.QueueSpec{
+		Weight: q.Weight,
+		ReclaimPolicy: func() *paiv1beta1.ReclaimPolicy {
+			if q.Reclaimable {
+				policy := paiv1beta1.ReclaimPolicyAllowEviction
+				return &policy
+			}
+			return nil
+		}(),
+	}
 }
 
 func (s *CoreService) ListQueues(ctx context.Context, region string) ([]Queue, error) {
@@ -35,8 +50,8 @@ func (s *CoreService) ListQueues(ctx context.Context, region string) ([]Queue, e
 	}
 	list := []Queue{}
 	for _, paiqueue := range paiqueuelist.Items {
-		q := Queue{Region: region}
-		q.From(&paiqueue)
+		q := Queue{}
+		q.From(&paiqueue, region)
 		list = append(list, q)
 	}
 	return list, nil
@@ -49,25 +64,10 @@ func (s *CoreService) ApplyQueue(ctx context.Context, region string, name string
 	if err != nil {
 		return err
 	}
-	paiqueue := &paiv1beta1.Queue{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      queue.Name,
-			Namespace: s.options.Namespace,
-		},
-		Spec: paiv1beta1.QueueSpec{
-			Weight: queue.Weight,
-			ReclaimPolicy: func() *paiv1beta1.ReclaimPolicy {
-				if queue.Reclaimable {
-					policy := paiv1beta1.ReclaimPolicyAllowEviction
-					return &policy
-				}
-				return nil
-			}(),
-		},
-	}
-	exists := paiqueue.DeepCopy()
-	if _, err := controllerutil.CreateOrUpdate(ctx, cli, exists, func() error {
-		exists.Spec = paiqueue.Spec
+	paiqueue := &paiv1beta1.Queue{}
+	queue.To(paiqueue, s.options.Namespace)
+	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paiqueue, func() error {
+		queue.To(paiqueue, s.options.Namespace)
 		return nil
 	}); err != nil {
 		return err
@@ -84,8 +84,8 @@ func (s *CoreService) GetQueue(ctx context.Context, region, name string) (*Queue
 	if err := cli.Get(ctx, types.NamespacedName{Namespace: s.options.Namespace, Name: name}, paiqueue); err != nil {
 		return nil, err
 	}
-	queue := &Queue{Region: region}
-	queue.From(paiqueue)
+	queue := &Queue{}
+	queue.From(paiqueue, region)
 	return queue, nil
 }
 
@@ -94,11 +94,7 @@ func (s *CoreService) DeleteQueue(ctx context.Context, region, name string) erro
 	if err != nil {
 		return err
 	}
-	paiqueue := &paiv1beta1.Queue{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: s.options.Namespace,
-		},
-	}
+	paiqueue := &paiv1beta1.Queue{}
+	Queue{}.To(paiqueue, region)
 	return client.IgnoreNotFound(cli.Delete(ctx, paiqueue))
 }

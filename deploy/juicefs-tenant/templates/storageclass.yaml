@@ -16,7 +16,7 @@ parameters:
   csi.storage.k8s.io/provisioner-secret-name: {{ include "juicefs-tenant.secret.name" . }}
   csi.storage.k8s.io/provisioner-secret-namespace: {{ .Release.Namespace }}
   {{- if .Values.storageClass.pathPattern }}
-  pathPattern: {{ .Values.storageClass.pathPattern }}
+  pathPattern: {{ .Values.storageClass.pathPattern | quote }}
   {{- end }}
   {{- if .Values.cachePVC }}
   juicefs/mount-cache-pvc: {{ .Values.cachePVC }}
@@ -44,4 +44,5 @@ parameters:
   {{- end }}
 provisioner: csi.juicefs.com
 reclaimPolicy: {{ .Values.reclaimPolicy }}
+allowVolumeExpansion: true
 volumeBindingMode: Immediate

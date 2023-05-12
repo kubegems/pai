@@ -101,14 +101,20 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 	if err := tr.SetupWithManager(mgr); err != nil {
 		return err
 	}
+
+	volcannoProvider := &VolcanoJobProvider{
+		Client: cli,
+	}
+	if err := volcannoProvider.SetupWithManager(mgr); err != nil {
+		return err
+	}
+
 	jobr := &JobReconciler{
 		Client: cli,
 		NetworkProvider: &IngressNetworkProvider{
 			Client: cli,
 		},
-		JobProvider: &VolcanoJobProvider{
-			Client: cli,
-		},
+		JobProvider: volcannoProvider,
 	}
 	if err := jobr.SetupWithManager(mgr, options.Concurrent); err != nil {
 		return err

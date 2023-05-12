@@ -12,7 +12,7 @@ import (
 type CodeSet = StorageSet[CodeSetConfig, any]
 
 type CodeSetConfig struct {
-	Repo     string `json:"repo" validate:"url"`
+	Repo     string `json:"repo"`
 	Revision string `json:"revision"` // branch or tag or commit id
 	Username string `json:"username"`
 	Password string `json:"password"` // password or token

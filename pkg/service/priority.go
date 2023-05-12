@@ -4,7 +4,6 @@ import (
 	"context"
 
 	schedulingv1 "k8s.io/api/scheduling/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
@@ -15,12 +14,13 @@ type Priority struct {
 	Weight int32  `json:"weight"`
 }
 
-func (p *Priority) From(pc *schedulingv1.PriorityClass) {
+func (p *Priority) From(pc *schedulingv1.PriorityClass, region string) {
 	p.Base.From(pc)
 	p.Weight = pc.Value
+	p.Region = region
 }
 
-func (p *Priority) To(pc *schedulingv1.PriorityClass) {
+func (p Priority) To(pc *schedulingv1.PriorityClass) {
 	p.Base.To(pc)
 	pc.Value = p.Weight
 }
@@ -37,7 +37,7 @@ func (m *CoreService) ListPriority(ctx context.Context, region string) ([]Priori
 	list := []Priority{}
 	for _, pc := range priorityList.Items {
 		priority := Priority{}
-		priority.From(&pc)
+		priority.From(&pc, region)
 		list = append(list, priority)
 	}
 	return list, nil
@@ -45,17 +45,14 @@ func (m *CoreService) ListPriority(ctx context.Context, region string) ([]Priori
 
 func (m *CoreService) ApplyPriority(ctx context.Context, region, name string, priority *Priority) error {
 	priority.Region = region
-	pc := &schedulingv1.PriorityClass{
-		ObjectMeta: metav1.ObjectMeta{Name: name},
-		Value:      priority.Weight,
-	}
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return err
 	}
-	exists := pc.DeepCopy()
-	if _, err := controllerutil.CreateOrUpdate(ctx, cli, exists, func() error {
-		exists.Value = pc.Value
+	pc := &schedulingv1.PriorityClass{}
+	priority.To(pc)
+	if _, err := controllerutil.CreateOrUpdate(ctx, cli, pc, func() error {
+		priority.To(pc)
 		return nil
 	}); err != nil {
 		return err
@@ -73,7 +70,7 @@ func (m *CoreService) GetPriority(ctx context.Context, region, name string) (*Pr
 		return nil, err
 	}
 	priority := &Priority{Region: region}
-	priority.From(pc)
+	priority.From(pc, region)
 	return priority, nil
 }
 
@@ -82,6 +79,7 @@ func (m *CoreService) DeletePriority(ctx context.Context, region, name string) e
 	if err != nil {
 		return err
 	}
-	pc := &schedulingv1.PriorityClass{ObjectMeta: metav1.ObjectMeta{Name: name}}
+	pc := &schedulingv1.PriorityClass{}
+	Priority{Base: Base{Name: name}, Region: region}.To(pc)
 	return client.IgnoreNotFound(cli.Delete(ctx, pc))
 }

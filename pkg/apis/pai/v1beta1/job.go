@@ -1,6 +1,7 @@
 package v1beta1
 
 import (
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -31,6 +32,7 @@ type JobRole struct {
 	NodeSelector         map[string]string `json:"nodeSelector,omitempty"`
 	Command              []string          `json:"command,omitempty"`
 	Mounts               []StorageSetMount `json:"mounts,omitempty"`
+	Env                  []corev1.EnvVar   `json:"env,omitempty"`
 	Ports                []JobSpecPort     `json:"ports,omitempty"`
 }
 
@@ -62,9 +64,45 @@ type StorageSetMount struct {
 }
 
 type JobStatus struct {
-	Message            string          `json:"message,omitempty"`
-	Roles              []JobRoleStatus `json:"roles,omitempty"`
-	ObservedGeneration int64           `json:"observedGeneration,omitempty"`
+	Conditons          []JobStatusCondition `json:"conditions,omitempty"`
+	Roles              []JobRoleStatus      `json:"roles,omitempty"`
+	State              JobStatusState       `json:"state,omitempty"`
+	Message            string               `json:"message,omitempty"`
+	ObservedGeneration int64                `json:"observedGeneration,omitempty"`
+}
+
+type JobConditionType string
+
+const (
+	JobSummited  JobConditionType = "Summited"
+	JobQueued    JobConditionType = "Queued"
+	JobScheduled JobConditionType = "Scheduled"
+	JobRunning   JobConditionType = "Running"
+	JobSucceeded JobConditionType = "Succeeded"
+)
+
+type JobStatusCondition struct {
+	Type               JobConditionType       `json:"type,omitempty"`
+	Status             corev1.ConditionStatus `json:"status,omitempty"`
+	LastTransitionTime metav1.Time            `json:"lastTransitionTime,omitempty"`
+	Reason             string                 `json:"reason,omitempty"`
+	Message            string                 `json:"message,omitempty"`
+}
+
+type JobPhase string
+
+const (
+	JobPhasePending   JobPhase = "Pending"
+	JobPhaseQueued    JobPhase = "Queued"
+	JobPhaseScheduled JobPhase = "Scheduled"
+	JobPhaseRunning   JobPhase = "Running"
+	JobPhaseFailed    JobPhase = "Failed"
+	JobPhaseSucceeded JobPhase = "Succeeded"
+)
+
+type JobStatusState struct {
+	LastTransitionTime metav1.Time `json:"lastTransitionTime,omitempty"`
+	Phase              JobPhase    `json:"phase,omitempty"`
 }
 
 type JobRoleStatus struct {

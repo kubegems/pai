@@ -10,3 +10,5 @@ spec:
   version: "0.15.0"
   values:
     storageClasses: [] # optional, default is empty
+    controller:
+      provisioner: true

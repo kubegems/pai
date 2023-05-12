@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"golang.org/x/exp/maps"
@@ -31,7 +32,8 @@ const (
 // StorageSet 本身不会被创建，只是作为其他对象的"基类"存在
 // 可以通过StorageSet的方法为其他对象启动文件浏览器和数据初始化job
 type StorageSet[T any, F any] struct {
-	Base   `json:",inline"`
+	Base `json:",inline"`
+	// FullName string              `json:"fullName"` // full name is pai storage set name
 	Kind   StorageSetKind      `json:"kind"`
 	Region string              `json:"region" validate:"required"`
 	Tenant string              `json:"tenant" validate:"required"`
@@ -50,7 +52,7 @@ type StorageSetStatus[T any] struct {
 
 type StorageSetConfig[F any] struct {
 	Config   F                 `json:",inline"` // json can't handle inline on generic type
-	Capacity resource.Quantity `json:"capacity" validate:"required,disksize"`
+	Capacity resource.Quantity `json:"capacity"`
 }
 
 func (c StorageSetConfig[T]) MarshalJSON() ([]byte, error) {
@@ -72,12 +74,15 @@ func (c *StorageSetConfig[T]) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	if capstr, ok := tmp["capacity"].(string); ok {
-		quantity, err := resource.ParseQuantity(capstr)
-		if err != nil {
-			return err
+		if capstr != "" {
+			quantity, err := resource.ParseQuantity(capstr)
+			if err != nil {
+				c.Capacity = resource.Quantity{Format: resource.BinarySI}
+			} else {
+				c.Capacity = quantity
+			}
+			delete(tmp, "capacity")
 		}
-		c.Capacity = quantity
-		delete(tmp, "capacity")
 	}
 	return json.Unmarshal(data, &c.Config)
 }
@@ -229,4 +234,8 @@ func removePaiStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *
 	ssname := GenerateStorageSetName(ss.Tenant, string(ss.Kind), ss.Name)
 	paiss := &paiv1beta1.StorageSet{ObjectMeta: metav1.ObjectMeta{Name: ssname, Namespace: m.options.Namespace}}
 	return client.IgnoreNotFound(cli.Delete(ctx, paiss))
+}
+
+func GenerateStorageSetName(tenant, kind, name string) string {
+	return fmt.Sprintf("%s-%s-%s", tenant, kind, name)
 }

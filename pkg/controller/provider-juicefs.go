@@ -11,6 +11,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/pointer"
 	pluginv1beta1 "kubegems.io/kubegems/pkg/apis/plugins/v1beta1"
@@ -20,6 +21,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/yaml"
 )
+
+var DefaultStorageCapacity = resource.MustParse("10Gi")
 
 const (
 	StorageJuiceFSNamespace = "juicefs-system"
@@ -94,7 +97,12 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 			},
 			Resources: corev1.ResourceRequirements{
 				Requests: corev1.ResourceList{
-					corev1.ResourceStorage: ss.Spec.Capacity,
+					corev1.ResourceStorage: func() resource.Quantity {
+						if ss.Spec.Capacity.IsZero() {
+							return DefaultStorageCapacity
+						}
+						return ss.Spec.Capacity
+					}(),
 				},
 			},
 			StorageClassName: pointer.String(p.TenantStorageClassName(tenantname)),

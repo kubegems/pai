@@ -37,18 +37,65 @@ func (a *API) CreateJob(req *restful.Request, resp *restful.Response) {
 
 func (a *API) GetJob(req *restful.Request, resp *restful.Response) {
 	region, tenant, job := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("job")
-	_, _, _ = region, tenant, job
+	jobobj, err := a.service.GetJob(req.Request.Context(), region, tenant, job)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, jobobj)
 }
 
 func (a *API) DeleteJob(req *restful.Request, resp *restful.Response) {
 	region, tenant, job := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("job")
-	_, _, _ = region, tenant, job
+	if err := a.service.DeleteJob(req.Request.Context(), region, tenant, job); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, "ok")
 }
 
 func (a *API) StartJob(req *restful.Request, resp *restful.Response) {
 	region, tenant, job := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("job")
-	_, _, _ = region, tenant, job
+	if err := a.service.SetJobPause(req.Request.Context(), region, tenant, job, false); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, "ok")
+}
+
+func (a *API) StopJob(req *restful.Request, resp *restful.Response) {
+	region, tenant, job := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("job")
+	if err := a.service.SetJobPause(req.Request.Context(), region, tenant, job, true); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, "ok")
+}
+
+type JobVersions = []service.JobVersion
+
+func (a *API) ListJobVersions(req *restful.Request, resp *restful.Response) {
+	region, tenant, job := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("job")
+	ctx := req.Request.Context()
+	versions, err := a.service.ListJobVersions(ctx, region, tenant, job)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, versions)
 }
 
 // jobs pods
-func (a *API) ListRegionTenantJobPods(req *restful.Request, resp *restful.Response) {}
+type JobPods = service.JobPods
+
+func (a *API) ListJobVersionPods(req *restful.Request, resp *restful.Response) {
+	region, tenant, job, version := req.PathParameter("region"),
+		req.PathParameter("tenant"), req.PathParameter("job"), req.PathParameter("version")
+	ctx := req.Request.Context()
+	pods, err := a.service.ListJobVersionPods(ctx, region, tenant, job, version)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, pods)
+}

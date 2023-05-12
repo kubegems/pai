@@ -66,7 +66,10 @@ type (
 )
 
 func GetCPUStatus(node *corev1.Node) *ResourceStatus {
-	instance := GetDeviceInstance(node, LabelCPUModelName, corev1.ResourceCPU)
+	instance := GetDeviceInstance(node, LabelCPUModelName, "", corev1.ResourceCPU)
+	if instance == nil {
+		return nil
+	}
 	if annotations := node.Annotations; annotations != nil {
 		if rawname := annotations[pai.AnnotationFeatureCPUModelNameRaw]; rawname != "" {
 			instance.ProductName = rawname
@@ -75,23 +78,30 @@ func GetCPUStatus(node *corev1.Node) *ResourceStatus {
 	return instance
 }
 
-func GetDeviceInstance(node *corev1.Node, productlabel string, resourcename corev1.ResourceName) *ResourceStatus {
+func GetDeviceInstance(node *corev1.Node,
+	productlabel string, productname string, resourcename corev1.ResourceName,
+) *ResourceStatus {
 	total := node.Status.Capacity.Name(resourcename, resource.DecimalSI)
 	if total.IsZero() {
 		return nil
 	}
 	used := node.Status.Allocatable.Name(resourcename, resource.DecimalSI)
 	instance := &ResourceStatus{
-		Name:        resourcename,
-		ProductName: productlabel,
-		Total:       *total,
-		Used:        *used,
+		Name:  resourcename,
+		Total: *total,
+		Used:  *used,
 	}
-	if labels := node.GetLabels(); labels != nil {
+	if labels := node.GetLabels(); labels != nil && productlabel != "" {
 		if product, ok := labels[productlabel]; ok {
 			instance.ProductName = product
 			instance.Selector = map[string]string{productlabel: product}
 		}
+	}
+	if instance.ProductName == "" {
+		if productname == "" {
+			return nil
+		}
+		instance.ProductName = productname
 	}
 	return instance
 }
@@ -168,10 +178,10 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 				if cpu := GetCPUStatus(&node); cpu != nil {
 					resources[cpu.Name.String()] = *cpu
 				}
-				if gpu := GetDeviceInstance(&node, LabelNvdiaGPUProductName, NvdiaGPUResourceName); gpu != nil {
+				if gpu := GetDeviceInstance(&node, LabelNvdiaGPUProductName, "", NvdiaGPUResourceName); gpu != nil {
 					resources[gpu.Name.String()] = *gpu
 				}
-				if mem := GetDeviceInstance(&node, "memory", corev1.ResourceMemory); mem != nil {
+				if mem := GetDeviceInstance(&node, "", "memory", corev1.ResourceMemory); mem != nil {
 					resources[mem.Name.String()] = *mem
 				}
 				return resources

@@ -5,18 +5,12 @@ import (
 	"fmt"
 	"strings"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
-
-/*
-NOTICE:
-VolcanoJob 和 VolumeSet 等资源都放在同一个namespace下，因为公共数据集存放在PVC下，
-如果跨namespace，pvc不支持跨namespace访问的。
-由于我们的资源都在一个namespace下, VolumeSet 就可能出现同名的情况，不同租户的数据需要加上租户前缀
-*/
 
 type Job struct {
 	Base     `json:",inline"`
@@ -28,14 +22,17 @@ type Job struct {
 	Status   JobStatus `json:"status"`
 }
 
-func (j Job) To(paijob *paiv1beta1.Job, tenant, namespace string) {
+func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
+	GenerateJobName := func(tenant, name string) string {
+		return fmt.Sprintf("%s-%s", tenant, name)
+	}
 	j.Base.To(paijob)
 	paijob.Name = GenerateJobName(j.Tenant, j.Name)
 	paijob.Namespace = namespace
 	if paijob.Labels == nil {
 		paijob.Labels = map[string]string{}
 	}
-	paijob.Labels[pai.LabelTenant] = tenant
+	paijob.Labels[pai.LabelTenant] = j.Tenant
 	paijob.Spec = paiv1beta1.JobSpec{
 		Priotiry:  j.Priotiry,
 		QueueName: j.Queue,
@@ -45,14 +42,14 @@ func (j Job) To(paijob *paiv1beta1.Job, tenant, namespace string) {
 				roles = append(roles, paiv1beta1.JobRole{
 					Name:                 r.Name,
 					Replicas:             r.Replicas,
-					StockKeepingUnitName: r.SKU,
+					StockKeepingUnitName: encodeToK8sName(r.SKU),
 					Image:                r.Image,
 					Command:              r.Command,
 					Mounts: func() []paiv1beta1.StorageSetMount {
 						mounts := []paiv1beta1.StorageSetMount{}
 						for _, v := range r.VolumeMountSets {
 							mounts = append(mounts, paiv1beta1.StorageSetMount{
-								Name:     GenerateStorageSetName(tenant, string(v.Kind), v.Name),
+								Name:     GenerateStorageSetName(j.Tenant, string(v.Kind), v.Name),
 								Path:     v.TargetPath,
 								Readonly: v.Kind == StorageSetKindCodeset,
 							})
@@ -66,26 +63,34 @@ func (j Job) To(paijob *paiv1beta1.Job, tenant, namespace string) {
 	}
 }
 
-func (j *Job) From(paijob *paiv1beta1.Job, tenant, region string) {
+func (j *Job) From(paijob *paiv1beta1.Job, region string) {
 	j.Base.From(paijob)
-	j.Name = strings.TrimPrefix(j.Name, fmt.Sprintf("%s-", tenant))
-	j.Region, j.Tenant = region, tenant
+	if paijob.Labels != nil {
+		if tenant := paijob.Labels[pai.LabelTenant]; tenant != "" {
+			j.Tenant = tenant
+		}
+	}
+	j.Name = strings.TrimPrefix(paijob.Name, fmt.Sprintf("%s-", j.Tenant))
+	j.Region = region
 	j.Priotiry, j.Queue = paijob.Spec.Priotiry, paijob.Spec.QueueName
 	j.Status = JobStatus(paijob.Status)
 	j.Config.Roles = []JobRole{}
 
 	for _, r := range paijob.Spec.Roles {
 		role := JobRole{
-			Name:     r.Name,
-			Image:    r.Image,
-			Replicas: r.Replicas,
-			SKU:      r.StockKeepingUnitName,
-			Command:  r.Command,
+			Name:         r.Name,
+			Image:        r.Image,
+			Replicas:     r.Replicas,
+			SKU:          r.StockKeepingUnitName,
+			Command:      r.Command,
+			Env:          r.Env,
+			NodeSelector: r.NodeSelector,
 			VolumeMountSets: func() []VolumeMountSet {
 				sets := []VolumeMountSet{}
 				for _, ss := range r.Mounts {
 					sets = append(sets, VolumeMountSet{
 						Name:       ss.Name,
+						Kind:       StorageSetKind(""),
 						TargetPath: ss.Path,
 					})
 				}
@@ -107,6 +112,7 @@ type JobRole struct {
 	Image           string            `json:"image,omitempty"  validate:"required"`
 	Replicas        int64             `json:"replicas,omitempty"  validate:"required"`
 	SKU             string            `json:"sku,omitempty"  validate:"required"`
+	Env             []corev1.EnvVar   `json:"env,omitempty"`
 	Command         []string          `json:"command,omitempty"  validate:"required"`
 	NodeSelector    map[string]string `json:"nodeSelector,omitempty" `
 	VolumeMountSets []VolumeMountSet  `json:"volumeMountSets,omitempty"`
@@ -135,26 +141,19 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 	}
 	list := []Job{}
 	for _, item := range joblist.Items {
-		job := Job{}
-		job.From(&item, tenant, region)
+		job := Job{Tenant: tenant}
+		job.From(&item, region)
 		list = append(list, job)
 	}
 	return list, nil
-}
-
-func GenerateJobName(tenant, name string) string {
-	return fmt.Sprintf("%s-%s", tenant, name)
-}
-
-func GenerateStorageSetName(tenant, kind, name string) string {
-	return fmt.Sprintf("%s-%s-%s", tenant, kind, name)
 }
 
 func (m *CoreService) CreateJob(ctx context.Context, region string, tenant string, job *Job) error {
 	job.Region, job.Tenant = region, tenant
 
 	paijob := &paiv1beta1.Job{}
-	job.To(paijob, tenant, m.options.Namespace)
+	job.To(paijob, m.options.Namespace)
+	paijob.Spec.Paused = true // 创建后暂停
 
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
@@ -171,18 +170,14 @@ func (m *CoreService) GetJob(ctx context.Context, region string, tenant string, 
 	if err != nil {
 		return nil, err
 	}
-	paijob := &paiv1beta1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: GenerateJobName(tenant, name), Namespace: m.options.Namespace},
-	}
+	job := &Job{}
+	job.Region, job.Tenant, job.Name = region, tenant, name
+	paijob := &paiv1beta1.Job{}
+	job.To(paijob, m.options.Namespace)
 	if err := cli.Get(ctx, client.ObjectKeyFromObject(paijob), paijob); err != nil {
 		return nil, err
 	}
-	job := &Job{}
-	job.Base.From(paijob)
-	job.Name = strings.TrimPrefix(job.Name, fmt.Sprintf("%s-", tenant))
-	job.Region, job.Tenant = region, tenant
-	job.Priotiry = paijob.Spec.Priotiry
-	job.Queue = paijob.Spec.QueueName
+	job.From(paijob, region)
 	return job, nil
 }
 
@@ -191,8 +186,60 @@ func (m *CoreService) DeleteJob(ctx context.Context, region string, tenant strin
 	if err != nil {
 		return err
 	}
-	paijob := &paiv1beta1.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: GenerateJobName(tenant, name), Namespace: m.options.Namespace},
-	}
+	paijob := &paiv1beta1.Job{}
+	Job{Base: Base{Name: name}, Region: region, Tenant: tenant}.To(paijob, m.options.Namespace)
 	return client.IgnoreNotFound(cli.Delete(ctx, paijob))
+}
+
+type JobVersion struct {
+	Base    `json:",inline"`
+	Version string `json:"version,omitempty"`
+}
+
+func (m *CoreService) ListJobVersions(
+	ctx context.Context, region string, tenant string, jobname string,
+) ([]JobVersion, error) {
+	paijob := &paiv1beta1.Job{}
+	Job{Base: Base{Name: jobname}, Region: region, Tenant: tenant}.To(paijob, m.options.Namespace)
+	paijobname := paijob.Name
+	_ = paijobname
+	return nil, nil
+}
+
+type JobPods []corev1.Pod
+
+func (m *CoreService) ListJobVersionPods(
+	ctx context.Context, region string, tenant string, jobname string, version string,
+) (JobPods, error) {
+	paijob := &paiv1beta1.Job{}
+	Job{Base: Base{Name: jobname}, Region: region, Tenant: tenant}.To(paijob, m.options.Namespace)
+	paijobname := paijob.Name
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
+		return nil, err
+	}
+	labelsel := client.MatchingLabels{
+		pai.LabelJobName: paijobname,
+	}
+	if version != "" {
+		labelsel[pai.LabelGeneration] = version
+	}
+	podlist := &corev1.PodList{}
+	if err := cli.List(ctx, podlist, client.InNamespace(m.options.Namespace), labelsel); err != nil {
+		return nil, err
+	}
+	return podlist.Items, nil
+}
+
+func (m *CoreService) SetJobPause(ctx context.Context,
+	region string, tenant string, jobname string, paused bool,
+) error {
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
+		return err
+	}
+	paijob := &paiv1beta1.Job{}
+	Job{Base: Base{Name: jobname}, Region: region, Tenant: tenant}.To(paijob, m.options.Namespace)
+	patch := client.RawPatch(types.MergePatchType, []byte(fmt.Sprintf(`{"spec":{"paused":%t}}`, paused)))
+	return cli.Patch(ctx, paijob, patch)
 }

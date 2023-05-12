@@ -65,6 +65,8 @@ func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Reques
 	if err != nil {
 		log.Error(err, "unable to sync")
 		r.reflectSetMessage(obj, err.Error())
+	} else {
+		r.reflectSetMessage(obj, "")
 	}
 	if err := r.Client.Status().Update(ctx, obj); err != nil {
 		log.Error(err, "unable to update status")

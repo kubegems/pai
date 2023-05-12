@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 
 	"golang.org/x/exp/maps"
@@ -18,6 +19,7 @@ import (
 const (
 	LabelEnabled          = "pai.kubegems.io/enabled"
 	AnnotationProductName = "pai.kubegems.io/product-name"
+	AnnotationSkuConfig   = "pai.kubegems.io/sku-config"
 )
 
 // SKU 为平台预设的资源单元
@@ -33,6 +35,11 @@ func (s SKU) To(paisku *paiv1beta1.StockKeepingUnit, ns string) {
 	s.Base.To(paisku)
 	paisku.Namespace = ns
 	paisku.Spec.Resources = s.Resources.PaiSKUResource()
+	if paisku.Annotations == nil {
+		paisku.Annotations = make(map[string]string)
+	}
+	configstr, _ := json.Marshal(s.Config)
+	paisku.Annotations[AnnotationSkuConfig] = string(configstr)
 }
 
 func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
@@ -49,6 +56,11 @@ func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
 				return ""
 			}(),
 		})
+	}
+	if paisku.Annotations != nil {
+		if configstr, ok := paisku.Annotations[AnnotationSkuConfig]; ok {
+			_ = json.Unmarshal([]byte(configstr), &s.Config)
+		}
 	}
 }
 
@@ -98,8 +110,8 @@ func (m *CoreService) SumRegionNodesResources(ctx context.Context, region string
 			into[status.ProductName] = SKUResource{
 				Name:             status.ProductName,
 				ResourceQuantity: status.Total.DeepCopy(),
-				ResourceName:     corev1.ResourceCPU,
-				Labels:           exists.Labels,
+				ResourceName:     status.Name,
+				Labels:           status.Selector,
 			}
 		} else {
 			exists.ResourceQuantity.Add(status.Total)
@@ -131,7 +143,7 @@ type SKUInfo struct {
 	Name      string       `json:"name,omitempty"`
 	Resources SKUResources `json:"resources,omitempty"`
 	Config    SKUConfig    `json:"config,omitempty"`
-	Soldout   bool         `json:"soldout,omitempty"`
+	Soldout   bool         `json:"soldout"`
 }
 
 func (m *CoreService) ListEnabledSKU(ctx context.Context, region string) ([]SKUInfo, error) {
