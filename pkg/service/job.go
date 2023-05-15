@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -20,6 +21,14 @@ type Job struct {
 	Queue    string    `json:"queue"  validate:"required"`
 	Config   JobConfig `json:"config"`
 	Status   JobStatus `json:"status"`
+}
+
+func (job *Job) GetName() string {
+	return job.Name
+}
+
+func (job *Job) GetCreationTimestamp() time.Time {
+	return job.CreatedAt
 }
 
 func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
@@ -125,7 +134,7 @@ type VolumeMountSet struct {
 	TargetPath string         `json:"targetPath,omitempty" validate:"required,dirpath"` // 挂载路径
 }
 
-func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, search string) ([]Job, error) {
+func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, search string) ([]*Job, error) {
 	joblist := &paiv1beta1.JobList{}
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
@@ -139,11 +148,11 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 	); err != nil {
 		return nil, err
 	}
-	list := []Job{}
+	list := []*Job{}
 	for _, item := range joblist.Items {
 		job := Job{Tenant: tenant}
 		job.From(&item, region)
-		list = append(list, job)
+		list = append(list, &job)
 	}
 	return list, nil
 }
