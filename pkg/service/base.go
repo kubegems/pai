@@ -12,7 +12,7 @@ import (
 )
 
 type Base struct {
-	Name        string    `json:"name" validate:"required,gt=1,lt=20"`
+	Name        string    `json:"name" validate:"required,gt=1,lt=20,hostname_rfc1123"`
 	Creator     string    `json:"creator"`
 	Description string    `json:"description"`
 	CreatedAt   time.Time `json:"createdAt"`

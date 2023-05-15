@@ -11,7 +11,7 @@ import (
 type Priority struct {
 	Base   `json:",inline"`
 	Region string `json:"region"`
-	Weight int32  `json:"weight"`
+	Weight int32  `json:"weight" validate:"lt=2000000000,gt=0"`
 }
 
 func (p *Priority) From(pc *schedulingv1.PriorityClass, region string) {
