@@ -3,9 +3,13 @@ package controller
 import (
 	"context"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/pointer"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	schedulingv1beta1 "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
 )
 
 const (
@@ -20,12 +24,24 @@ func (r *QueueReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Queue{}).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.Queue](r, QueueFinalizer, mgr),
+			NewBetterReconciler[*paiv1beta1.Queue](r, "", mgr),
 		)
 }
 
 func (r *QueueReconciler) Sync(ctx context.Context, obj *paiv1beta1.Queue) error {
-	return nil
+	volcanoQueue := &schedulingv1beta1.Queue{ObjectMeta: metav1.ObjectMeta{Name: obj.Name}}
+
+	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, volcanoQueue, func() error {
+		volcanoQueue.Spec.Weight = obj.Spec.Weight
+		volcanoQueue.Spec.Reclaimable = func() *bool {
+			if obj.Spec.ReclaimPolicy == nil {
+				return nil
+			}
+			return pointer.Bool(*obj.Spec.ReclaimPolicy == paiv1beta1.ReclaimPolicyAllowEviction)
+		}()
+		return nil
+	})
+	return err
 }
 
 func (r *QueueReconciler) Remove(ctx context.Context, obj *paiv1beta1.Queue) error {

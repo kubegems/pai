@@ -46,7 +46,7 @@ func (p *IngressNetworkProvider) baseSetting(ctx context.Context) (*IngressNetwo
 	}, nil
 }
 
-// nolint: funlen
+// nolint: funlen,gocognit
 func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1beta1.Job) error {
 	baseoptions, err := p.baseSetting(ctx)
 	if err != nil {
@@ -61,6 +61,12 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 		svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: roleitemname, Namespace: job.Namespace}}
 		_, err := controllerutil.CreateOrUpdate(ctx, p.Client, svc, func() error {
 			pai.MergeLabelsAnnotations(svc, job.Labels, job.Annotations)
+
+			// owner reference
+			if err := controllerutil.SetControllerReference(job, svc, p.Client.Scheme()); err != nil {
+				return err
+			}
+
 			existsports := map[string]*corev1.ServicePort{}
 			for i, p := range svc.Spec.Ports {
 				existsports[p.Name] = &svc.Spec.Ports[i]
@@ -88,6 +94,12 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 		ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: roleitemname, Namespace: job.Namespace}}
 		if _, err = controllerutil.CreateOrUpdate(ctx, p.Client, ingress, func() error {
 			pai.MergeLabelsAnnotations(ingress, job.Labels, job.Annotations)
+
+			// owner reference
+			if err := controllerutil.SetControllerReference(job, ingress, p.Client.Scheme()); err != nil {
+				return err
+			}
+
 			if baseoptions.IngressClassName != "" {
 				ingress.Spec.IngressClassName = pointer.String(baseoptions.IngressClassName)
 			}

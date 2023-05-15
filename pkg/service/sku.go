@@ -143,7 +143,7 @@ type SKUInfo struct {
 	Name      string       `json:"name,omitempty"`
 	Resources SKUResources `json:"resources,omitempty"`
 	Config    SKUConfig    `json:"config,omitempty"`
-	Soldout   bool         `json:"soldout"`
+	OnSale    bool         `json:"onSale"`
 }
 
 func (m *CoreService) ListEnabledSKU(ctx context.Context, region string) ([]SKUInfo, error) {
@@ -165,7 +165,7 @@ func (m *CoreService) ListEnabledSKU(ctx context.Context, region string) ([]SKUI
 			Name:      sku.Name,
 			Resources: sku.Resources,
 			Config:    sku.Config,
-			Soldout:   item.Status.SoldOut,
+			OnSale:    !item.Status.SoldOut,
 		})
 	}
 	return ret, nil

@@ -64,7 +64,7 @@ type StorageSetMount struct {
 }
 
 type JobStatus struct {
-	Conditons          []JobStatusCondition `json:"conditions,omitempty"`
+	Conditions         []JobStatusCondition `json:"conditions,omitempty"`
 	Roles              []JobRoleStatus      `json:"roles,omitempty"`
 	State              JobStatusState       `json:"state,omitempty"`
 	Message            string               `json:"message,omitempty"`

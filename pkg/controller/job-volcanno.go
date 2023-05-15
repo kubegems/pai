@@ -48,9 +48,6 @@ func (r *VolcanoJobProvider) Reconcile(ctx context.Context, req ctrl.Request) (c
 	if err := r.Client.Get(ctx, client.ObjectKey{Name: ownerRef.Name, Namespace: req.Namespace}, job); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
-	if job.Status.ObservedGeneration != job.Generation {
-		return ctrl.Result{}, nil
-	}
 	originaljob := job.DeepCopy()
 	if err := r.updateJobStatus(ctx, job, volcanoJob); err != nil {
 		return ctrl.Result{}, err
@@ -73,14 +70,19 @@ func (r *VolcanoJobProvider) updateJobStatus(
 	switch podgroup.Status.Phase {
 	case schedulingv1beta1.PodGroupPending:
 		job.Status.State.Phase = paiv1beta1.JobPhasePending
+		// fill reason and message
+		for _, cond := range podgroup.Status.Conditions {
+			if cond.Status == corev1.ConditionTrue && cond.Type == schedulingv1beta1.PodGroupUnschedulableType {
+				job.Status.Message = cond.Reason + ": " + cond.Message
+				break
+			}
+		}
 	case schedulingv1beta1.PodGroupInqueue:
 		job.Status.State.Phase = paiv1beta1.JobPhaseQueued
 	case schedulingv1beta1.PodGroupCompleted:
 		job.Status.State.Phase = paiv1beta1.JobPhaseSucceeded
 	case schedulingv1beta1.PodGroupRunning:
 		job.Status.State.Phase = paiv1beta1.JobPhaseRunning
-	}
-	if job.Status.State.Phase == paiv1beta1.JobPhaseRunning {
 		// check volcano job status
 		if volcanoJob.Status.State.Phase != batchv1alpha1.Running {
 			job.Status.State.Phase = paiv1beta1.JobPhase(volcanoJob.Status.State.Phase)
@@ -151,7 +153,8 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 		if err != nil {
 			return fmt.Errorf("job role [%s] invalid sku: %w", role.Name, err)
 		}
-		nodesel := maps.Clone(role.NodeSelector)
+		nodesel := make(map[string]string)
+		maps.Copy(nodesel, role.NodeSelector)
 		maps.Copy(nodesel, skuselector)
 		role := batchv1alpha1.TaskSpec{
 			Name:     role.Name,

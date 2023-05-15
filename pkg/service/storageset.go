@@ -42,6 +42,28 @@ type StorageSet[T any, F any] struct {
 	Status StorageSetStatus[F] `json:"status"`
 }
 
+func (s StorageSet[T, F]) To(paiss *paiv1beta1.StorageSet, ns string) {
+	s.Base.To(paiss)
+	paiss.Name = GenerateStorageSetName(string(s.Kind), s.Tenant, s.Name)
+	paiss.Namespace = ns
+	paiss.Spec.Capacity = s.Config.Capacity
+	paiss.Spec.IsVirtual = s.Kind == StorageSetKindCodeset
+	pai.MergeLabelsAnnotations(paiss,
+		map[string]string{
+			pai.LabelTenant:         s.Tenant,
+			pai.LabelStorageSetKind: string(s.Kind),
+		},
+		nil,
+	)
+}
+
+func (s *StorageSet[T, F]) From(paiss *paiv1beta1.StorageSet) {
+	s.Base.From(paiss)
+	s.Tenant = paiss.Labels[pai.LabelTenant]
+	s.Config.Capacity = paiss.Spec.Capacity
+	s.Kind = StorageSetKind(paiss.Labels[pai.LabelStorageSetKind])
+}
+
 type StorageSetStatus[T any] struct {
 	Status   T      `json:",inline"`
 	Host     string `json:"host"`
@@ -236,6 +258,6 @@ func removePaiStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *
 	return client.IgnoreNotFound(cli.Delete(ctx, paiss))
 }
 
-func GenerateStorageSetName(tenant, kind, name string) string {
-	return fmt.Sprintf("%s-%s-%s", tenant, kind, name)
+func GenerateStorageSetName(kind, tenant, name string) string {
+	return fmt.Sprintf("%s-%s-%s", kind, tenant, name)
 }
