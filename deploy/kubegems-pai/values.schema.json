@@ -54,7 +54,11 @@
               "form": true
             }
           },
-          "form": true
+          "form": true,
+          "hidden": {
+            "path": "api.enabled",
+            "value": false
+          }
         },
         "replicaCount": {
           "type": "integer",
@@ -125,7 +129,7 @@
         "enabled": {
           "type": "boolean",
           "title": "启用",
-          "default": true,
+          "default": false,
           "form": true
         }
       },
@@ -138,7 +142,7 @@
         "enabled": {
           "type": "boolean",
           "title": "启用",
-          "default": true,
+          "default": false,
           "form": true
         }
       },
@@ -148,6 +152,13 @@
       "type": "object",
       "title": "PAI Storage 配置",
       "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "启用",
+          "default": false,
+          "x-order": "0",
+          "form": true
+        },
         "juicefs": {
           "type": "object",
           "title": "JuiceFS 配置",
@@ -169,7 +180,11 @@
               "form": true
             }
           },
-          "form": true
+          "form": true,
+          "hidden": {
+            "path": "storage.enabled",
+            "value": false
+          }
         },
         "s3": {
           "type": "object",
@@ -200,7 +215,11 @@
               "form": true
             }
           },
-          "form": true
+          "form": true,
+          "hidden": {
+            "path": "storage.enabled",
+            "value": false
+          }
         }
       },
       "form": true

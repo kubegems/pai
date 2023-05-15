@@ -9,6 +9,7 @@ api:
   # @order 0
   enabled: false
   # @title OIDC 配置
+  # @hidden api.enabled=false
   oidc:
     # @title Issuer URL
     issuer: ""
@@ -161,6 +162,10 @@ externalDatabase:
 
 # @title PAI Storage 配置
 storage:
+  # @title 启用
+  # @order 0
+  enabled: false
+  # @hidden storage.enabled=false
   # @title S3 配置
   s3:
     # @title 地址
@@ -175,6 +180,7 @@ storage:
     # @title 使用Path Style
     pathStyle: false
   # @title JuiceFS 配置
+  # @hidden storage.enabled=false
   juicefs:
     # @title Meta 地址
     metaurl: ""
@@ -186,7 +192,7 @@ storage:
 # @title PAI Node Daemon 配置
 node:
   # @title 启用
-  enabled: true
+  enabled: false
   image:
     registry: registry.cn-beijing.aliyuncs.com
     repository: kubegems/kubegems-pai
@@ -201,7 +207,7 @@ node:
 # @title PAI Controller 配置
 controller:
   # @title 启用
-  enabled: true
+  enabled: false
   replicas: 1
   image:
     registry: registry.cn-beijing.aliyuncs.com
