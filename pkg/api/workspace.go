@@ -1,6 +1,8 @@
 package api
 
 import (
+	"time"
+
 	"github.com/emicklei/go-restful/v3"
 	"kubegems.io/kubegems/pkg/utils/httputil/request"
 	"kubegems.io/kubegems/pkg/utils/httputil/response"
@@ -12,18 +14,17 @@ type Workspace = service.Workspace
 func (a *API) ListWorkspaces(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
 	opts := request.GetListOptions(req.Request)
-	list, total, err := a.service.ListWorkspaces(req.Request.Context(), region, tenant, opts)
+	list, err := a.service.ListWorkspaces(req.Request.Context(), region, tenant, opts)
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	v := response.Page[Workspace]{
-		Total: int64(total),
-		List:  list,
-		Page:  int64(opts.Page),
-		Size:  int64(opts.Size),
-	}
-	response.OK(resp, v)
+
+	paged := response.PageFromRequest(req.Request, list,
+		func(item Workspace) string { return item.Name },
+		func(item Workspace) time.Time { return item.UpdatedAt })
+
+	response.OK(resp, paged)
 }
 
 func (a *API) CreateWorkspace(req *restful.Request, resp *restful.Response) {

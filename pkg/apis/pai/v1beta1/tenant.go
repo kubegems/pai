@@ -16,9 +16,8 @@ type Tenant struct {
 type TenantSpec struct{}
 
 type TenantStatus struct {
-	ObservedGeneration int64       `json:"observedGeneration,omitempty"`
-	Message            string      `json:"message,omitempty"`
-	S3                 *S3Endpoint `json:"s3,omitempty"`
+	Message string      `json:"message,omitempty"`
+	S3      *S3Endpoint `json:"s3,omitempty"`
 }
 
 // +kubebuilder:object:root=true

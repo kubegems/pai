@@ -8,10 +8,8 @@ import (
 	"golang.org/x/exp/maps"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
-	"kubegems.io/kubegems/pkg/utils/httputil/request"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
-	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
@@ -100,7 +98,9 @@ type SKUClusterResources struct {
 	Memory SKUResources `json:"memory"`
 }
 
-func (m *CoreService) SumRegionNodesResources(ctx context.Context, region string) (*SKUClusterResources, error) {
+func (m *CoreService) SumRegionNodesResources(ctx context.Context,
+	region string, gpuNames ...string,
+) (*SKUClusterResources, error) {
 	regiondetails, err := m.GetRegionWithDetails(ctx, region)
 	if err != nil {
 		return nil, err
@@ -124,7 +124,18 @@ func (m *CoreService) SumRegionNodesResources(ctx context.Context, region string
 		for _, res := range node.Resources {
 			switch res.Name {
 			case corev1.ResourceCPU:
-				sum(cpusum, res)
+				if len(gpuNames) == 0 {
+					sum(cpusum, res)
+					continue
+				}
+				// filter cpu by gpu on node
+				for _, gpuName := range gpuNames {
+					for _, resource := range node.Resources {
+						if resource.ProductName == gpuName {
+							sum(cpusum, res)
+						}
+					}
+				}
 			case NvdiaGPUResourceName:
 				sum(gpusum, res)
 			case corev1.ResourceMemory:
@@ -171,24 +182,27 @@ func (m *CoreService) ListEnabledSKU(ctx context.Context, region string) ([]SKUI
 	return ret, nil
 }
 
-func (m *CoreService) ListSKUs(ctx context.Context, region string,
-	opts request.ListOptions, devicename ...string,
-) ([]SKU, int64, error) {
-	list, total := []SKU{}, int64(0)
-	if err := m.s.On(CondEqual("region", region)).
-		ListWithTotal(ctx, &list, &total, storage.WithListOptions(opts)...); err != nil {
-		return nil, 0, err
+func (m *CoreService) ListSKUs(ctx context.Context, region string, devicename ...string) ([]SKU, error) {
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
+		return nil, err
 	}
-	if len(devicename) != 0 {
-		ret := []SKU{}
-		for i, sku := range list {
-			if SkuContains(sku.Resources, devicename) {
-				ret = append(ret, list[i])
-			}
+
+	skulist := &paiv1beta1.StockKeepingUnitList{}
+	if err := cli.List(ctx, skulist,
+		client.InNamespace(m.options.Namespace)); err != nil {
+		return nil, err
+	}
+	list := []SKU{}
+	for _, item := range skulist.Items {
+		sku := SKU{}
+		sku.From(&item)
+		if len(devicename) != 0 && !SkuContains(sku.Resources, devicename) {
+			continue
 		}
-		list = ret
+		list = append(list, sku)
 	}
-	return list, total, nil
+	return list, nil
 }
 
 func SkuContains(list []SKUResource, names []string) bool {
@@ -204,13 +218,7 @@ func SkuContains(list []SKUResource, names []string) bool {
 
 func (m *CoreService) CreateRegionSKU(ctx context.Context, region string, sku *SKU) error {
 	sku.Region = region
-	if err := m.applyPaiSku(ctx, region, sku); err != nil {
-		return err
-	}
-	if err := m.s.On(CondEqual("region", region)).Create(ctx, sku.Name, sku); err != nil {
-		return err
-	}
-	return nil
+	return m.applyPaiSku(ctx, region, sku)
 }
 
 func (m *CoreService) DeleteRegionSKU(ctx context.Context, region, name string) error {
@@ -221,32 +229,28 @@ func (m *CoreService) DeleteRegionSKU(ctx context.Context, region, name string) 
 	paisku := &paiv1beta1.StockKeepingUnit{}
 	// use the converted name
 	SKU{Base: Base{Name: name}, Region: region}.To(paisku, m.options.Namespace)
-	if err := client.IgnoreNotFound(cli.Delete(ctx, paisku)); err != nil {
-		return err
-	}
-	if err := m.s.On(CondEqual("region", region)).Delete(ctx, name, &SKU{}); err != nil {
-		return err
-	}
-	return nil
+	return client.IgnoreNotFound(cli.Delete(ctx, paisku))
 }
 
 func (m *CoreService) GetRegionSKU(ctx context.Context, region, name string) (*SKU, error) {
-	sku := &SKU{}
-	if err := m.s.On(CondEqual("region", region)).Get(ctx, name, sku); err != nil {
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
 		return nil, err
 	}
+	paisku := &paiv1beta1.StockKeepingUnit{}
+	// use the converted name
+	sku := &SKU{Base: Base{Name: name}, Region: region}
+	sku.To(paisku, m.options.Namespace)
+	if err := cli.Get(ctx, client.ObjectKeyFromObject(paisku), paisku); err != nil {
+		return nil, err
+	}
+	sku.From(paisku)
 	return sku, nil
 }
 
 func (m *CoreService) UpdateRegionSKU(ctx context.Context, region string, sku *SKU) error {
 	sku.Region = region
-	if err := m.applyPaiSku(ctx, region, sku); err != nil {
-		return err
-	}
-	if err := m.s.On(CondEqual("region", region)).Update(ctx, sku.Name, sku); err != nil {
-		return err
-	}
-	return nil
+	return m.applyPaiSku(ctx, region, sku)
 }
 
 func (m *CoreService) applyPaiSku(ctx context.Context, region string, sku *SKU) error {

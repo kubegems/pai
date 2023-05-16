@@ -28,6 +28,7 @@ func (a *API) CreateJob(req *restful.Request, resp *restful.Response) {
 		response.Error(resp, err)
 		return
 	}
+	SetCreatorFromContext(req.Request.Context(), job)
 	if err := a.service.CreateJob(req.Request.Context(), region, tenant, job); err != nil {
 		response.Error(resp, err)
 		return

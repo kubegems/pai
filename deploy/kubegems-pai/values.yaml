@@ -182,10 +182,8 @@ storage:
   # @title JuiceFS 配置
   # @hidden storage.enabled=false
   juicefs:
-    # @title Meta 地址
-    metaurl: ""
     # @title Gateway Base Host
-    gatewayHost: "" # juicefs-gateway base host, full host is {tenant}.{gatewayHost}
+    gatewayHost: "" # juicefs-gateway base host
     # @title Ingress Class Name
     ingressClassName: "nginx"
 

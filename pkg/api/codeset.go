@@ -1,8 +1,9 @@
 package api
 
 import (
+	"time"
+
 	"github.com/emicklei/go-restful/v3"
-	"kubegems.io/kubegems/pkg/utils/httputil/request"
 	"kubegems.io/kubegems/pkg/utils/httputil/response"
 	"kubegems.io/pai/pkg/service"
 )
@@ -11,19 +12,15 @@ type CodeSet = service.CodeSet
 
 func (a *API) ListReginTenantCodeSets(req *restful.Request, resp *restful.Response) {
 	region, tentant := req.PathParameter("region"), req.PathParameter("tenant")
-	opts := request.GetListOptions(req.Request)
-	list, total, err := a.service.ListCodesets(req.Request.Context(), region, tentant, opts)
+	list, err := a.service.ListCodesets(req.Request.Context(), region, tentant)
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	v := response.Page[CodeSet]{
-		Total: int64(total),
-		List:  list,
-		Page:  int64(opts.Page),
-		Size:  int64(opts.Size),
-	}
-	response.OK(resp, v)
+	paged := response.PageFromRequest(req.Request, list,
+		func(item CodeSet) string { return item.Name },
+		func(item CodeSet) time.Time { return item.UpdatedAt })
+	response.OK(resp, paged)
 }
 
 func (a *API) CreateRegionTenantCodeSet(req *restful.Request, resp *restful.Response) {
@@ -33,6 +30,7 @@ func (a *API) CreateRegionTenantCodeSet(req *restful.Request, resp *restful.Resp
 		response.Error(resp, err)
 		return
 	}
+	SetCreatorFromContext(req.Request.Context(), codeset)
 	if err := a.service.CreateCodeset(req.Request.Context(), region, tentant, codeset); err != nil {
 		response.Error(resp, err)
 		return

@@ -26,13 +26,9 @@ func (r *TenantReconciler) SetupWithManager(mgr ctrl.Manager) error {
 }
 
 func (r *TenantReconciler) Sync(ctx context.Context, tenant *paiv1beta1.Tenant) error {
-	if tenant.Generation == tenant.Status.ObservedGeneration {
-		return nil
-	}
 	if err := r.provider.SyncTenant(ctx, tenant); err != nil {
 		return err
 	}
-	tenant.Status.ObservedGeneration = tenant.Generation
 	return nil
 }
 

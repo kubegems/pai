@@ -1,0 +1,6 @@
+dependencies:
+- name: redis
+  repository: https://charts.kubegems.io/bitnami
+  version: 16.9.11
+digest: sha256:40e97d3371569e26c05661a5051feda7d76ea45bf8391132b3de594e7616097c
+generated: "2023-05-16T14:30:26.476503152+08:00"

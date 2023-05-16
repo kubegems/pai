@@ -11,5 +11,10 @@ name: juicefs-tenant
 sources:
   - https://kubegems.io
 version: 0.0.0
+dependencies:
+  - name: redis
+    repository: https://charts.kubegems.io/bitnami
+    condition: redis.enabled
+    version: 16.9.x
 annotations:
   plugins.kubegems.io/render-by: helm

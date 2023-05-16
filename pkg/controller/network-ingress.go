@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"fmt"
 
 	"golang.org/x/exp/maps"
 	corev1 "k8s.io/api/core/v1"
@@ -14,6 +13,16 @@ import (
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+)
+
+type IngressKind string
+
+const (
+	IngressKindWorkspace IngressKind = "pdw"
+	IngressKindDataSet   IngressKind = "ds"
+	IngressKindModelSet  IngressKind = "ms"
+	IngressKindOutput    IngressKind = "out"
+	IngressKindJob       IngressKind = "im" // interactive modeling
 )
 
 var _ NetworkProvider = &IngressNetworkProvider{}
@@ -30,28 +39,13 @@ func (p *IngressNetworkProvider) RemoveJobNetwork(ctx context.Context, job *paiv
 	return nil
 }
 
-type IngressNetworkBaseSetting struct {
-	IngressClassName string
-	BaseHost         string
-}
-
-func (p *IngressNetworkProvider) baseSetting(ctx context.Context) (*IngressNetworkBaseSetting, error) {
-	basesetting, err := GetBaseStorageSettings(ctx, p.Client)
-	if err != nil {
-		return nil, err
-	}
-	return &IngressNetworkBaseSetting{
-		IngressClassName: basesetting.Juicefs.IngressClassName,
-		BaseHost:         basesetting.Juicefs.GatewayHost,
-	}, nil
-}
-
 // nolint: funlen,gocognit
 func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1beta1.Job) error {
-	baseoptions, err := p.baseSetting(ctx)
+	baseoptions, err := GetBaseIngressSetting(ctx, p.Client)
 	if err != nil {
 		return err
 	}
+
 	var rolePortsStatus []paiv1beta1.JobRoleStatus
 	for _, role := range job.Spec.Roles {
 		if len(role.Ports) == 0 {
@@ -90,50 +84,52 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 			return err
 		}
 		// ingress
-		ingresshost := fmt.Sprintf("%s.job.%s", job.Name, baseoptions.BaseHost)
+		ingresshost := IngressHost(IngressKindJob, job.Name, baseoptions.BaseHost)
 		ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: roleitemname, Namespace: job.Namespace}}
 		if _, err = controllerutil.CreateOrUpdate(ctx, p.Client, ingress, func() error {
 			pai.MergeLabelsAnnotations(ingress, job.Labels, job.Annotations)
-
 			// owner reference
 			if err := controllerutil.SetControllerReference(job, ingress, p.Client.Scheme()); err != nil {
 				return err
 			}
-
 			if baseoptions.IngressClassName != "" {
 				ingress.Spec.IngressClassName = pointer.String(baseoptions.IngressClassName)
 			}
-			ingress.Spec.Rules = []networkingv1.IngressRule{{
-				Host: ingresshost,
-				IngressRuleValue: networkingv1.IngressRuleValue{HTTP: &networkingv1.HTTPIngressRuleValue{
-					Paths: func() []networkingv1.HTTPIngressPath {
-						paths := make([]networkingv1.HTTPIngressPath, len(role.Ports))
-						var portsStatus []paiv1beta1.JobRolPortStatus
-						for i, port := range role.Ports {
-							paths[i] = networkingv1.HTTPIngressPath{
-								Path:     "/",
-								PathType: func() *networkingv1.PathType { t := networkingv1.PathTypeImplementationSpecific; return &t }(),
-								Backend: networkingv1.IngressBackend{
-									Service: &networkingv1.IngressServiceBackend{
-										Name: roleitemname, Port: networkingv1.ServiceBackendPort{Name: port.Name},
-									},
+			if len(ingress.Spec.Rules) == 0 {
+				ingress.Spec.Rules = []networkingv1.IngressRule{{}}
+			}
+			if rule0 := ingress.Spec.Rules[0]; rule0.Host != "" {
+				ingresshost = rule0.Host
+			}
+			ingress.Spec.Rules[0].Host = ingresshost
+			ingress.Spec.Rules[0].IngressRuleValue = networkingv1.IngressRuleValue{HTTP: &networkingv1.HTTPIngressRuleValue{
+				Paths: func() []networkingv1.HTTPIngressPath {
+					paths := make([]networkingv1.HTTPIngressPath, len(role.Ports))
+					var portsStatus []paiv1beta1.JobRolPortStatus
+					for i, port := range role.Ports {
+						paths[i] = networkingv1.HTTPIngressPath{
+							Path:     "/",
+							PathType: func() *networkingv1.PathType { t := networkingv1.PathTypeImplementationSpecific; return &t }(),
+							Backend: networkingv1.IngressBackend{
+								Service: &networkingv1.IngressServiceBackend{
+									Name: roleitemname, Port: networkingv1.ServiceBackendPort{Name: port.Name},
 								},
-							}
-							portsStatus = append(portsStatus, paiv1beta1.JobRolPortStatus{
-								Name: port.Name,
-								Port: port.Port,
-								Access: &paiv1beta1.JobSpecPortAccess{
-									Type: paiv1beta1.JobAccessTypeHTTP,
-									Host: ingresshost,
-								},
-							})
+							},
 						}
-						rolePortsStatus = append(rolePortsStatus, paiv1beta1.JobRoleStatus{
-							Ports: portsStatus,
+						portsStatus = append(portsStatus, paiv1beta1.JobRolPortStatus{
+							Name: port.Name,
+							Port: port.Port,
+							Access: &paiv1beta1.JobSpecPortAccess{
+								Type: paiv1beta1.JobAccessTypeHTTP,
+								Host: JoinHostPort(ingresshost, baseoptions.BasePort),
+							},
 						})
-						return paths
-					}(),
-				}},
+					}
+					rolePortsStatus = append(rolePortsStatus, paiv1beta1.JobRoleStatus{
+						Ports: portsStatus,
+					})
+					return paths
+				}(),
 			}}
 			return nil
 		}); err != nil {

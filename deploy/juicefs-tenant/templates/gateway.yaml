@@ -28,7 +28,7 @@ spec:
           command:
             - sh
             - -c
-            - juicefs format ${metaurl} ${name} --storage=${storage} --bucket=${bucket} {{ .Values.backend.formatOptions }}
+            - juicefs format ${metaurl} ${name} --storage=${storage} --bucket=${bucket} {{ .Values.s3.formatOptions }}
           envFrom:
             - secretRef:
                 name: {{ include "juicefs-tenant.secret.name" . }}
@@ -109,45 +109,3 @@ spec:
   selector:
     {{- include "juicefs-tenant.labels" . | nindent 4 }}
     app.kubernetes.io/component: gateway
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: {{ include "juicefs-tenant.name" . }}-gateway
-  namespace: {{ .Release.Namespace | quote }}
-  labels:
-    {{- include "juicefs-tenant.labels" . | nindent 4 }}
-    app.kubernetes.io/component: gateway
-  {{- with .Values.gateway.ingress.annotations }}
-  annotations:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
-spec:
-  ingressClassName: {{ .Values.gateway.ingress.className }}
-  {{- if .Values.gateway.ingress.tls }}
-  tls:
-    {{- range .Values.ingress.tls }}
-    - hosts:
-        {{ .hosts | toYaml | nindent 8 }}
-      secretName: {{ .secretName }}
-    {{- end }}
-  {{- end }}
-  rules:
-    {{- range .Values.gateway.ingress.hosts }}
-    - http:
-        paths:
-          {{- range .paths }}
-          - path: {{ .path }}
-            pathType: {{ .pathType }}
-            backend:
-              service:
-                name: {{ include "juicefs-tenant.name" $ }}-gateway
-                port:
-                  name: http
-          {{- end }}
-      {{- if .host }}
-      host: {{ .host | quote }}
-      {{- else }}
-      host: {{ include "juicefs-tenant.ingress.host" $ }}
-      {{- end }}
-    {{- end }}

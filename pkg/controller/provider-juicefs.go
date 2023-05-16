@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math/rand"
-	"net/url"
-	"strconv"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -19,7 +17,6 @@ import (
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
-	"sigs.k8s.io/yaml"
 )
 
 var DefaultStorageCapacity = resource.MustParse("10Gi")
@@ -49,11 +46,11 @@ func NewJuiceFSStorageProvider(cli client.Client, namespace string) *JuiceFSStor
 
 // SyncTenant syncs tenant to storage provider
 func (p *JuiceFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1beta1.Tenant) error {
-	tenantstorageopts, err := p.applyPerTenantStorage(ctx, tenant.Name)
+	s3, err := p.applyPerTenantStorage(ctx, tenant)
 	if err != nil {
 		return err
 	}
-	tenant.Status.S3 = tenantstorageopts
+	tenant.Status.S3 = s3
 	return nil
 }
 
@@ -77,6 +74,7 @@ func (p *JuiceFSStorageProvider) GetTenantNameFromStorageSet(storageSet *paiv1be
 	return tenantname, nil
 }
 
+// nolint: funlen
 func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1beta1.StorageSet) error {
 	tenantname, err := p.GetTenantNameFromStorageSet(ss)
 	if err != nil {
@@ -86,49 +84,49 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 	if err := p.Cli.Get(ctx, client.ObjectKeyFromObject(tenant), tenant); err != nil {
 		return err
 	}
-	pvc := &corev1.PersistentVolumeClaim{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      ss.Name,
-			Namespace: ss.Namespace,
-		},
-		Spec: corev1.PersistentVolumeClaimSpec{
-			AccessModes: []corev1.PersistentVolumeAccessMode{
-				corev1.ReadWriteMany,
-			},
-			Resources: corev1.ResourceRequirements{
-				Requests: corev1.ResourceList{
-					corev1.ResourceStorage: func() resource.Quantity {
-						if ss.Spec.Capacity.IsZero() {
-							return DefaultStorageCapacity
-						}
-						return ss.Spec.Capacity
-					}(),
-				},
-			},
-			StorageClassName: pointer.String(p.TenantStorageClassName(tenantname)),
-		},
-	}
-	exists := pvc.DeepCopy()
-	if _, err := controllerutil.CreateOrUpdate(ctx, p.Cli, exists, func() error {
-		exists.Spec.Resources.Requests = pvc.Spec.Resources.Requests // only update storage size
+
+	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: ss.Name, Namespace: ss.Namespace}}
+	if _, err := controllerutil.CreateOrUpdate(ctx, p.Cli, pvc, func() error {
+		pvc.Spec.StorageClassName = pointer.String(p.TenantStorageClassName(tenantname))
+		pvc.Spec.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}
+		pvc.Spec.Resources.Requests = corev1.ResourceList{
+			corev1.ResourceStorage: func() resource.Quantity {
+				if ss.Spec.Capacity.IsZero() {
+					return DefaultStorageCapacity
+				}
+				return ss.Spec.Capacity
+			}(),
+		}
 		return nil
 	}); err != nil {
 		return err
 	}
 	ss.Status.PersistentVolumeClaimName = pvc.Name
 
+	sskind := IngressKindDataSet
+	if labels := ss.Labels; labels != nil {
+		switch labels[pai.LabelStorageSetKind] {
+		case "dataset":
+			sskind = IngressKindDataSet
+		case "modelset":
+			sskind = IngressKindModelSet
+		case "output":
+			sskind = IngressKindOutput
+		}
+	}
+
 	applyer := &StorageApplyer{namespace: p.Namespcae, client: p.Cli}
-	meta, err := applyer.applyStorageSetIngress(ctx, tenantname, ss.Name)
+	meta, err := applyer.applyStorageSetIngress(ctx, sskind, tenantname, ss.Name)
 	if err != nil {
 		return err
 	}
-	if tenant.Status.S3 == nil {
-		return fmt.Errorf("tenant %s s3 not setup", tenantname)
-	}
 	ss.Status.S3 = &paiv1beta1.S3Endpoint{
-		Endpoint:  meta.S3Addr,
-		AccessKey: tenant.Status.S3.AccessKey,
-		SecretKey: tenant.Status.S3.SecretKey,
+		Endpoint: meta.S3Addr,
+	}
+	if ts3 := tenant.Status.S3; ts3 != nil {
+		ss.Status.S3.AccessKey = ts3.AccessKey
+		ss.Status.S3.SecretKey = ts3.SecretKey
+		ss.Status.S3.Bucket = ss.Status.PersistentVolumeClaimName
 	}
 	return nil
 }
@@ -151,17 +149,13 @@ func (p *JuiceFSStorageProvider) RemoveStorageSet(ctx context.Context, ss *paiv1
 }
 
 const (
-	LabelIsStorageConfig = "pai.kubegems.io/is-storage-config"
-)
-
-const (
 	JuiceFSTenantPluginPrefix   = "juicefs-tenant-" // juicefs-tenant plugin name prefix
 	RegionBaseStorageSecretName = "juicefs-base-secret"
 )
 
 type RegionBaseStorageOptions struct {
 	S3      BaseS3Options      `json:"s3,omitempty"`
-	Juicefs BaseJuiceFSOptions `json:"juicefs,omitempty"`
+	Ingress BaseIngressOptions `json:"ingress,omitempty"`
 }
 
 type BaseS3Options struct {
@@ -172,8 +166,7 @@ type BaseS3Options struct {
 	Region    string `json:"region,omitempty"`
 }
 
-type BaseJuiceFSOptions struct {
-	MetaURL          string `json:"metaurl,omitempty"`
+type BaseIngressOptions struct {
 	GatewayHost      string `json:"gatewayHost,omitempty"`
 	IngressClassName string `json:"ingressClassName,omitempty"`
 }
@@ -184,21 +177,13 @@ type StorageApplyer struct {
 }
 
 type TenantStorageOptions struct {
-	S3Addr    string `json:"s3addr,omitempty"`
-	AccessKey string `json:"accessKey,omitempty"`
-	SecretKey string `json:"secretKey,omitempty"`
+	S3Addr string `json:"s3addr,omitempty"`
 }
 
-func (m *StorageApplyer) applyPerTenantStorage(ctx context.Context, tenant string) (*paiv1beta1.S3Endpoint, error) {
-	jiucesettings, err := m.applyJuiceFSTenant(ctx, tenant)
-	if err != nil {
-		return nil, err
-	}
-	return &paiv1beta1.S3Endpoint{
-		Endpoint:  jiucesettings.GatewayHost,
-		AccessKey: jiucesettings.GatewayUsername,
-		SecretKey: jiucesettings.GatewayPassword,
-	}, nil
+func (m *StorageApplyer) applyPerTenantStorage(ctx context.Context,
+	tenant *paiv1beta1.Tenant,
+) (*paiv1beta1.S3Endpoint, error) {
+	return m.applyJuiceFS(ctx, tenant)
 }
 
 func (m *StorageApplyer) removePerTenantStorage(ctx context.Context, tenatname string) error {
@@ -216,112 +201,54 @@ func (m *StorageApplyer) removePerTenantStorage(ctx context.Context, tenatname s
 	return nil
 }
 
-func (m *StorageApplyer) applyJuiceFSTenant(ctx context.Context, tenant string) (*JuicefsSettings, error) {
-	existssetting, redisdb, err := m.checkExistsSettingOrNewDB(ctx, tenant)
-	if err != nil {
-		return nil, err
-	}
-	// already exists, just return
-	if existssetting != nil {
-		return existssetting, nil
-	}
-	// newly created
-	basesetting, err := GetBaseStorageSettings(ctx, m.client)
-	if err != nil {
-		return nil, err
-	}
-	juicefsbase, s3opts := basesetting.Juicefs, basesetting.S3
-
-	s3baseaddr, err := url.Parse(s3opts.Addr)
-	if err != nil {
-		return nil, fmt.Errorf("unable to parse s3 base addr: %s", err)
-	}
-	s3buket := TenantBucketName(tenant)
-	juicesetting := JuicefsSettings{
-		Name:      tenant,
-		Namespace: m.namespace,
-		// https://juicefs.com/docs/zh/community/redis_best_practices/#cluster-mode
-		MetaURL:   fmt.Sprintf("%s/%d", juicefsbase.MetaURL, redisdb),
-		Storage:   "s3",
-		AccessKey: s3opts.AccessKey,
-		SecretKey: s3opts.SecretKey,
-		// juicefs format s3 bucket automatically
-		Bucket: func() string {
-			if s3opts.PathStyle {
-				return s3baseaddr.JoinPath(s3buket).String()
-			} else {
-				s3baseaddr.Host = fmt.Sprintf("%s.%s", s3buket, s3baseaddr.Host)
-				return s3baseaddr.String()
-			}
-		}(),
-		GatewayHost:             fmt.Sprintf("%s.%s", tenant, juicefsbase.GatewayHost),
-		GatewayIngressClassName: juicefsbase.IngressClassName,
-		GatewayUsername:         randS3AccessKey(),
-		GatewayPassword:         randS3SecretKey(),
-	}
-	if err := m.applyJuiceFS(ctx, juicesetting); err != nil {
-		return nil, err
-	}
-	return &juicesetting, nil
-}
-
 func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
-	tenantname, ssname string,
+	sskind IngressKind, tenantname, ssname string,
 ) (*TenantStorageOptions, error) {
-	basesetting, err := GetBaseStorageSettings(ctx, m.client)
+	basesetting, err := GetBaseIngressSetting(ctx, m.client)
 	if err != nil {
 		return nil, err
 	}
 
-	hostname := fmt.Sprintf("%s.%s", ssname, basesetting.Juicefs.GatewayHost)
-	ingress := &networkingv1.Ingress{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      ssname,
-			Namespace: m.namespace,
-		},
-		Spec: networkingv1.IngressSpec{
-			IngressClassName: pointer.String(basesetting.Juicefs.IngressClassName),
-			Rules: []networkingv1.IngressRule{
-				{
-					Host: hostname,
-					IngressRuleValue: networkingv1.IngressRuleValue{
-						HTTP: &networkingv1.HTTPIngressRuleValue{
-							Paths: []networkingv1.HTTPIngressPath{
-								{
-									Path: "/",
-									PathType: func() *networkingv1.PathType {
-										pt := networkingv1.PathTypeImplementationSpecific
-										return &pt
-									}(),
-									Backend: networkingv1.IngressBackend{
-										Service: &networkingv1.IngressServiceBackend{
-											Name: TenantGateWayName(tenantname),
-											Port: networkingv1.ServiceBackendPort{
-												Name: "http",
-											},
-										},
-									},
+	ingresshostname := IngressHost(sskind, ssname, basesetting.BaseHost)
+	ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: ssname, Namespace: m.namespace}}
+
+	if _, err = controllerutil.CreateOrUpdate(ctx, m.client, ingress, func() error {
+		if ingress.Spec.IngressClassName == nil {
+			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
+		}
+		if len(ingress.Spec.Rules) == 0 {
+			ingress.Spec.Rules = []networkingv1.IngressRule{{}}
+		}
+		if existshost := ingress.Spec.Rules[0].Host; existshost != "" {
+			ingresshostname = existshost
+		}
+		ingress.Spec.Rules[0].Host = ingresshostname
+		ingress.Spec.Rules[0].IngressRuleValue = networkingv1.IngressRuleValue{
+			HTTP: &networkingv1.HTTPIngressRuleValue{
+				Paths: []networkingv1.HTTPIngressPath{
+					{
+						Path: "/",
+						PathType: func() *networkingv1.PathType {
+							pt := networkingv1.PathTypeImplementationSpecific
+							return &pt
+						}(),
+						Backend: networkingv1.IngressBackend{
+							Service: &networkingv1.IngressServiceBackend{
+								Name: TenantGateWayName(tenantname),
+								Port: networkingv1.ServiceBackendPort{
+									Name: "http",
 								},
 							},
 						},
 					},
 				},
 			},
-		},
-	}
-
-	exist := ingress.DeepCopy()
-	if _, err = controllerutil.CreateOrUpdate(ctx, m.client, exist, func() error {
-		exist.Spec = ingress.Spec
+		}
 		return nil
 	}); err != nil {
 		return nil, err
 	}
-	return &TenantStorageOptions{
-		S3Addr:    hostname,
-		AccessKey: basesetting.S3.AccessKey,
-		SecretKey: basesetting.S3.SecretKey,
-	}, nil
+	return &TenantStorageOptions{S3Addr: JoinHostPort(ingresshostname, basesetting.BasePort)}, nil
 }
 
 func (m *StorageApplyer) removeStorageSetIngress(ctx context.Context, tenantname, ssname string) error {
@@ -348,17 +275,51 @@ func TenantBucketName(tenant string) string {
 	return strings.ToLower("pai-" + tenant)
 }
 
-func (m *StorageApplyer) applyJuiceFS(ctx context.Context, jucesetting JuicefsSettings) error {
-	tenantplugin := jucesetting.ToPlugin()
-	exists := tenantplugin.DeepCopy()
-	_, err := controllerutil.CreateOrPatch(ctx, m.client, exists, func() error {
-		exists.Spec = tenantplugin.Spec
+func (m *StorageApplyer) applyJuiceFS(ctx context.Context,
+	paitenant *paiv1beta1.Tenant,
+) (*paiv1beta1.S3Endpoint, error) {
+	tenantname := paitenant.Name
+	ak, sk := randS3AccessKey(), randS3SecretKey()
+
+	tenantplugin := &pluginv1beta1.Plugin{
+		ObjectMeta: metav1.ObjectMeta{Name: TenantStorageClassName(tenantname), Namespace: m.namespace},
+	}
+	_, err := controllerutil.CreateOrPatch(ctx, m.client, tenantplugin, func() error {
+		pai.MergeLabelsAnnotations(tenantplugin, map[string]string{pai.LabelTenant: tenantname}, nil)
+
+		tenantplugin.Spec.Kind = pluginv1beta1.BundleKindHelm
+		tenantplugin.Spec.Chart = "juicefs-tenant"
+		tenantplugin.Spec.URL = "https://charts.kubegems.io/kubegems-pai"
+		tenantplugin.Spec.Version = "1.0.0"
+		if tenantplugin.Spec.Values.Object == nil {
+			tenantplugin.Spec.Values.Object = map[string]any{}
+		}
+		setKeyIfEmpty(tenantplugin.Spec.Values.Object, TenantBucketName(tenantname), "s3", "bucket")
+		ak = setKeyIfEmpty(tenantplugin.Spec.Values.Object, ak, "gateway", "username")
+		sk = setKeyIfEmpty(tenantplugin.Spec.Values.Object, sk, "gateway", "password")
+		tenantplugin.Spec.ValuesFrom = []pluginv1beta1.ValuesFrom{
+			{
+				Kind: pluginv1beta1.ValuesFromKindSecret,
+				Name: RegionBaseStorageSecretName,
+			},
+		}
 		return nil
 	})
-	return err
+	if err != nil {
+		return nil, err
+	}
+	return &paiv1beta1.S3Endpoint{AccessKey: ak, SecretKey: sk}, nil
 }
 
-func GetBaseStorageSettings(ctx context.Context, cli client.Client) (*RegionBaseStorageOptions, error) {
+const (
+	BaseSettingIngressHost      = "ingress.host"
+	BaseSettingIngressClassName = "ingress.className"
+	BaseSettingS3Addr           = "s3.endpoint"
+	BaseSettingS3AccessKey      = "s3.accessKey"
+	BaseSettingS3SecretKey      = "s3.secretKey"
+)
+
+func GetBaseStorageSettings(ctx context.Context, cli client.Client) (map[string]string, error) {
 	secret := &corev1.Secret{}
 	if err := cli.Get(ctx, client.ObjectKey{
 		Name:      RegionBaseStorageSecretName,
@@ -366,17 +327,30 @@ func GetBaseStorageSettings(ctx context.Context, cli client.Client) (*RegionBase
 	}, secret); err != nil {
 		return nil, err
 	}
-	settings := &RegionBaseStorageOptions{
-		Juicefs: BaseJuiceFSOptions{},
-		S3:      BaseS3Options{},
-	}
-	if err := yaml.Unmarshal(secret.Data["s3"], &settings.S3); err != nil {
-		return nil, err
-	}
-	if err := yaml.Unmarshal(secret.Data["juicefs"], &settings.Juicefs); err != nil {
-		return nil, err
+	settings := map[string]string{}
+	for k, v := range secret.Data {
+		settings[k] = string(v)
 	}
 	return settings, nil
+}
+
+type IngressNetworkBaseSetting struct {
+	IngressClassName string
+	BaseHost         string
+	BasePort         string
+}
+
+func GetBaseIngressSetting(ctx context.Context, cli client.Client) (*IngressNetworkBaseSetting, error) {
+	basesetting, err := GetBaseStorageSettings(ctx, cli)
+	if err != nil {
+		return nil, err
+	}
+	host, port := SplitHostPort(basesetting[BaseSettingIngressHost])
+	return &IngressNetworkBaseSetting{
+		IngressClassName: basesetting[BaseSettingIngressClassName],
+		BaseHost:         host,
+		BasePort:         port,
+	}, nil
 }
 
 func randS3SecretKey() string {
@@ -394,79 +368,6 @@ func randString(n int) string {
 		b[i] = letters[rand.Intn(len(letters))] //nolint:gosec
 	}
 	return string(b)
-}
-
-// https://juicefs.com/docs/zh/community/redis_best_practices#cluster-mode
-// we use redis in cluster mode, the redis db is used as prefix(but still need to be unique int per tenant)
-func (m *StorageApplyer) checkExistsSettingOrNewDB(ctx context.Context, name string) (*JuicefsSettings, int, error) {
-	// current tenant count + 1
-	plugins := &pluginv1beta1.PluginList{}
-	err := m.client.List(ctx, plugins,
-		client.InNamespace(m.namespace),
-		client.MatchingLabels{LabelIsStorageConfig: "true"},
-	)
-	if err != nil {
-		return nil, 0, err
-	}
-	maxredisdb := 0 // default 0 exists
-	// find latest redis db from data.metaurl
-	for _, plugin := range plugins.Items {
-		if !strings.HasPrefix(plugin.Name, JuiceFSTenantPluginPrefix) {
-			continue
-		}
-		setting := &JuicefsSettings{}
-		setting.FromPlugin(plugin)
-		if setting.Name == name && plugin.Labels[pai.LabelTenant] == name {
-			return setting, -1, nil
-		}
-		metaurl := setting.MetaURL
-		index := strings.LastIndex(string(metaurl), "/")
-		if index == -1 {
-			continue
-		}
-		currentdb, err := strconv.Atoi(string(metaurl)[index+1:])
-		if err != nil {
-			continue
-		}
-		if currentdb > maxredisdb {
-			maxredisdb = currentdb
-		}
-	}
-	return nil, maxredisdb + 1, nil
-}
-
-type JuicefsSettings struct {
-	Name      string
-	Namespace string // apply to namespace
-	MetaURL   string
-	Storage   string
-	AccessKey string
-	SecretKey string
-	Bucket    string
-
-	// gateway
-	GatewayHost             string
-	GatewayUsername         string
-	GatewayPassword         string
-	GatewayIngressClassName string
-}
-
-func (j *JuicefsSettings) FromPlugin(plugin pluginv1beta1.Plugin) {
-	vals := plugin.Spec.Values.Object
-
-	j.Name = strings.TrimPrefix(plugin.Name, JuiceFSTenantPluginPrefix)
-	j.Namespace = plugin.Namespace
-
-	j.MetaURL = getkey(vals, "backend", "metaurl")
-	j.Storage = getkey(vals, "backend", "storage")
-	j.Bucket = getkey(vals, "backend", "bucket")
-	j.AccessKey = getkey(vals, "backend", "accessKey")
-	j.SecretKey = getkey(vals, "backend", "secretKey")
-
-	j.GatewayHost = getkey(vals, "gateway", "ingress", "host")
-	j.GatewayUsername = getkey(vals, "gateway", "username")
-	j.GatewayPassword = getkey(vals, "gateway", "password")
-	j.GatewayIngressClassName = getkey(vals, "gateway", "ingress", "className")
 }
 
 func getkey(kvs any, keys ...string) string {
@@ -487,47 +388,34 @@ func getkey(kvs any, keys ...string) string {
 	return str
 }
 
+func setKeyIfEmpty(into map[string]any, val string, path ...string) string {
+	for i, k := range path {
+		// last key
+		if i == len(path)-1 {
+			if exists, ok := into[k]; !ok || exists == "" {
+				into[k] = val
+				return val
+			} else {
+				str, _ := exists.(string)
+				return str
+			}
+		}
+		if _, ok := into[k]; !ok {
+			into[k] = map[string]any{}
+		}
+		exists, ok := into[k].(map[string]any)
+		if !ok {
+			return ""
+		}
+		into = exists
+	}
+	return ""
+}
+
 func TenantStorageClassName(tenant string) string {
 	return JuiceFSTenantPluginPrefix + tenant
 }
 
 func TenantGateWayName(tenant string) string {
 	return JuiceFSTenantPluginPrefix + tenant + "-gateway"
-}
-
-func (j JuicefsSettings) ToPlugin() *pluginv1beta1.Plugin {
-	return &pluginv1beta1.Plugin{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      TenantStorageClassName(j.Name),
-			Namespace: j.Namespace,
-			Labels: map[string]string{
-				pai.LabelTenant:      j.Name,
-				LabelIsStorageConfig: "true",
-			},
-		},
-		Spec: pluginv1beta1.PluginSpec{
-			Kind:    pluginv1beta1.BundleKindHelm,
-			URL:     "https://charts.kubegems.io/kubegems-pai",
-			Chart:   "juicefs-tenant",
-			Version: "1.0.0",
-			Values: pluginv1beta1.Values{
-				Object: map[string]any{
-					"backend": map[string]any{
-						"metaurl":   j.MetaURL,
-						"bucket":    j.Bucket,
-						"accessKey": j.AccessKey,
-						"secretKey": j.SecretKey,
-					},
-					"gateway": map[string]any{
-						"ingress": map[string]any{
-							"host":      j.GatewayHost,
-							"className": j.GatewayIngressClassName,
-						},
-						"username": j.GatewayUsername,
-						"password": j.GatewayPassword,
-					},
-				},
-			},
-		},
-	}
 }

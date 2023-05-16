@@ -16,7 +16,7 @@ func (m *CoreService) CheckSync(ctx context.Context, regionname, tenantname stri
 	if err := m.CheckSyncTenant(ctx, tenantname); err != nil {
 		return err
 	}
-	if err := m.CheckSyncTenantRegion(ctx, tenantname, regionname); err != nil {
+	if err := m.CheckSyncTenantRegion(ctx, regionname, tenantname); err != nil {
 		return err
 	}
 	return nil
@@ -45,7 +45,7 @@ func (m *CoreService) CheckSyncTenant(ctx context.Context, tenantname string) er
 	return nil
 }
 
-func (m *CoreService) CheckSyncTenantRegion(ctx context.Context, tenantname string, regionname string) error {
+func (m *CoreService) CheckSyncTenantRegion(ctx context.Context, regionname string, tenantname string) error {
 	_, ok := m.someCache.regionstenantenabled.Load(regionname + "@" + tenantname)
 	if ok {
 		return nil

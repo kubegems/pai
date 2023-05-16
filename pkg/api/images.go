@@ -29,11 +29,12 @@ func (a *API) ListTenantImages(req *restful.Request, resp *restful.Response) {
 
 func (a *API) CreateUpdateTenantImage(req *restful.Request, resp *restful.Response) {
 	tenant := req.PathParameter("tenant")
-	framework := Image{}
-	if err := req.ReadEntity(&framework); err != nil {
+	framework := &Image{}
+	if err := req.ReadEntity(framework); err != nil {
 		response.Error(resp, err)
 		return
 	}
+	SetCreatorFromContext(req.Request.Context(), framework)
 	if err := a.service.ApplyImages(req.Request.Context(), tenant, framework); err != nil {
 		response.Error(resp, err)
 		return

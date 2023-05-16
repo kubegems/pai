@@ -25,9 +25,8 @@ require (
 	k8s.io/client-go v12.0.0+incompatible
 	k8s.io/component-helpers v0.23.6
 	k8s.io/utils v0.0.0-20221128185143-99ec85e7a448
-	kubegems.io/kubegems v1.23.9-0.20230504100804-56610422a9b7
+	kubegems.io/kubegems v1.23.11-0.20230516050620-81a84a99b62d
 	sigs.k8s.io/controller-runtime v0.13.1
-	sigs.k8s.io/yaml v1.3.0
 	volcano.sh/apis v1.7.0
 )
 
@@ -143,6 +142,7 @@ require (
 	modernc.org/sqlite v1.20.3 // indirect
 	sigs.k8s.io/json v0.0.0-20220713155537-f223a00ba0e2 // indirect
 	sigs.k8s.io/structured-merge-diff/v4 v4.2.3 // indirect
+	sigs.k8s.io/yaml v1.3.0 // indirect
 )
 
 replace (

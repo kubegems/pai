@@ -72,6 +72,11 @@ func Run(ctx context.Context, options *Options) error {
 		handler = auth.NewPermissionCheckerHandler(rwm, auth.DefaultSubjectExtractor(), permChecker, handler)
 	}
 
+	// audit
+	auditSink := auth.NewCachedAuditSink(ctx, NewStorageAuditSink(ctx, store), -1)
+	auditor := auth.NewSimpleAuditor(apiprefix, auth.NewDefaultAuditOptions())
+	handler = auth.NewHTTPAuditorHandler(auditor, auditSink, handler)
+
 	// authn
 	if options.OIDC.Issuer != "" {
 		tokenver, err := auth.NewOIDCTokenVerify(ctx, options.OIDC)
@@ -80,11 +85,6 @@ func Run(ctx context.Context, options *Options) error {
 		}
 		handler = auth.NewTokenVerifyHandler(tokenver, handler)
 	}
-
-	// audit
-	auditSink := auth.NewCachedAuditSink(ctx, NewStorageAuditSink(ctx, store), -1)
-	auditor := auth.NewSimpleAuditor(apiprefix, auth.NewDefaultAuditOptions())
-	handler = auth.NewHTTPAuditorHandler(auditor, auditSink, handler)
 
 	// whitelist
 	whitelist := []string{

@@ -27,20 +27,20 @@ func RegisterCustomTranslations(zhtranslator, entranslator ut.Translator) {
 }
 
 func RegisterCustomTags(zhtranslator, entranslator ut.Translator) {
-
 	// 字段的翻译方法
 	fieldtranslationFn := func(ut ut.Translator, fe validator.FieldError) string {
 		fld, _ := ut.T(fe.Field())
 		t, err := ut.T(fe.Tag(), fld)
 		if err != nil {
-			return fe.(error).Error()
+			return fe.Error()
 		}
 		return t
 	}
 
 	validateIns.RegisterTranslation(customValidateTagDiskSize, entranslator,
 		func(ut ut.Translator) error {
-			return ut.Add(customValidateTagDiskSize, "{0} format is invalid, only formats starting with 1-9999 and ending with Mi, Gi, Ti are supported", false)
+			return ut.Add(customValidateTagDiskSize,
+				"{0} format is invalid, only formats starting with 1-9999 and ending with Mi, Gi, Ti are supported", false)
 		},
 		fieldtranslationFn,
 	)
@@ -50,5 +50,4 @@ func RegisterCustomTags(zhtranslator, entranslator ut.Translator) {
 		},
 		fieldtranslationFn,
 	)
-
 }

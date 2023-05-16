@@ -57,7 +57,9 @@ func (b *Base) To(obj client.Object) {
 	}
 	obj.SetName(encodename)
 	annotations[pai.AnnotationDescription] = b.Description
-	annotations[pai.AnnotationCreator] = b.Creator
+	if b.Creator != "" {
+		annotations[pai.AnnotationCreator] = b.Creator
+	}
 	if b.UpdatedAt.IsZero() {
 		b.UpdatedAt = time.Now()
 	}

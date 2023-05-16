@@ -57,8 +57,11 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 					Mounts: func() []paiv1beta1.StorageSetMount {
 						mounts := []paiv1beta1.StorageSetMount{}
 						for _, v := range r.VolumeMountSets {
+							if v.Name == "" || v.TargetPath == "" {
+								continue
+							}
 							mounts = append(mounts, paiv1beta1.StorageSetMount{
-								Name:     GenerateStorageSetName(j.Tenant, string(v.Kind), v.Name),
+								Name:     GenerateStorageSetName(string(v.Kind), j.Tenant, v.Name),
 								Path:     v.TargetPath,
 								Readonly: v.Kind == StorageSetKindCodeset,
 							})
@@ -162,7 +165,6 @@ func (m *CoreService) CreateJob(ctx context.Context, region string, tenant strin
 
 	paijob := &paiv1beta1.Job{}
 	job.To(paijob, m.options.Namespace)
-	paijob.Spec.Paused = true // 创建后暂停
 
 	cli, err := m.c.ClientOf(region)
 	if err != nil {

@@ -48,12 +48,12 @@ func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Reques
 		if !controllerutil.ContainsFinalizer(obj, StorageSetFinalizer) {
 			return ctrl.Result{}, nil
 		}
-		controllerutil.RemoveFinalizer(obj, StorageSetFinalizer)
-		if err := r.Client.Update(ctx, obj); err != nil {
-			return ctrl.Result{}, err
-		}
 		if err := r.BetterReconciler.Remove(ctx, obj); err != nil {
 			log.Error(err, "unable to remove")
+			return ctrl.Result{}, err
+		}
+		controllerutil.RemoveFinalizer(obj, StorageSetFinalizer)
+		if err := r.Client.Update(ctx, obj); err != nil {
 			return ctrl.Result{}, err
 		}
 		return ctrl.Result{}, nil

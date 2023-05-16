@@ -25,6 +25,7 @@ func (a *API) CreateUpdateQueue(req *restful.Request, resp *restful.Response) {
 		response.Error(resp, err)
 		return
 	}
+	SetCreatorFromContext(req.Request.Context(), queue)
 	if name != "" {
 		queue.Name = name
 	}

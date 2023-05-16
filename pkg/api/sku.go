@@ -1,6 +1,8 @@
 package api
 
 import (
+	"time"
+
 	"github.com/emicklei/go-restful/v3"
 	"kubegems.io/kubegems/pkg/utils/httputil/request"
 	"kubegems.io/kubegems/pkg/utils/httputil/response"
@@ -14,7 +16,8 @@ type (
 
 func (a *API) ListRegionSKUResources(req *restful.Request, resp *restful.Response) {
 	region := req.PathParameter("region")
-	resources, err := a.service.SumRegionNodesResources(req.Request.Context(), region)
+	gpuNames := request.Query(req.Request, "gpu-name", []string{})
+	resources, err := a.service.SumRegionNodesResources(req.Request.Context(), region, gpuNames...)
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -35,20 +38,15 @@ func (a *API) ListEnabledSkuInfos(req *restful.Request, resp *restful.Response) 
 func (a *API) ListRegionSKUs(req *restful.Request, resp *restful.Response) {
 	region := req.PathParameter("region")
 	filterdevices := request.Query(req.Request, "device-name", []string{})
-	listopts := request.GetListOptions(req.Request)
-
-	list, total, err := a.service.ListSKUs(req.Request.Context(), region, listopts, filterdevices...)
+	list, err := a.service.ListSKUs(req.Request.Context(), region, filterdevices...)
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	page := response.Page[SKU]{
-		Total: total,
-		List:  list,
-		Page:  int64(listopts.Page),
-		Size:  int64(listopts.Size),
-	}
-	response.OK(resp, page)
+	paged := response.PageFromRequest(req.Request, list,
+		func(item SKU) string { return item.Name },
+		func(item SKU) time.Time { return item.UpdatedAt })
+	response.OK(resp, paged)
 }
 
 func (a *API) CreateRegionSKU(req *restful.Request, resp *restful.Response) {
@@ -58,6 +56,7 @@ func (a *API) CreateRegionSKU(req *restful.Request, resp *restful.Response) {
 		response.Error(resp, err)
 		return
 	}
+	SetCreatorFromContext(req.Request.Context(), sku)
 	if err := a.service.CreateRegionSKU(req.Request.Context(), region, sku); err != nil {
 		response.Error(resp, err)
 		return

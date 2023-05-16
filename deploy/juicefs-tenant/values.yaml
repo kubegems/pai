@@ -1,3 +1,7 @@
+global:
+# storageClass: ""
+# redisPassword: ""
+
 image:
   repository: juicedata/mount
   pullPolicy: IfNotPresent
@@ -10,13 +14,23 @@ storageClass:
   annotations: {}
   pathPattern: "${.PVC.name}"
 
-backend:
-  storage: "s3"
-  metaurl: ""
-  # -- Bucket URL, for community edition use only. Refer to [this document](https://juicefs.com/docs/community/how_to_setup_object_storage) to learn how to setup different object storage.
-  bucket: ""
+redis:
+  enabled: true
+  architecture: standalone
+  auth:
+    enabled: false
+
+nodeSelector:
+  layer: middleware
+
+s3:
+  endpoint: "example.com"
+  bucket: "bucket"
   accessKey: ""
   secretKey: ""
+  pathStyle: true
+  metaurl: ""
+  storage: "s3"
   token: ""
   # -- Environment variables for mount pod and `juicefs format` command, such as `{"a": "b"}`. Refer to [this document](https://juicefs.com/docs/csi/examples/config-and-env) for more information.
   envs: ""
@@ -27,7 +41,8 @@ backend:
   # -- Options for `juicefs format` or `juicefs auth` command, connected by `,`, such as `block-size=4096,capacity=10`. Refer to ["Community Edition document"](https://juicefs.com/docs/community/command_reference#format) or ["Cloud Service document"](https://juicefs.com/docs/cloud/reference/commands_reference#auth) for more information.
   formatOptions: ""
 
-mountOptions: ""
+mountOptions:
+  - cache-size=0
 cachePVC: ""
 mountPod:
   # -- Image of mount pod. Refer to [this document](https://juicefs.com/docs/csi/examples/mount-image) for more details.
@@ -57,13 +72,3 @@ gateway:
     requests:
       cpu: 100m
       memory: 128Mi
-  ingress:
-    host: "pai-explorer.kubegems.io"
-    className: "nginx"
-    annotations: {}
-    hosts:
-      - host: ""
-        paths:
-          - path: /
-            pathType: ImplementationSpecific
-    tls: []

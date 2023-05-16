@@ -29,9 +29,9 @@ func (m *CoreService) ListImages(ctx context.Context, tenant string) ([]Image, e
 	return list, nil
 }
 
-func (m *CoreService) ApplyImages(ctx context.Context, tenant string, framework Image) error {
+func (m *CoreService) ApplyImages(ctx context.Context, tenant string, framework *Image) error {
 	framework.Tenant = tenant
-	return applyStorage(ctx, m.s.On(CondEqual("tenant", tenant)), framework.Name, &framework)
+	return applyStorage(ctx, m.s.On(CondEqual("tenant", tenant)), framework.Name, framework)
 }
 
 func (m *CoreService) DeleteImages(ctx context.Context, tenant, name string) error {

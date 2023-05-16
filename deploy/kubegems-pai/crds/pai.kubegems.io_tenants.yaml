@@ -37,9 +37,6 @@ spec:
             properties:
               message:
                 type: string
-              observedGeneration:
-                format: int64
-                type: integer
               s3:
                 properties:
                   accessKey:

@@ -3,9 +3,15 @@ package controller
 import (
 	"context"
 
+	"k8s.io/client-go/util/workqueue"
+	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	"sigs.k8s.io/controller-runtime/pkg/source"
 )
 
 const (
@@ -21,15 +27,34 @@ type StorageSetReconciler struct {
 func (r *StorageSetReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.StorageSet{}).
+		Watches(&source.Kind{Type: &paiv1beta1.Tenant{}}, UpdateStorageSetOnTenantUpdate(mgr.GetClient())).
 		Complete(
 			NewBetterReconciler[*paiv1beta1.StorageSet](r, StorageSetFinalizer, mgr),
 		)
 }
 
-func (r *StorageSetReconciler) Sync(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
-	if storageSet.Generation == storageSet.Status.ObservedGeneration {
-		return nil
+func UpdateStorageSetOnTenantUpdate(cli client.Client) handler.EventHandler {
+	ctx := context.Background()
+	return handler.Funcs{
+		UpdateFunc: func(e event.UpdateEvent, q workqueue.RateLimitingInterface) {
+			tenant, ok := e.ObjectNew.(*paiv1beta1.Tenant)
+			if !ok {
+				return
+			}
+			sslist := &paiv1beta1.StorageSetList{}
+			if err := cli.List(ctx, sslist, client.InNamespace(tenant.Namespace), client.MatchingLabels{
+				pai.LabelTenant: tenant.Name,
+			}); err != nil {
+				return
+			}
+			for _, ss := range sslist.Items {
+				q.Add(reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&ss)})
+			}
+		},
 	}
+}
+
+func (r *StorageSetReconciler) Sync(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
 	if !storageSet.Spec.IsVirtual {
 		if err := r.applyStorageSetPvc(ctx, storageSet); err != nil {
 			return err

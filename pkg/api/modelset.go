@@ -1,6 +1,8 @@
 package api
 
 import (
+	"time"
+
 	"github.com/emicklei/go-restful/v3"
 	"kubegems.io/kubegems/pkg/utils/httputil/request"
 	"kubegems.io/kubegems/pkg/utils/httputil/response"
@@ -12,18 +14,17 @@ type ModelSet = service.ModelSet
 func (a *API) ListRegionTenantModelSets(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
 	opts := request.GetListOptions(req.Request)
-	modelsets, total, err := a.service.ListModelsets(req.Request.Context(), region, tenant, opts)
+	list, err := a.service.ListModelsets(req.Request.Context(), region, tenant, opts)
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	v := response.Page[ModelSet]{
-		Total: int64(total),
-		List:  modelsets,
-		Page:  int64(opts.Page),
-		Size:  int64(opts.Size),
-	}
-	response.OK(resp, v)
+
+	paged := response.PageFromRequest(req.Request, list,
+		func(item ModelSet) string { return item.Name },
+		func(item ModelSet) time.Time { return item.UpdatedAt })
+
+	response.OK(resp, paged)
 }
 
 func (a *API) CreateRegionTenantModelSet(req *restful.Request, resp *restful.Response) {
@@ -33,6 +34,7 @@ func (a *API) CreateRegionTenantModelSet(req *restful.Request, resp *restful.Res
 		response.Error(resp, err)
 		return
 	}
+	SetCreatorFromContext(req.Request.Context(), modelset)
 	if err := a.service.CreateModelset(req.Request.Context(), region, tenant, modelset); err != nil {
 		response.Error(resp, err)
 		return

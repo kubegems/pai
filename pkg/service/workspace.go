@@ -5,7 +5,6 @@ import (
 
 	v1 "k8s.io/api/core/v1"
 	"kubegems.io/kubegems/pkg/utils/httputil/request"
-	"kubegems.io/pai/pkg/storage"
 )
 
 type Workspace = StorageSet[WorkspaceConfig, any]
@@ -18,13 +17,8 @@ type WorkspaceConfig struct {
 
 func (m *CoreService) ListWorkspaces(ctx context.Context,
 	region, tenant string, opts request.ListOptions,
-) ([]Workspace, int64, error) {
-	return ListStorageSet[WorkspaceConfig, any](ctx, m, region, tenant, StorageSetKindWorkspace, storage.ListOptions{
-		Page:   opts.Page,
-		Size:   opts.Size,
-		Order:  opts.Sort,
-		Search: opts.Search,
-	})
+) ([]Workspace, error) {
+	return ListStorageSet[WorkspaceConfig, any](ctx, m, region, tenant, StorageSetKindWorkspace)
 }
 
 func (m *CoreService) CreateWorkspace(ctx context.Context, region, tenant string, workspace *Workspace) error {

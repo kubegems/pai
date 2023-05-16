@@ -4,8 +4,6 @@ import (
 	"context"
 
 	v1 "k8s.io/api/core/v1"
-	"kubegems.io/kubegems/pkg/utils/httputil/request"
-	"kubegems.io/pai/pkg/storage"
 )
 
 // CodeSet 代码仓库,没有实际的存储卷，在job使用时以 init container 的方式去下载代码
@@ -19,14 +17,8 @@ type CodeSetConfig struct {
 }
 
 func (m *CoreService) ListCodesets(ctx context.Context, region string, tenant string,
-	opts request.ListOptions,
-) ([]CodeSet, int64, error) {
-	return ListStorageSet[CodeSetConfig, any](ctx, m, region, tenant, StorageSetKindCodeset, storage.ListOptions{
-		Page:   opts.Page,
-		Size:   opts.Size,
-		Order:  opts.Sort,
-		Search: opts.Search,
-	})
+) ([]CodeSet, error) {
+	return ListStorageSet[CodeSetConfig, any](ctx, m, region, tenant, StorageSetKindCodeset)
 }
 
 func (m *CoreService) CreateCodeset(ctx context.Context, region string, tenant string, codeset *CodeSet) error {

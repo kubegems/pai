@@ -173,11 +173,6 @@
               "title": "Ingress Class Name",
               "default": "nginx",
               "form": true
-            },
-            "metaurl": {
-              "type": "string",
-              "title": "Meta 地址",
-              "form": true
             }
           },
           "form": true,
