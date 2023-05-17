@@ -2,6 +2,7 @@ package v1beta1
 
 import (
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -30,6 +31,7 @@ type JobRole struct {
 	Replicas             int64             `json:"replicas,omitempty"`
 	StockKeepingUnitName string            `json:"stockKeepingUnitName,omitempty"`
 	NodeSelector         map[string]string `json:"nodeSelector,omitempty"`
+	SHMSize              resource.Quantity `json:"shmSize,omitempty"`
 	Command              []string          `json:"command,omitempty"`
 	Mounts               []StorageSetMount `json:"mounts,omitempty"`
 	Env                  []corev1.EnvVar   `json:"env,omitempty"`

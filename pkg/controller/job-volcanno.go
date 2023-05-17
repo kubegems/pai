@@ -153,6 +153,21 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 		if err != nil {
 			return fmt.Errorf("job role [%s] invalid sku: %w", role.Name, err)
 		}
+		if !role.SHMSize.IsZero() {
+			volumes = append(volumes, v1.Volume{
+				Name: "dshm",
+				VolumeSource: v1.VolumeSource{
+					EmptyDir: &v1.EmptyDirVolumeSource{
+						Medium:    v1.StorageMediumMemory,
+						SizeLimit: &role.SHMSize,
+					},
+				},
+			})
+			volumeMounts = append(volumeMounts, v1.VolumeMount{
+				Name:      "dshm",
+				MountPath: "/dev/shm",
+			})
+		}
 		nodesel := make(map[string]string)
 		maps.Copy(nodesel, role.NodeSelector)
 		maps.Copy(nodesel, skuselector)
