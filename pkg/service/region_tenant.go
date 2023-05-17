@@ -7,7 +7,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
-	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
@@ -92,11 +91,4 @@ func (m *CoreService) DisableRegionForTenant(ctx context.Context, region, tenant
 		return err
 	}
 	return client.IgnoreNotFound(cli.Delete(ctx, paitenant))
-}
-
-func (m *CoreService) onRT(region, tenant string) storage.Storage {
-	return m.s.On(
-		CondEqual("region", region),
-		CondEqual("tenant", tenant),
-	)
 }

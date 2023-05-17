@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -32,18 +31,18 @@ const (
 // Dataset, Modelset, Codeset, Workspace 等都继承自StorageSet
 // StorageSet 本身不会被创建，只是作为其他对象的"基类"存在
 // 可以通过StorageSet的方法为其他对象启动文件浏览器和数据初始化job
-type StorageSet[T any, F any] struct {
+type StorageSet struct {
 	Base `json:",inline"`
 	// FullName string              `json:"fullName"` // full name is pai storage set name
-	Kind   StorageSetKind      `json:"kind"`
-	Region string              `json:"region" validate:"required"`
-	Tenant string              `json:"tenant" validate:"required"`
-	Labels map[string]string   `json:"labels"`
-	Config StorageSetConfig[T] `json:"config"`
-	Status StorageSetStatus[F] `json:"status"`
+	Kind   StorageSetKind    `json:"kind"`
+	Region string            `json:"region" validate:"required"`
+	Tenant string            `json:"tenant" validate:"required"`
+	Labels map[string]string `json:"labels"`
+	Config StorageSetConfig  `json:"config"`
+	Status StorageSetStatus  `json:"status"`
 }
 
-func (s StorageSet[T, F]) To(paiss *paiv1beta1.StorageSet, ns string) {
+func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 	s.Base.To(paiss)
 	paiss.Name = GenerateStorageSetName(string(s.Kind), s.Tenant, s.Name)
 	paiss.Namespace = ns
@@ -58,7 +57,7 @@ func (s StorageSet[T, F]) To(paiss *paiv1beta1.StorageSet, ns string) {
 	pai.MergeLabelsAnnotations(paiss, labels, nil)
 }
 
-func (s *StorageSet[T, F]) From(paiss *paiv1beta1.StorageSet) {
+func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 	s.Base.From(paiss)
 	s.Kind = StorageSetKind(paiss.Labels[pai.LabelStorageSetKind])
 	s.Tenant = paiss.Labels[pai.LabelTenant]
@@ -73,63 +72,32 @@ func (s *StorageSet[T, F]) From(paiss *paiv1beta1.StorageSet) {
 	}
 }
 
-type StorageSetStatus[T any] struct {
-	Status   T      `json:",inline"`
+type StorageSetStatus struct {
 	Host     string `json:"host"`
 	Username string `json:"username"`
 	Password string `json:"password"`
 	Bucket   string `json:"bucket"`
 }
 
-type StorageSetConfig[F any] struct {
-	Config   F                 `json:",inline"` // json can't handle inline on generic type
+type StorageSetConfig struct {
 	Capacity resource.Quantity `json:"capacity"`
 }
 
-func (c StorageSetConfig[T]) MarshalJSON() ([]byte, error) {
-	raw, err := json.Marshal(c.Config)
-	if err != nil {
-		return nil, err
-	}
-	var tmp map[string]any
-	if err := json.Unmarshal(raw, &tmp); err != nil {
-		return nil, err
-	}
-	tmp["capacity"] = c.Capacity.String()
-	return json.Marshal(tmp)
+type ListOptions struct {
+	Selector labels.Selector
 }
 
-func (c *StorageSetConfig[T]) UnmarshalJSON(data []byte) error {
-	var tmp map[string]any
-	if err := json.Unmarshal(data, &tmp); err != nil {
-		return err
-	}
-	if capstr, ok := tmp["capacity"].(string); ok {
-		if capstr != "" {
-			quantity, err := resource.ParseQuantity(capstr)
-			if err != nil {
-				c.Capacity = resource.Quantity{Format: resource.BinarySI}
-			} else {
-				c.Capacity = quantity
-			}
-			delete(tmp, "capacity")
-		}
-	}
-	return json.Unmarshal(data, &c.Config)
-}
-
-func ListStorageSet[T any, F any](ctx context.Context, m *CoreService,
-	region string, tenant string, kind StorageSetKind,
-	selector labels.Selector,
-) ([]StorageSet[T, F], error) {
+func (m *CoreService) ListStorageSet(
+	ctx context.Context, region string, tenant string, kind StorageSetKind, options ListOptions,
+) ([]StorageSet, error) {
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return nil, err
 	}
-	if selector == nil {
-		selector = labels.NewSelector()
+	if kind == "" {
+		return nil, fmt.Errorf("storageSet kind is required")
 	}
-	selector, err = addToSelector(selector, map[string]string{
+	selector, err := addToSelector(options.Selector, map[string]string{
 		pai.LabelStorageSetKind: string(kind),
 		pai.LabelTenant:         tenant,
 	})
@@ -142,9 +110,9 @@ func ListStorageSet[T any, F any](ctx context.Context, m *CoreService,
 		client.MatchingLabelsSelector{Selector: selector}); err != nil {
 		return nil, err
 	}
-	list := []StorageSet[T, F]{}
+	list := []StorageSet{}
 	for _, ss := range sslist.Items {
-		s := StorageSet[T, F]{Region: region, Tenant: tenant}
+		s := StorageSet{Region: region, Tenant: tenant}
 		s.From(&ss)
 		list = append(list, s)
 	}
@@ -152,6 +120,9 @@ func ListStorageSet[T any, F any](ctx context.Context, m *CoreService,
 }
 
 func addToSelector(selector labels.Selector, kvs map[string]string) (labels.Selector, error) {
+	if selector == nil {
+		selector = labels.NewSelector()
+	}
 	for k, v := range kvs {
 		r, err := labels.NewRequirement(k, selection.Equals, []string{v})
 		if err != nil {
@@ -162,7 +133,7 @@ func addToSelector(selector labels.Selector, kvs map[string]string) (labels.Sele
 	return selector, nil
 }
 
-func GetStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
+func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet) error {
 	if err := staticCheckStorageSet(ss); err != nil {
 		return err
 	}
@@ -183,28 +154,21 @@ type StorageSetOptions struct {
 	CreatePvc bool
 }
 
-func CreateStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
+func (m *CoreService) ApplyStorageSet(ctx context.Context, ss *StorageSet) error {
 	if err := staticCheckStorageSet(ss); err != nil {
 		return err
 	}
 	return applyPaiStorageSet(ctx, m, ss)
 }
 
-func UpdateStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
-	if err := staticCheckStorageSet(ss); err != nil {
-		return err
-	}
-	return applyPaiStorageSet(ctx, m, ss)
-}
-
-func DeleteStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
+func (m *CoreService) DeleteStorageSet(ctx context.Context, ss *StorageSet) error {
 	if err := staticCheckStorageSet(ss); err != nil {
 		return err
 	}
 	return removePaiStorageSet(ctx, m, ss)
 }
 
-func staticCheckStorageSet[T any, F any](ss *StorageSet[T, F]) error {
+func staticCheckStorageSet(ss *StorageSet) error {
 	if ss == nil {
 		return response.NewStatusErrorMessage(http.StatusBadRequest, "storageset is required")
 	}
@@ -224,7 +188,7 @@ func staticCheckStorageSet[T any, F any](ss *StorageSet[T, F]) error {
 	return nil
 }
 
-func applyPaiStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
+func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) error {
 	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err
@@ -240,7 +204,7 @@ func applyPaiStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *S
 	return nil
 }
 
-func removePaiStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
+func removePaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) error {
 	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err

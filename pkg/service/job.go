@@ -14,6 +14,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
+const MountOutPutPath = "/mnt/output"
+
 type Job struct {
 	Base     `json:",inline"`
 	Region   string    `json:"region"  validate:"required"`
@@ -171,6 +173,9 @@ func (m *CoreService) CreateJob(ctx context.Context, region string, tenant strin
 	if err != nil {
 		return err
 	}
+	if m.applyJobOutPut(ctx, cli, region, tenant, job) != nil {
+		return err
+	}
 	if err := cli.Create(ctx, paijob); err != nil {
 		return err
 	}
@@ -178,15 +183,31 @@ func (m *CoreService) CreateJob(ctx context.Context, region string, tenant strin
 }
 
 func (m *CoreService) applyJobOutPut(
-	ctx context.Context, cli client.Client, region string, tenant string, job string,
+	ctx context.Context, cli client.Client, region string, tenant string, job *Job,
 ) error {
-	ss := &StorageSet[any, any]{
-		Base:   Base{Name: job},
+	ss := &StorageSet{
+		Base:   Base{Name: job.Name},
 		Kind:   StorageSetKindOutput,
 		Region: region,
 		Tenant: tenant,
 	}
-
+	// append mount
+	for _, role := range job.Config.Roles {
+		hasoutput := false
+		for _, mount := range role.VolumeMountSets {
+			if mount.Kind == StorageSetKindOutput || mount.TargetPath == MountOutPutPath {
+				hasoutput = true
+				break
+			}
+		}
+		if !hasoutput {
+			role.VolumeMountSets = append(role.VolumeMountSets, VolumeMountSet{
+				Kind:       ss.Kind,
+				Name:       ss.Name,
+				TargetPath: MountOutPutPath,
+			})
+		}
+	}
 	paiss := &paiv1beta1.StorageSet{}
 	ss.To(paiss, m.options.Namespace)
 	if _, err := controllerutil.CreateOrPatch(ctx, cli, paiss, func() error {

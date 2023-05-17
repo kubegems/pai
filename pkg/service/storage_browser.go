@@ -71,7 +71,7 @@ var commonResource v1.ResourceRequirements = v1.ResourceRequirements{
 	},
 }
 
-func RunInitDataJob[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {
+func RunInitDataJob[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet) error {
 	// cli, err := m.c.ClientOf(ss.Region)
 	// if err != nil {
 	// 	return err
@@ -85,7 +85,7 @@ func RunInitDataJob[T any, F any](ctx context.Context, m *CoreService, ss *Stora
 }
 
 // 为指定storageset启动文件浏览器服务
-func (ss *StorageSet[T, F]) RunFileBrowser(ctx context.Context, cli client.Client) error {
+func (ss *StorageSet) RunFileBrowser(ctx context.Context, cli client.Client) error {
 	// TODO
 	// 1. create the pod
 	// 2. create the service
@@ -105,7 +105,7 @@ func (ss *StorageSet[T, F]) RunFileBrowser(ctx context.Context, cli client.Clien
 }
 
 // StopFileBrowser 停止指定storageset的文件浏览器服务
-func (ss *StorageSet[T, F]) StopFileBrowser(ctx context.Context, cli client.Client) error {
+func (ss *StorageSet) StopFileBrowser(ctx context.Context, cli client.Client) error {
 	if err := cli.Delete(ctx, ss.browserPod()); err != nil {
 		return err
 	}
@@ -116,7 +116,7 @@ func (ss *StorageSet[T, F]) StopFileBrowser(ctx context.Context, cli client.Clie
 }
 
 // IsFileBrowserExist 检查指定storageset的文件浏览器服务是否存在
-func (ss *StorageSet[T, F]) IsFileBrowserExist(ctx context.Context, cli client.Client) (bool, error) {
+func (ss *StorageSet) IsFileBrowserExist(ctx context.Context, cli client.Client) (bool, error) {
 	if err := cli.Get(ctx, types.NamespacedName{Namespace: ss.podName()}, &v1.Pod{}); err != nil {
 		if errors.IsNotFound(err) {
 			return false, nil
@@ -133,7 +133,7 @@ func (ss *StorageSet[T, F]) IsFileBrowserExist(ctx context.Context, cli client.C
 }
 
 // pvcVolume storageSet在使用的时候对应的卷声明
-func (ss *StorageSet[T, F]) pvcVolume() v1.Volume {
+func (ss *StorageSet) pvcVolume() v1.Volume {
 	return v1.Volume{
 		Name: CommonDataVolumeName,
 		VolumeSource: v1.VolumeSource{
@@ -145,24 +145,24 @@ func (ss *StorageSet[T, F]) pvcVolume() v1.Volume {
 }
 
 // labels 存储类型的标签
-func (ss *StorageSet[T, F]) labels() map[string]string {
+func (ss *StorageSet) labels() map[string]string {
 	return map[string]string{
 		// PAIBrowserSelectorPvc: ss.GeneratedPVCName(),
 	}
 }
 
 // podName 为文件浏览器服务创建的pod名字
-func (ss *StorageSet[T, F]) podName() string {
+func (ss *StorageSet) podName() string {
 	return PodNamePrefixBrowser + ss.Name
 }
 
 // browserService 为文件浏览器服务创建的service名字
-func (ss *StorageSet[T, F]) serviceName() string {
+func (ss *StorageSet) serviceName() string {
 	return ServicePreifxBrwoser + ss.Name
 }
 
 // browserContainer 为文件浏览器服务创建的容器
-func (ss *StorageSet[T, F]) browserContainer() v1.Container {
+func (ss *StorageSet) browserContainer() v1.Container {
 	return v1.Container{
 		Name:      ContainerNameBrowser,
 		Image:     FileBrowserImage,
@@ -177,7 +177,7 @@ func (ss *StorageSet[T, F]) browserContainer() v1.Container {
 }
 
 // browserPod 为文件浏览器服务创建的pod
-func (ss *StorageSet[T, F]) browserPod() *v1.Pod {
+func (ss *StorageSet) browserPod() *v1.Pod {
 	browserPod := &v1.Pod{
 		Spec: v1.PodSpec{
 			Containers: []v1.Container{
@@ -192,7 +192,7 @@ func (ss *StorageSet[T, F]) browserPod() *v1.Pod {
 }
 
 // brwoserService 为文件浏览器服务创建的service
-func (ss *StorageSet[T, F]) browserService() *v1.Service {
+func (ss *StorageSet) browserService() *v1.Service {
 	browserSvc := &v1.Service{
 		Spec: v1.ServiceSpec{
 			Ports: []v1.ServicePort{
@@ -211,7 +211,7 @@ func (ss *StorageSet[T, F]) browserService() *v1.Service {
 }
 
 // genInitDataJob 生成初始化数据的job模版
-func (ss *StorageSet[T, F]) genEmptyJob() *batchv1.Job {
+func (ss *StorageSet) genEmptyJob() *batchv1.Job {
 	var one int32 = 1
 	return &batchv1.Job{
 		Spec: batchv1.JobSpec{

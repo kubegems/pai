@@ -20,21 +20,6 @@ create table if not exists tenants (
     updated_at timestamp,
     primary key (name)
 );
- 
--- create region_tenant table
-create table if not exists regiontenants (
-    name varchar(64) not null,
-    region varchar(64) not null,
-    tenant varchar(64) not null,
-    config json, -- json config
-    description varchar(255),
-    creator varchar(64) not null,
-    created_at timestamp,
-    updated_at timestamp,
-    primary key (region, tenant),
-    foreign key (region) references regions (name) on delete cascade,
-    foreign key (tenant) references tenants (name) on delete cascade
-);
 
 -- create images table
 create table if not exists images (
@@ -48,22 +33,6 @@ create table if not exists images (
     created_at timestamp,
     updated_at timestamp,
     primary key (name,tenant),
-    foreign key (tenant) references tenants (name) on delete cascade
-);
-
--- create job table
-create table if not exists jobs (
-    name varchar(64) not null,
-    region varchar(64) not null,
-    tenant varchar(64) not null,
-    type varchar(64) not null,
-    config json, -- json config
-    description varchar(255),
-    creator varchar(64) not null,
-    created_at timestamp,
-    updated_at timestamp,
-    primary key (name,region,tenant),
-    foreign key (region) references regions (name) on delete cascade,
     foreign key (tenant) references tenants (name) on delete cascade
 );
 
@@ -87,36 +56,6 @@ create table if not exists audit_logs (
 -- create index for audit_logs table
 create index audit_logs_operation_time on audit_logs (operation_time);
 create index audit_logs_resource on audit_logs (resource, resource_name);
-
--- create sku table
-create table if not exists skus (
-    name varchar(64) not null,
-    region varchar(64) not null,
-    description varchar(255),
-    creator varchar(64) not null,
-    created_at timestamp,
-    updated_at timestamp,
-    resources json,
-    config json, -- json config
-    enabled tinyint(1) not null default 0,
-    primary key (region, name),
-    foreign key (region) references regions (name) on delete cascade
-);
-
--- create workspace table
-create table if not exists workspaces (
-    name varchar(64) not null,
-    region varchar(64) not null,
-    tenant varchar(64) not null,
-    config json, -- json config
-    description varchar(255),
-    creator varchar(64) not null,
-    created_at timestamp,
-    updated_at timestamp,
-    primary key (name,region,tenant),
-    foreign key (region) references regions (name) on delete cascade,
-    foreign key (tenant) references tenants (name) on delete cascade
-);
 
 -- storageset table
 create table if not exists storagesets (
