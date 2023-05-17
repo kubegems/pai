@@ -60,10 +60,7 @@ func (b *Base) To(obj client.Object) {
 	if b.Creator != "" {
 		annotations[pai.AnnotationCreator] = b.Creator
 	}
-	if b.UpdatedAt.IsZero() {
-		b.UpdatedAt = time.Now()
-	}
-	annotations[pai.AnnotationUpdateTime] = b.UpdatedAt.Format(time.RFC3339)
+	annotations[pai.AnnotationUpdateTime] = time.Now().Format(time.RFC3339)
 	obj.SetAnnotations(annotations)
 }
 
