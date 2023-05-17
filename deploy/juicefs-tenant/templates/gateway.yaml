@@ -57,10 +57,10 @@ spec:
             - --console-address=:{{ .Values.gateway.ports.console }}
             - --address=:{{ .Values.gateway.ports.http }}
             - --metrics=:{{ .Values.gateway.ports.metrics }}
-            - $(METAURL)
             {{- if .Values.gateway.extraArgs }}
             {{-  .Values.gateway.extraArgs | toYaml | nindent 12 }}
             {{- end }}
+            - $(METAURL)
           env:
             - name: METAURL
               valueFrom:

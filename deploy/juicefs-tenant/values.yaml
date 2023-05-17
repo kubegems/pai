@@ -71,6 +71,7 @@ gateway:
   password: password
   extraArgs:
     - --cache-size=0
+    - --multi-buckets
   service:
     type: ClusterIP
   ports:
