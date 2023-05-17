@@ -215,18 +215,18 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 	return nil
 }
 
-func (r *VolcanoJobProvider) convertStorageSet(ctx context.Context, ssname string, ns string) (string, bool, error) {
+func (r *VolcanoJobProvider) convertStorageSet(ctx context.Context, ssname string, ns string) (string, error) {
 	ss := &paiv1beta1.StorageSet{}
 	if err := r.Client.Get(ctx, client.ObjectKey{Name: ssname, Namespace: ns}, ss); err != nil {
-		return "", false, err
+		return "", err
 	}
 	if !ss.Spec.IsVirtual && ss.Status.PersistentVolumeClaimName == "" {
-		return "", false, fmt.Errorf("storage set %s has no pvc", ssname)
+		return "", fmt.Errorf("storage set %s has no pvc", ssname)
 	}
 	if ss.Spec.IsVirtual {
-		return ssname, false, nil
+		return "", nil
 	}
-	return ss.Status.PersistentVolumeClaimName, true, nil
+	return ss.Status.PersistentVolumeClaimName, nil
 }
 
 func (r *VolcanoJobProvider) convertMount(
@@ -234,12 +234,12 @@ func (r *VolcanoJobProvider) convertMount(
 ) ([]v1.Volume, []v1.VolumeMount, error) {
 	volumes, volumeMounts := []v1.Volume{}, []v1.VolumeMount{}
 	for _, vol := range mounts {
-		pvcname, haspvc, err := r.convertStorageSet(ctx, vol.Name, job.Namespace)
+		pvcname, err := r.convertStorageSet(ctx, vol.Name, job.Namespace)
 		if err != nil {
 			return nil, nil, err
 		}
 		volumeMounts = append(volumeMounts, v1.VolumeMount{Name: vol.Name, MountPath: vol.Path, ReadOnly: vol.Readonly})
-		if haspvc {
+		if pvcname != "" {
 			volumes = append(volumes, v1.Volume{
 				Name: vol.Name,
 				VolumeSource: v1.VolumeSource{

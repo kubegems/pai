@@ -7,6 +7,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/types"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -57,6 +58,9 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 					StockKeepingUnitName: encodeToK8sName(r.SKU),
 					Image:                r.Image,
 					Command:              r.Command,
+					SHMSize:              r.SHMSize,
+					Env:                  r.Env,
+					Ports:                r.Ports,
 					Mounts: func() []paiv1beta1.StorageSetMount {
 						mounts := []paiv1beta1.StorageSetMount{}
 						for _, v := range r.VolumeMountSets {
@@ -99,6 +103,8 @@ func (j *Job) From(paijob *paiv1beta1.Job, region string) {
 			SKU:          r.StockKeepingUnitName,
 			Command:      r.Command,
 			Env:          r.Env,
+			SHMSize:      r.SHMSize,
+			Ports:        r.Ports,
 			NodeSelector: r.NodeSelector,
 			VolumeMountSets: func() []VolumeMountSet {
 				sets := []VolumeMountSet{}
@@ -123,14 +129,16 @@ type JobConfig struct {
 type JobStatus paiv1beta1.JobStatus
 
 type JobRole struct {
-	Name            string            `json:"name,omitempty"  validate:"required"`
-	Image           string            `json:"image,omitempty"  validate:"required"`
-	Replicas        int64             `json:"replicas,omitempty"  validate:"required"`
-	SKU             string            `json:"sku,omitempty"  validate:"required"`
-	Env             []corev1.EnvVar   `json:"env,omitempty"`
-	Command         []string          `json:"command,omitempty"  validate:"required"`
-	NodeSelector    map[string]string `json:"nodeSelector,omitempty" `
-	VolumeMountSets []VolumeMountSet  `json:"volumeMountSets,omitempty"`
+	Name            string                   `json:"name,omitempty"  validate:"required"`
+	Image           string                   `json:"image,omitempty"  validate:"required"`
+	Replicas        int64                    `json:"replicas,omitempty"  validate:"required"`
+	SKU             string                   `json:"sku,omitempty"  validate:"required"`
+	Env             []corev1.EnvVar          `json:"env,omitempty"`
+	Command         []string                 `json:"command,omitempty"  validate:"required"`
+	NodeSelector    map[string]string        `json:"nodeSelector,omitempty" `
+	VolumeMountSets []VolumeMountSet         `json:"volumeMountSets,omitempty"`
+	SHMSize         resource.Quantity        `json:"shmSize,omitempty"`
+	Ports           []paiv1beta1.JobSpecPort `json:"ports,omitempty"`
 }
 
 type VolumeMountSet struct {
@@ -165,15 +173,19 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 
 func (m *CoreService) CreateJob(ctx context.Context, region string, tenant string, job *Job) error {
 	job.Region, job.Tenant = region, tenant
-
-	paijob := &paiv1beta1.Job{}
-	job.To(paijob, m.options.Namespace)
-
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return err
 	}
-	if m.applyJobOutPut(ctx, cli, region, tenant, job) != nil {
+	if err := m.applyJobOutPut(ctx, cli, region, tenant, job); err != nil {
+		return err
+	}
+	paijob := &paiv1beta1.Job{}
+	job.To(paijob, m.options.Namespace)
+	if _, err := controllerutil.CreateOrPatch(ctx, cli, paijob, func() error {
+		job.To(paijob, m.options.Namespace)
+		return nil
+	}); err != nil {
 		return err
 	}
 	if err := cli.Create(ctx, paijob); err != nil {
@@ -192,16 +204,16 @@ func (m *CoreService) applyJobOutPut(
 		Tenant: tenant,
 	}
 	// append mount
-	for _, role := range job.Config.Roles {
+	for i := range job.Config.Roles {
 		hasoutput := false
-		for _, mount := range role.VolumeMountSets {
+		for _, mount := range job.Config.Roles[i].VolumeMountSets {
 			if mount.Kind == StorageSetKindOutput || mount.TargetPath == MountOutPutPath {
 				hasoutput = true
 				break
 			}
 		}
 		if !hasoutput {
-			role.VolumeMountSets = append(role.VolumeMountSets, VolumeMountSet{
+			job.Config.Roles[i].VolumeMountSets = append(job.Config.Roles[i].VolumeMountSets, VolumeMountSet{
 				Kind:       ss.Kind,
 				Name:       ss.Name,
 				TargetPath: MountOutPutPath,
@@ -210,6 +222,7 @@ func (m *CoreService) applyJobOutPut(
 	}
 	paiss := &paiv1beta1.StorageSet{}
 	ss.To(paiss, m.options.Namespace)
+
 	if _, err := controllerutil.CreateOrPatch(ctx, cli, paiss, func() error {
 		ss.To(paiss, m.options.Namespace)
 		return nil
