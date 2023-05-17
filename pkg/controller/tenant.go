@@ -21,7 +21,7 @@ func (r *TenantReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Tenant{}).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.Tenant](r, StorageSetFinalizer, mgr),
+			NewBetterReconciler[*paiv1beta1.Tenant](r, TenantFinalizer, mgr),
 		)
 }
 

@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+
+	"k8s.io/apimachinery/pkg/labels"
 )
 
 type DataSet = StorageSet[DataSetExtraInfo, any]
@@ -11,8 +13,9 @@ type DataSetExtraInfo struct {
 	FromUrl         *FromUrl         `json:"fromUrl,omitempty" validate:"omitempty"`
 }
 
-func (m *CoreService) ListDatasets(ctx context.Context, region string, tenant string) ([]DataSet, error) {
-	return ListStorageSet[DataSetExtraInfo, any](ctx, m, region, tenant, StorageSetKindDataset)
+func (m *CoreService) ListDatasets(ctx context.Context, region string, tenant string, labels labels.Selector,
+) ([]DataSet, error) {
+	return ListStorageSet[DataSetExtraInfo, any](ctx, m, region, tenant, StorageSetKindDataset, labels)
 }
 
 func (m *CoreService) CreateDataset(ctx context.Context, region string, tenant string, dataset *DataSet) error {

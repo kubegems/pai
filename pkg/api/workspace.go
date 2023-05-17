@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/emicklei/go-restful/v3"
+	"k8s.io/apimachinery/pkg/labels"
 	"kubegems.io/kubegems/pkg/utils/httputil/request"
 	"kubegems.io/kubegems/pkg/utils/httputil/response"
 	"kubegems.io/pai/pkg/service"
@@ -13,8 +14,13 @@ type Workspace = service.Workspace
 
 func (a *API) ListWorkspaces(req *restful.Request, resp *restful.Response) {
 	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
-	opts := request.GetListOptions(req.Request)
-	list, err := a.service.ListWorkspaces(req.Request.Context(), region, tenant, opts)
+	labelSelector := request.Query(req.Request, "label-selector", labels.Everything().String())
+	labelssel, err := labels.Parse(labelSelector)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	list, err := a.service.ListWorkspaces(req.Request.Context(), region, tenant, labelssel)
 	if err != nil {
 		response.Error(resp, err)
 		return

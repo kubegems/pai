@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -132,20 +133,14 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 }
 
 func (p *JuiceFSStorageProvider) RemoveStorageSet(ctx context.Context, ss *paiv1beta1.StorageSet) error {
-	tenantname, err := p.GetTenantNameFromStorageSet(ss)
-	if err != nil {
-		return err
-	}
 	if createdpvc := ss.Status.PersistentVolumeClaimName; createdpvc != "" {
 		pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: createdpvc, Namespace: ss.Namespace}}
-		if err := p.Cli.Delete(ctx, pvc); err != nil {
-			if !apierrors.IsNotFound(err) {
-				return err
-			}
+		if err := client.IgnoreNotFound(p.Cli.Delete(ctx, pvc)); err != nil {
+			return err
 		}
 	}
 	applyer := &StorageApplyer{namespace: p.Namespcae, client: p.Cli}
-	return applyer.removeStorageSetIngress(ctx, tenantname, ss.Name)
+	return applyer.removeStorageSetIngress(ctx, ss.Name)
 }
 
 const (
@@ -213,6 +208,11 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 	ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: ssname, Namespace: m.namespace}}
 
 	if _, err = controllerutil.CreateOrUpdate(ctx, m.client, ingress, func() error {
+		pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
+			"nginx.ingress.kubernetes.io/proxy-body-size": "0",
+			"nginx.ingress.kubernetes.io/app-root": fmt.Sprintf("/buckets/%s/browse/%s",
+				TenantStorageClassName(tenantname), base64.StdEncoding.EncodeToString([]byte(ssname))),
+		})
 		if ingress.Spec.IngressClassName == nil {
 			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
 		}
@@ -236,7 +236,7 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 							Service: &networkingv1.IngressServiceBackend{
 								Name: TenantGateWayName(tenantname),
 								Port: networkingv1.ServiceBackendPort{
-									Name: "http",
+									Name: "console",
 								},
 							},
 						},
@@ -251,19 +251,9 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 	return &TenantStorageOptions{S3Addr: JoinHostPort(ingresshostname, basesetting.BasePort)}, nil
 }
 
-func (m *StorageApplyer) removeStorageSetIngress(ctx context.Context, tenantname, ssname string) error {
-	ingress := &networkingv1.Ingress{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      ssname,
-			Namespace: m.namespace,
-		},
-	}
-	if err := m.client.Delete(ctx, ingress); err != nil {
-		if !apierrors.IsNotFound(err) {
-			return err
-		}
-	}
-	return nil
+func (m *StorageApplyer) removeStorageSetIngress(ctx context.Context, ssname string) error {
+	ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: ssname, Namespace: m.namespace}}
+	return client.IgnoreNotFound(m.client.Delete(ctx, ingress))
 }
 
 // bucket name must be:

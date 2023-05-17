@@ -4,7 +4,7 @@ import (
 	"context"
 
 	v1 "k8s.io/api/core/v1"
-	"kubegems.io/kubegems/pkg/utils/httputil/request"
+	"k8s.io/apimachinery/pkg/labels"
 )
 
 type Workspace = StorageSet[WorkspaceConfig, any]
@@ -15,10 +15,9 @@ type WorkspaceConfig struct {
 	Password string `json:"password,omitempty"`
 }
 
-func (m *CoreService) ListWorkspaces(ctx context.Context,
-	region, tenant string, opts request.ListOptions,
+func (m *CoreService) ListWorkspaces(ctx context.Context, region, tenant string, labels labels.Selector,
 ) ([]Workspace, error) {
-	return ListStorageSet[WorkspaceConfig, any](ctx, m, region, tenant, StorageSetKindWorkspace)
+	return ListStorageSet[WorkspaceConfig, any](ctx, m, region, tenant, StorageSetKindWorkspace, labels)
 }
 
 func (m *CoreService) CreateWorkspace(ctx context.Context, region, tenant string, workspace *Workspace) error {

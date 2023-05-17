@@ -65,10 +65,8 @@ func (r *StorageSetReconciler) Sync(ctx context.Context, storageSet *paiv1beta1.
 }
 
 func (r *StorageSetReconciler) Remove(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
-	if !storageSet.Spec.IsVirtual {
-		if err := r.removeStorageSetPvc(ctx, storageSet); err != nil {
-			return err
-		}
+	if err := r.removeStorageSetPvc(ctx, storageSet); err != nil {
+		return err
 	}
 	return nil
 }

@@ -18,8 +18,7 @@ import (
 const NvdiaGPUResourceName = corev1.ResourceName("nvidia.com/gpu")
 
 const (
-	LabelNvdiaGPUProductName  = "nvidia.com/gpu.product"
-	StockKeepingUnitFinalizer = "sku.finalizers.pai.kubegems.io"
+	LabelNvdiaGPUProductName = "nvidia.com/gpu.product"
 )
 
 type SkuReconciler struct {
@@ -31,7 +30,7 @@ func (r *SkuReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&paiv1beta1.StockKeepingUnit{}).
 		Watches(&source.Kind{Type: &corev1.Node{}}, r.TriggerByNodeAllocableChange()).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.StockKeepingUnit](r, StockKeepingUnitFinalizer, mgr),
+			NewBetterReconciler[*paiv1beta1.StockKeepingUnit](r, "", mgr),
 		)
 }
 

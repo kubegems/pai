@@ -9,6 +9,8 @@ import (
 
 	"golang.org/x/exp/maps"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/selection"
 	"kubegems.io/kubegems/pkg/utils/httputil/response"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -118,18 +120,26 @@ func (c *StorageSetConfig[T]) UnmarshalJSON(data []byte) error {
 
 func ListStorageSet[T any, F any](ctx context.Context, m *CoreService,
 	region string, tenant string, kind StorageSetKind,
+	selector labels.Selector,
 ) ([]StorageSet[T, F], error) {
 	cli, err := m.c.ClientOf(region)
+	if err != nil {
+		return nil, err
+	}
+	if selector == nil {
+		selector = labels.NewSelector()
+	}
+	selector, err = addToSelector(selector, map[string]string{
+		pai.LabelStorageSetKind: string(kind),
+		pai.LabelTenant:         tenant,
+	})
 	if err != nil {
 		return nil, err
 	}
 	sslist := &paiv1beta1.StorageSetList{}
 	if err := cli.List(ctx, sslist,
 		client.InNamespace(m.options.Namespace),
-		client.MatchingLabels{
-			pai.LabelStorageSetKind: string(kind),
-			pai.LabelTenant:         tenant,
-		}); err != nil {
+		client.MatchingLabelsSelector{Selector: selector}); err != nil {
 		return nil, err
 	}
 	list := []StorageSet[T, F]{}
@@ -139,6 +149,17 @@ func ListStorageSet[T any, F any](ctx context.Context, m *CoreService,
 		list = append(list, s)
 	}
 	return list, nil
+}
+
+func addToSelector(selector labels.Selector, kvs map[string]string) (labels.Selector, error) {
+	for k, v := range kvs {
+		r, err := labels.NewRequirement(k, selection.Equals, []string{v})
+		if err != nil {
+			return selector, err
+		}
+		selector = selector.Add(*r)
+	}
+	return selector, nil
 }
 
 func GetStorageSet[T any, F any](ctx context.Context, m *CoreService, ss *StorageSet[T, F]) error {

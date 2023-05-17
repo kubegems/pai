@@ -1,3 +1,23 @@
+{{/*
+{{ include "juicefs-tenant.images.image" ( dict "imageRoot" .Values.path.to.the.image "global" .Values.global "root" $) }}
+*/}}
+{{- define "juicefs-tenant.images.image" -}}
+{{- $registryName := .imageRoot.registry -}}
+{{- $repositoryName := .imageRoot.repository -}}
+{{- $tag := .imageRoot.tag | toString -}}
+{{- if and .global .global.imageRegistry }}
+    {{- $registryName = .global.imageRegistry -}}
+{{- end -}}
+{{- if and .global .global.imageRegistry }}
+    {{- $registryName = .global.imageRegistry -}}
+{{- end -}}
+{{- if $registryName }}
+    {{- printf "%s/%s:%s" $registryName $repositoryName $tag -}}
+{{- else -}}
+    {{- printf "%s:%s" $repositoryName $tag -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "juicefs-tenant.name" -}}
 {{ .Release.Name }}
 {{- end -}}

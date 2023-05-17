@@ -21,7 +21,7 @@ spec:
       {{- end }}
       initContainers:
         - name: format
-          image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+          image: {{ include "juicefs-tenant.images.image" ( dict "imageRoot" .Values.image "global" .Values.global "root" $) }}
           {{- if .Values.image.pullPolicy }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           {{- end }}
@@ -33,6 +33,8 @@ spec:
             - secretRef:
                 name: {{ include "juicefs-tenant.secret.name" . }}
           env:
+            - name: JFS_NO_CHECK_OBJECT_STORAGE
+              value: "true"
             - name: ACCESS_KEY
               valueFrom:
                 secretKeyRef:
@@ -45,14 +47,20 @@ spec:
                   key: secret-key
       containers:
         - name: gateway
-          image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
-          {{- if .Values.image.pullPolicy }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          image: {{ include "juicefs-tenant.images.image" ( dict "imageRoot" .Values.gateway.image "global" .Values.global "root" $) }}
+          {{- if .Values.gateway.image.pullPolicy }}
+          imagePullPolicy: {{ .Values.gateway.image.pullPolicy }}
           {{- end }}
-          command:
-            - sh
-            - -c
-            - juicefs gateway ${METAURL} :{{ .Values.gateway.ports.http }} --metrics=:{{ .Values.gateway.ports.metrics }} {{ .Values.gateway.options }}
+          args:
+            - gateway
+            - juicefs
+            - --console-address=:{{ .Values.gateway.ports.console }}
+            - --address=:{{ .Values.gateway.ports.http }}
+            - --metrics=:{{ .Values.gateway.ports.metrics }}
+            - $(METAURL)
+            {{- if .Values.gateway.extraArgs }}
+            {{-  .Values.gateway.extraArgs | toYaml | nindent 12 }}
+            {{- end }}
           env:
             - name: METAURL
               valueFrom:
@@ -74,6 +82,8 @@ spec:
               containerPort: {{ .Values.gateway.ports.http }}
             - name: metrics
               containerPort: {{ .Values.gateway.ports.metrics }}
+            - name: console
+              containerPort: {{ .Values.gateway.ports.console }}
           resources:
             {{- toYaml .Values.gateway.resources | nindent 12 }}
       {{- with .Values.nodeSelector }}
@@ -106,6 +116,9 @@ spec:
     - name: metrics
       port: {{ .Values.gateway.ports.metrics }}
       targetPort: metrics
+    - name: console
+      port: {{ .Values.gateway.ports.console }}
+      targetPort: console
   selector:
     {{- include "juicefs-tenant.labels" . | nindent 4 }}
     app.kubernetes.io/component: gateway

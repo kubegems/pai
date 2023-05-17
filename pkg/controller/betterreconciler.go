@@ -45,21 +45,26 @@ func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Reques
 	}
 	if obj.GetDeletionTimestamp() != nil {
 		log.Info("is being deleted")
-		if !controllerutil.ContainsFinalizer(obj, StorageSetFinalizer) {
+		if r.Finalizer != "" && !controllerutil.ContainsFinalizer(obj, r.Finalizer) {
 			return ctrl.Result{}, nil
 		}
 		if err := r.BetterReconciler.Remove(ctx, obj); err != nil {
 			log.Error(err, "unable to remove")
 			return ctrl.Result{}, err
 		}
-		controllerutil.RemoveFinalizer(obj, StorageSetFinalizer)
+		if r.Finalizer != "" {
+			controllerutil.RemoveFinalizer(obj, r.Finalizer)
+		}
 		if err := r.Client.Update(ctx, obj); err != nil {
 			return ctrl.Result{}, err
 		}
 		return ctrl.Result{}, nil
 	}
-	if !controllerutil.ContainsFinalizer(obj, StorageSetFinalizer) {
-		controllerutil.AddFinalizer(obj, StorageSetFinalizer)
+	if r.Finalizer != "" && !controllerutil.ContainsFinalizer(obj, r.Finalizer) {
+		controllerutil.AddFinalizer(obj, r.Finalizer)
+		if err := r.Client.Update(ctx, obj); err != nil {
+			return ctrl.Result{}, err
+		}
 	}
 	err := r.BetterReconciler.Sync(ctx, obj)
 	if err != nil {

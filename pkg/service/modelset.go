@@ -4,7 +4,7 @@ import (
 	"context"
 
 	v1 "k8s.io/api/core/v1"
-	"kubegems.io/kubegems/pkg/utils/httputil/request"
+	"k8s.io/apimachinery/pkg/labels"
 )
 
 type ModelSet = StorageSet[ModelSetExtraInfo, any]
@@ -28,10 +28,9 @@ type FromUrl struct {
 	Format string `json:"format" validate:"oneof=raw tgz zip tar"`
 }
 
-func (m *CoreService) ListModelsets(ctx context.Context, region string, tenant string,
-	opts request.ListOptions,
+func (m *CoreService) ListModelsets(ctx context.Context, region string, tenant string, labels labels.Selector,
 ) ([]ModelSet, error) {
-	return ListStorageSet[ModelSetExtraInfo, any](ctx, m, region, tenant, StorageSetKindModelset)
+	return ListStorageSet[ModelSetExtraInfo, any](ctx, m, region, tenant, StorageSetKindModelset, labels)
 }
 
 func (m *CoreService) CreateModelset(ctx context.Context, region string, tenant string, modelset *ModelSet) error {

@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/emicklei/go-restful/v3"
+	"k8s.io/apimachinery/pkg/labels"
+	"kubegems.io/kubegems/pkg/utils/httputil/request"
 	"kubegems.io/kubegems/pkg/utils/httputil/response"
 	"kubegems.io/pai/pkg/service"
 )
@@ -12,7 +14,14 @@ type CodeSet = service.CodeSet
 
 func (a *API) ListReginTenantCodeSets(req *restful.Request, resp *restful.Response) {
 	region, tentant := req.PathParameter("region"), req.PathParameter("tenant")
-	list, err := a.service.ListCodesets(req.Request.Context(), region, tentant)
+	labelSelector := request.Query(req.Request, "label-selector", labels.Everything().String())
+	labelssel, err := labels.Parse(labelSelector)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+
+	list, err := a.service.ListCodesets(req.Request.Context(), region, tentant, labelssel)
 	if err != nil {
 		response.Error(resp, err)
 		return

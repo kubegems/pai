@@ -1,9 +1,11 @@
 global:
-# storageClass: ""
-# redisPassword: ""
+#   imageRegistry: my-registry.com
+#   imageRepository: my-repository
+#   storageClass: ""
+#   redisPassword: ""
 
 image:
-  repository: juicedata/mount
+  repository: kubegems/juicefs-mount
   pullPolicy: IfNotPresent
   # Overrides the image tag whose default is the chart appVersion.
   tag: "ce-v1.0.4"
@@ -19,6 +21,11 @@ redis:
   architecture: standalone
   auth:
     enabled: false
+  image:
+    repository: kubegems/redis
+  volumePermissions:
+    image:
+      repository: kubegems/bitnami-shell
 
 nodeSelector:
   layer: middleware
@@ -39,7 +46,7 @@ s3:
   # -- The number of days which files are kept in the trash, for community edition use only. Refer to [this document](https://juicefs.com/docs/community/security/trash) for more information.
   trashDays: ""
   # -- Options for `juicefs format` or `juicefs auth` command, connected by `,`, such as `block-size=4096,capacity=10`. Refer to ["Community Edition document"](https://juicefs.com/docs/community/command_reference#format) or ["Cloud Service document"](https://juicefs.com/docs/cloud/reference/commands_reference#auth) for more information.
-  formatOptions: ""
+  formatOptions: "--force"
 
 mountOptions:
   - cache-size=0
@@ -47,23 +54,28 @@ cachePVC: ""
 mountPod:
   # -- Image of mount pod. Refer to [this document](https://juicefs.com/docs/csi/examples/mount-image) for more details.
   image: ""
-  resources:
-    limits:
-      cpu: 1000m
-      memory: 1Gi
-    requests:
-      cpu: 100m
-      memory: 128Mi
+  # resources:
+  #   limits:
+  #     cpu: 1000m
+  #     memory: 1Gi
+  #   requests:
+  #     cpu: 100m
+  #     memory: 128Mi
 gateway:
+  image:
+    repository: kubegems/juicefs-gateway
+    pullPolicy: Always
+    tag: latest
   replicas: 1
   username: root
   password: password
-  # -- Gateway Options. Separated by spaces. Read [this document](https://juicefs.com/docs/community/command_reference#juicefs-gateway) to learn how to set different gateway options.
-  options: ""
+  extraArgs:
+    - --cache-size=0
   service:
     type: ClusterIP
   ports:
     http: 9000
+    console: 9001
     metrics: 9567
   resources:
     limits:

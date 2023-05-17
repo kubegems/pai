@@ -4,6 +4,7 @@ import (
 	"context"
 
 	v1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/labels"
 )
 
 // CodeSet 代码仓库,没有实际的存储卷，在job使用时以 init container 的方式去下载代码
@@ -16,9 +17,9 @@ type CodeSetConfig struct {
 	Password string `json:"password"` // password or token
 }
 
-func (m *CoreService) ListCodesets(ctx context.Context, region string, tenant string,
+func (m *CoreService) ListCodesets(ctx context.Context, region string, tenant string, labels labels.Selector,
 ) ([]CodeSet, error) {
-	return ListStorageSet[CodeSetConfig, any](ctx, m, region, tenant, StorageSetKindCodeset)
+	return ListStorageSet[CodeSetConfig, any](ctx, m, region, tenant, StorageSetKindCodeset, labels)
 }
 
 func (m *CoreService) CreateCodeset(ctx context.Context, region string, tenant string, codeset *CodeSet) error {

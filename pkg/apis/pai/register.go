@@ -40,23 +40,17 @@ const (
 )
 
 func MergeLabelsAnnotations(obj client.Object, labels, annotations map[string]string) {
-	if len(labels) == 0 {
-		return
-	}
-	dest := obj.GetLabels()
-	if dest == nil {
-		dest = make(map[string]string)
-	}
-	maps.Copy(dest, labels)
-	obj.SetLabels(dest)
+	obj.SetLabels(MergeMap(obj.GetLabels(), labels))
+	obj.SetAnnotations(MergeMap(obj.GetAnnotations(), annotations))
+}
 
-	if len(annotations) == 0 {
-		return
+func MergeMap(dest, src map[string]string) map[string]string {
+	if len(src) == 0 {
+		return dest
 	}
-	dest = obj.GetAnnotations()
 	if dest == nil {
 		dest = make(map[string]string)
 	}
-	maps.Copy(dest, annotations)
-	obj.SetAnnotations(dest)
+	maps.Copy(dest, src)
+	return dest
 }

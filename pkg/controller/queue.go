@@ -12,10 +12,6 @@ import (
 	schedulingv1beta1 "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
 )
 
-const (
-	QueueFinalizer = "queue.finalizers.pai.kubegems.io"
-)
-
 type QueueReconciler struct {
 	Client client.Client
 }

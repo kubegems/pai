@@ -22,7 +22,7 @@ parameters:
   juicefs/mount-cache-pvc: {{ .Values.cachePVC }}
   {{- end }}
   {{- with .Values.mountPod }}
-  {{- if .resources.limits }}
+  {{- if and .resources .resources.limits }}
   {{- if .resources.limits.cpu }}
   juicefs/mount-cpu-limit: {{ .resources.limits.cpu | quote }}
   {{- end }}
@@ -30,7 +30,7 @@ parameters:
   juicefs/mount-memory-limit: {{ .resources.limits.memory | quote }}
   {{- end }}
   {{- end }}
-  {{- if .resources.requests }}
+  {{- if and .resources .resources.requests }}
   {{- if .resources.requests.cpu }}
   juicefs/mount-cpu-request: {{ .resources.requests.cpu | quote }}
   {{- end }}

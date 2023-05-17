@@ -30,8 +30,8 @@ func SplitHostPort(host string) (string, string) {
 }
 
 func JoinHostPort(host, port string) string {
-	if port == "" {
-		return host
+	if port != "" {
+		host += ":" + port
 	}
-	return host + ":" + port
+	return host
 }
