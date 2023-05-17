@@ -11,6 +11,7 @@ import (
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
 type Job struct {
@@ -171,6 +172,27 @@ func (m *CoreService) CreateJob(ctx context.Context, region string, tenant strin
 		return err
 	}
 	if err := cli.Create(ctx, paijob); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *CoreService) applyJobOutPut(
+	ctx context.Context, cli client.Client, region string, tenant string, job string,
+) error {
+	ss := &StorageSet[any, any]{
+		Base:   Base{Name: job},
+		Kind:   StorageSetKindOutput,
+		Region: region,
+		Tenant: tenant,
+	}
+
+	paiss := &paiv1beta1.StorageSet{}
+	ss.To(paiss, m.options.Namespace)
+	if _, err := controllerutil.CreateOrPatch(ctx, cli, paiss, func() error {
+		ss.To(paiss, m.options.Namespace)
+		return nil
+	}); err != nil {
 		return err
 	}
 	return nil

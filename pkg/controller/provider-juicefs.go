@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -196,6 +195,8 @@ func (m *StorageApplyer) removePerTenantStorage(ctx context.Context, tenatname s
 	return nil
 }
 
+var pt = networkingv1.PathTypeImplementationSpecific
+
 func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 	sskind IngressKind, tenantname, ssname string,
 ) (*TenantStorageOptions, error) {
@@ -210,8 +211,8 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 	if _, err = controllerutil.CreateOrUpdate(ctx, m.client, ingress, func() error {
 		pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
 			"nginx.ingress.kubernetes.io/proxy-body-size": "0",
-			"nginx.ingress.kubernetes.io/app-root": fmt.Sprintf("/buckets/%s/browse/%s",
-				TenantStorageClassName(tenantname), base64.StdEncoding.EncodeToString([]byte(ssname))),
+			// "nginx.ingress.kubernetes.io/app-root": fmt.Sprintf("/buckets/%s/browse/%s",
+			// 	TenantStorageClassName(tenantname), base64.StdEncoding.EncodeToString([]byte(ssname))),
 		})
 		if ingress.Spec.IngressClassName == nil {
 			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
@@ -227,11 +228,8 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 			HTTP: &networkingv1.HTTPIngressRuleValue{
 				Paths: []networkingv1.HTTPIngressPath{
 					{
-						Path: "/",
-						PathType: func() *networkingv1.PathType {
-							pt := networkingv1.PathTypeImplementationSpecific
-							return &pt
-						}(),
+						Path:     "/",
+						PathType: &pt,
 						Backend: networkingv1.IngressBackend{
 							Service: &networkingv1.IngressServiceBackend{
 								Name: TenantGateWayName(tenantname),
@@ -244,11 +242,38 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 				},
 			},
 		}
+		addS3Host(ingress, ingresshostname, TenantGateWayName(tenantname))
 		return nil
 	}); err != nil {
 		return nil, err
 	}
 	return &TenantStorageOptions{S3Addr: JoinHostPort(ingresshostname, basesetting.BasePort)}, nil
+}
+
+func addS3Host(ingress *networkingv1.Ingress, basehostname string, svcname string) {
+	s3ingresshostname := "s3-" + basehostname
+	if len(ingress.Spec.Rules) == 1 {
+		ingress.Spec.Rules = append(ingress.Spec.Rules, networkingv1.IngressRule{})
+	}
+	ingress.Spec.Rules[1].Host = s3ingresshostname
+	ingress.Spec.Rules[1].IngressRuleValue = networkingv1.IngressRuleValue{
+		HTTP: &networkingv1.HTTPIngressRuleValue{
+			Paths: []networkingv1.HTTPIngressPath{
+				{
+					Path:     "/",
+					PathType: &pt,
+					Backend: networkingv1.IngressBackend{
+						Service: &networkingv1.IngressServiceBackend{
+							Name: svcname,
+							Port: networkingv1.ServiceBackendPort{
+								Name: "http",
+							},
+						},
+					},
+				},
+			},
+		},
+	}
 }
 
 func (m *StorageApplyer) removeStorageSetIngress(ctx context.Context, ssname string) error {

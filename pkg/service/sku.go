@@ -33,15 +33,19 @@ func (s SKU) To(paisku *paiv1beta1.StockKeepingUnit, ns string) {
 	s.Base.To(paisku)
 	paisku.Namespace = ns
 	paisku.Spec.Resources = s.Resources.PaiSKUResource()
-	if paisku.Annotations == nil {
-		paisku.Annotations = make(map[string]string)
-	}
-	configstr, _ := json.Marshal(s.Config)
-	paisku.Annotations[AnnotationSkuConfig] = string(configstr)
+	pai.MergeLabelsAnnotations(paisku, map[string]string{LabelEnabled: strconv.FormatBool(s.Enabled)}, map[string]string{
+		AnnotationSkuConfig: func() string {
+			configstr, _ := json.Marshal(s.Config)
+			return string(configstr)
+		}(),
+	})
 }
 
 func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
 	s.Base.From(paisku)
+	if labels := paisku.Labels; labels != nil {
+		s.Enabled, _ = strconv.ParseBool(labels[LabelEnabled])
+	}
 	for _, resource := range paisku.Spec.Resources {
 		s.Resources = append(s.Resources, SKUResource{
 			ResourceName:     resource.Name,
@@ -195,7 +199,7 @@ func (m *CoreService) ListSKUs(ctx context.Context, region string, devicename ..
 	}
 	list := []SKU{}
 	for _, item := range skulist.Items {
-		sku := SKU{}
+		sku := SKU{Region: region}
 		sku.From(&item)
 		if len(devicename) != 0 && !SkuContains(sku.Resources, devicename) {
 			continue
@@ -261,9 +265,6 @@ func (m *CoreService) applyPaiSku(ctx context.Context, region string, sku *SKU) 
 	paisku := &paiv1beta1.StockKeepingUnit{}
 	sku.To(paisku, m.options.Namespace)
 	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paisku, func() error {
-		pai.MergeLabelsAnnotations(paisku, map[string]string{
-			LabelEnabled: strconv.FormatBool(sku.Enabled),
-		}, nil)
 		sku.To(paisku, m.options.Namespace)
 		return nil
 	}); err != nil {
