@@ -206,6 +206,12 @@ spec:
                     replicas:
                       format: int64
                       type: integer
+                    shmSize:
+                      anyOf:
+                      - type: integer
+                      - type: string
+                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                      x-kubernetes-int-or-string: true
                     stockKeepingUnitName:
                       type: string
                   type: object

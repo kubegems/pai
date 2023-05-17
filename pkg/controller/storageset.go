@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 
 	"k8s.io/client-go/util/workqueue"
 	"kubegems.io/pai/pkg/apis/pai"
@@ -55,10 +56,14 @@ func UpdateStorageSetOnTenantUpdate(cli client.Client) handler.EventHandler {
 }
 
 func (r *StorageSetReconciler) Sync(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
-	if !storageSet.Spec.IsVirtual {
+	switch storageSet.Spec.Kind {
+	case paiv1beta1.StorageProviderKindDefault, paiv1beta1.StorageProviderKindPersistentVolumeClaim:
 		if err := r.applyStorageSetPvc(ctx, storageSet); err != nil {
 			return err
 		}
+	case paiv1beta1.StorageProviderKindGit:
+	default:
+		return fmt.Errorf("unknown storage provider kind %s", storageSet.Spec.Kind)
 	}
 	storageSet.Status.ObservedGeneration = storageSet.Generation
 	return nil

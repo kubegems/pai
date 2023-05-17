@@ -39,10 +39,12 @@ spec:
                 - type: string
                 pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                 x-kubernetes-int-or-string: true
-              isVirtual:
-                description: if true, this storage set is virtual, and will not create
-                  PVC
-                type: boolean
+              config:
+                additionalProperties:
+                  type: string
+                type: object
+              kind:
+                type: string
             type: object
           status:
             properties:
@@ -61,6 +63,10 @@ spec:
                     type: string
                   secretKey:
                     type: string
+                type: object
+              state:
+                additionalProperties:
+                  type: string
                 type: object
             type: object
         type: object

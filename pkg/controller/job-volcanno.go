@@ -4,10 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
-	"strings"
 
-	"golang.org/x/exp/maps"
-	"golang.org/x/exp/slices"
 	corev1 "k8s.io/api/core/v1"
 	v1 "k8s.io/api/core/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
@@ -142,127 +139,135 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 		return fmt.Errorf("invalid queue: %w", err)
 	}
 	vjob.Spec.Queue = queuename
+
 	// tasks
-	roles := make([]batchv1alpha1.TaskSpec, 0, len(job.Spec.Roles))
+	tasks := make([]batchv1alpha1.TaskSpec, 0, len(job.Spec.Roles))
 	for _, role := range job.Spec.Roles {
-		volumes, volumeMounts, err := r.convertMount(ctx, job, role.Mounts)
-		if err != nil {
-			return fmt.Errorf("job role [%s] invalid mounts: %w", role.Name, err)
-		}
-		resourceList, skuselector, err := r.convertSku(ctx, role.StockKeepingUnitName, job.Namespace)
-		if err != nil {
-			return fmt.Errorf("job role [%s] invalid sku: %w", role.Name, err)
-		}
-		if !role.SHMSize.IsZero() {
-			volumes = append(volumes, v1.Volume{
-				Name: "dshm",
-				VolumeSource: v1.VolumeSource{
-					EmptyDir: &v1.EmptyDirVolumeSource{
-						Medium:    v1.StorageMediumMemory,
-						SizeLimit: &role.SHMSize,
-					},
-				},
-			})
-			volumeMounts = append(volumeMounts, v1.VolumeMount{
-				Name:      "dshm",
-				MountPath: "/dev/shm",
-			})
-		}
-		nodesel := make(map[string]string)
-		maps.Copy(nodesel, role.NodeSelector)
-		maps.Copy(nodesel, skuselector)
-		role := batchv1alpha1.TaskSpec{
+		task := batchv1alpha1.TaskSpec{
 			Name:     role.Name,
 			Replicas: int32(role.Replicas),
 			Template: v1.PodTemplateSpec{
-				ObjectMeta: metav1.ObjectMeta{Labels: JobRolePodLabel(job, role)},
+				ObjectMeta: metav1.ObjectMeta{
+					Labels: JobRolePodLabel(job, role),
+				},
 				Spec: v1.PodSpec{
 					Containers: []v1.Container{
 						{
-							Name:         role.Name,
-							Image:        role.Image,
-							Command:      role.Command,
-							VolumeMounts: volumeMounts,
-							Resources: v1.ResourceRequirements{
-								Requests: resourceList,
-								Limits:   resourceList,
-							},
-							Env: role.Env,
-							Ports: func() []v1.ContainerPort {
-								ports := make([]v1.ContainerPort, 0, len(role.Ports))
-								for _, port := range role.Ports {
-									ports = append(ports, v1.ContainerPort{
-										Name:          port.Name,
-										ContainerPort: port.Port,
-									})
-								}
-								return ports
-							}(),
+							Name:    role.Name,
+							Image:   role.Image,
+							Command: role.Command,
+							Env:     role.Env,
 						},
 					},
-					Volumes:      volumes,
-					NodeSelector: nodesel,
 				},
 			},
 		}
-		roles = append(roles, role)
+		if err := r.applyPorts(ctx, job, &role, &task); err != nil {
+			return fmt.Errorf("job role [%s] invalid ports: %w", role.Name, err)
+		}
+		if err := r.applyMounts(ctx, job, &role, &task); err != nil {
+			return fmt.Errorf("job role [%s] invalid mounts: %w", role.Name, err)
+		}
+		if err := r.applyShm(ctx, job, &role, &task); err != nil {
+			return fmt.Errorf("job role [%s] invalid shm: %w", role.Name, err)
+		}
+		if err := r.applySku(ctx, job, &role, &task); err != nil {
+			return fmt.Errorf("job role [%s] invalid sku: %w", role.Name, err)
+		}
+		tasks = append(tasks, task)
 	}
-	// sort by name
-	slices.SortFunc(roles, func(a, b batchv1alpha1.TaskSpec) bool {
-		return strings.Compare(a.Name, b.Name) < 0
-	})
-	vjob.Spec.Tasks = roles
+	vjob.Spec.Tasks = tasks
 	return nil
 }
 
-func (r *VolcanoJobProvider) convertStorageSet(ctx context.Context, ssname string, ns string) (string, error) {
+func (r *VolcanoJobProvider) getStorageSet(
+	ctx context.Context, name string, ns string,
+) (*paiv1beta1.StorageSet, error) {
 	ss := &paiv1beta1.StorageSet{}
-	if err := r.Client.Get(ctx, client.ObjectKey{Name: ssname, Namespace: ns}, ss); err != nil {
-		return "", err
+	if err := r.Client.Get(ctx, client.ObjectKey{Name: name, Namespace: ns}, ss); err != nil {
+		return nil, err
 	}
-	if !ss.Spec.IsVirtual && ss.Status.PersistentVolumeClaimName == "" {
-		return "", fmt.Errorf("storage set %s has no pvc", ssname)
-	}
-	if ss.Spec.IsVirtual {
-		return "", nil
-	}
-	return ss.Status.PersistentVolumeClaimName, nil
+	return ss, nil
 }
 
-func (r *VolcanoJobProvider) convertMount(
-	ctx context.Context, job *paiv1beta1.Job, mounts []paiv1beta1.StorageSetMount,
-) ([]v1.Volume, []v1.VolumeMount, error) {
+func (r *VolcanoJobProvider) applyPorts(ctx context.Context,
+	job *paiv1beta1.Job, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
+) error {
+	ports := make([]v1.ContainerPort, 0, len(role.Ports))
+	for _, port := range role.Ports {
+		ports = append(ports, v1.ContainerPort{
+			Name:          port.Name,
+			ContainerPort: port.Port,
+		})
+	}
+	getContainer(task, role.Name).Ports = ports
+	return nil
+}
+
+func (r *VolcanoJobProvider) applyShm(ctx context.Context,
+	job *paiv1beta1.Job, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
+) error {
+	if role.SHMSize.IsZero() {
+		return nil
+	}
+	container := getContainer(task, role.Name)
+	container.VolumeMounts = append(container.VolumeMounts, v1.VolumeMount{
+		Name:      "dshm",
+		MountPath: "/dev/shm",
+	})
+	task.Template.Spec.Volumes = append(task.Template.Spec.Volumes, v1.Volume{
+		Name: "dshm",
+		VolumeSource: v1.VolumeSource{
+			EmptyDir: &v1.EmptyDirVolumeSource{
+				Medium:    v1.StorageMediumMemory,
+				SizeLimit: &role.SHMSize,
+			},
+		},
+	})
+	return nil
+}
+
+func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
+	job *paiv1beta1.Job, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
+) error {
 	volumes, volumeMounts := []v1.Volume{}, []v1.VolumeMount{}
-	for _, vol := range mounts {
-		pvcname, err := r.convertStorageSet(ctx, vol.Name, job.Namespace)
+	for _, vol := range role.Mounts {
+		volumeSource := v1.VolumeSource{}
+		ss, err := r.getStorageSet(ctx, vol.Name, job.Namespace)
 		if err != nil {
-			return nil, nil, err
+			return err
 		}
+		switch ss.Spec.Kind {
+		case paiv1beta1.StorageProviderKindDefault, paiv1beta1.StorageProviderKindPersistentVolumeClaim:
+			pvcname := ss.Status.PersistentVolumeClaimName
+			if pvcname == "" {
+				return fmt.Errorf("storage set %s has no pvc ", ss.Name)
+			}
+			volumeSource.PersistentVolumeClaim = &v1.PersistentVolumeClaimVolumeSource{
+				ClaimName: pvcname, ReadOnly: vol.Readonly,
+			}
+		case paiv1beta1.StorageProviderKindGit:
+			if err := InjectGitInitContainer(ctx, job, role, task, ss.Spec.Config, vol.Name); err != nil {
+				return err
+			}
+			volumeSource.EmptyDir = &v1.EmptyDirVolumeSource{}
+		}
+		volumes = append(volumes, v1.Volume{Name: vol.Name, VolumeSource: volumeSource})
 		volumeMounts = append(volumeMounts, v1.VolumeMount{Name: vol.Name, MountPath: vol.Path, ReadOnly: vol.Readonly})
-		if pvcname != "" {
-			volumes = append(volumes, v1.Volume{
-				Name: vol.Name,
-				VolumeSource: v1.VolumeSource{
-					PersistentVolumeClaim: &v1.PersistentVolumeClaimVolumeSource{ClaimName: pvcname, ReadOnly: vol.Readonly},
-				},
-			})
-		} else {
-			volumes = append(volumes, v1.Volume{
-				Name: vol.Name,
-				VolumeSource: v1.VolumeSource{
-					EmptyDir: &v1.EmptyDirVolumeSource{},
-				},
-			})
+	}
+	// set volumes and volumeMounts
+	task.Template.Spec.Volumes = volumes
+	getContainer(task, role.Name).VolumeMounts = volumeMounts
+	return nil
+}
+
+func getContainer(task *batchv1alpha1.TaskSpec, name string) *v1.Container {
+	for i, c := range task.Template.Spec.Containers {
+		if c.Name == name {
+			return &task.Template.Spec.Containers[i]
 		}
 	}
-	// sort by name
-	slices.SortFunc(volumeMounts, func(a, b v1.VolumeMount) bool {
-		return strings.Compare(a.Name, b.Name) < 0
-	})
-	slices.SortFunc(volumes, func(a, b v1.Volume) bool {
-		return strings.Compare(a.Name, b.Name) < 0
-	})
-	return volumes, volumeMounts, nil
+	return nil
 }
 
 func (r *VolcanoJobProvider) convertPriorityClass(ctx context.Context, name string) (string, error) {
@@ -276,19 +281,29 @@ func (r *VolcanoJobProvider) convertPriorityClass(ctx context.Context, name stri
 	return prio.Name, nil
 }
 
-func (r *VolcanoJobProvider) convertSku(ctx context.Context,
-	skuname string, ns string,
-) (corev1.ResourceList, map[string]string, error) {
+func (r *VolcanoJobProvider) applySku(ctx context.Context,
+	job *paiv1beta1.Job, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
+) error {
+	if role.StockKeepingUnitName == "" {
+		return nil
+	}
 	sku := &paiv1beta1.StockKeepingUnit{}
-	if err := r.Client.Get(ctx, client.ObjectKey{Name: skuname, Namespace: ns}, sku); err != nil {
-		return nil, nil, err
+	if err := r.Client.Get(ctx, client.ObjectKey{Name: role.StockKeepingUnitName, Namespace: job.Namespace}, sku); err != nil {
+		return err
 	}
-	resourceList, selector := corev1.ResourceList{}, map[string]string{}
+	container := getContainer(task, role.Name)
 	for _, resource := range sku.Spec.Resources {
-		resourceList[v1.ResourceName(resource.Name)] = resource.Quantity
-		maps.Copy(selector, resource.Labels)
+		if container.Resources.Requests == nil {
+			container.Resources.Requests = corev1.ResourceList{}
+		}
+		if container.Resources.Limits == nil {
+			container.Resources.Limits = corev1.ResourceList{}
+		}
+		container.Resources.Limits[v1.ResourceName(resource.Name)] = resource.Quantity
+		container.Resources.Requests[v1.ResourceName(resource.Name)] = resource.Quantity
+		task.Template.Spec.NodeSelector = pai.MergeMap(task.Template.Spec.NodeSelector, resource.Labels)
 	}
-	return resourceList, selector, nil
+	return nil
 }
 
 func (r *VolcanoJobProvider) convertQueue(ctx context.Context, job *paiv1beta1.Job) (string, error) {

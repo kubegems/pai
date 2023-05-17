@@ -44,12 +44,12 @@ func MergeLabelsAnnotations(obj client.Object, labels, annotations map[string]st
 	obj.SetAnnotations(MergeMap(obj.GetAnnotations(), annotations))
 }
 
-func MergeMap(dest, src map[string]string) map[string]string {
+func MergeMap[M ~map[K]V, K comparable, V any](dest, src M) M {
 	if len(src) == 0 {
 		return dest
 	}
 	if dest == nil {
-		dest = make(map[string]string)
+		dest = make(M)
 	}
 	maps.Copy(dest, src)
 	return dest

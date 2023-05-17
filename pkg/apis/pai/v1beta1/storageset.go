@@ -16,17 +16,30 @@ type StorageSet struct {
 	Status StorageSetStatus `json:"status,omitempty"`
 }
 
+type StorageProviderKind string
+
+const (
+	StorageProviderKindDefault               StorageProviderKind = ""
+	StorageProviderKindPersistentVolumeClaim StorageProviderKind = "PersistentVolumeClaim"
+	StorageProviderKindGit                   StorageProviderKind = "Git"
+)
+
 type StorageSetSpec struct {
-	// if true, this storage set is virtual, and will not create PVC
-	IsVirtual bool              `json:"isVirtual,omitempty"`
-	Capacity  resource.Quantity `json:"capacity,omitempty"`
+	Kind     StorageProviderKind   `json:"kind,omitempty"`
+	Config   StorageProviderConfig `json:"config,omitempty"`
+	Capacity resource.Quantity     `json:"capacity,omitempty"` // allowed capacity
 }
 
+type StorageProviderConfig map[string]string
+
 type StorageSetStatus struct {
-	ObservedGeneration        int64       `json:"observedGeneration,omitempty"`
-	PersistentVolumeClaimName string      `json:"persistentVolumeClaimName,omitempty"`
-	S3                        *S3Endpoint `json:"s3,omitempty"`
+	ObservedGeneration        int64                `json:"observedGeneration,omitempty"`
+	State                     StorageProviderState `json:"state,omitempty"`
+	PersistentVolumeClaimName string               `json:"persistentVolumeClaimName,omitempty"`
+	S3                        *S3Endpoint          `json:"s3,omitempty"`
 }
+
+type StorageProviderState map[string]string
 
 // +kubebuilder:object:root=true
 type StorageSetList struct {

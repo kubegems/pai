@@ -47,7 +47,10 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 	paiss.Name = GenerateStorageSetName(string(s.Kind), s.Tenant, s.Name)
 	paiss.Namespace = ns
 	paiss.Spec.Capacity = s.Config.Capacity
-	paiss.Spec.IsVirtual = s.Kind == StorageSetKindCodeset
+	if s.Kind == StorageSetKindCodeset {
+		paiss.Spec.Kind = paiv1beta1.StorageProviderKindGit
+	}
+	paiss.Spec.Config = s.Config.Extra
 	labels := map[string]string{}
 	maps.Copy(labels, s.Labels)
 	maps.Copy(labels, map[string]string{
@@ -80,6 +83,7 @@ type StorageSetStatus struct {
 }
 
 type StorageSetConfig struct {
+	Extra    map[string]string `json:"extra"`
 	Capacity resource.Quantity `json:"capacity"`
 }
 
