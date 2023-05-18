@@ -50,3 +50,15 @@ app.kubernetes.io/instance: {{ include "juicefs-tenant.name" . }}
 {{- printf "%s/%s" .Values.s3.endpoint .Values.s3.bucket  -}}
 {{- end -}}
 {{- end -}}
+
+{{- define "juicefs-tenant.node-selector" -}}
+{{- include "common.tplvalues.render" (dict "value" .Values.global.nodeSelector "context" $) -}}
+{{- end -}}
+
+{{- define "common.tplvalues.render" -}}
+    {{- if typeIs "string" .value }}
+        {{- tpl .value .context }}
+    {{- else }}
+        {{- tpl (.value | toYaml) .context }}
+    {{- end }}
+{{- end -}}

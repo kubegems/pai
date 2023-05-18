@@ -187,6 +187,8 @@ storage:
     gatewayHost: "" # juicefs-gateway base host
     # @title Ingress Class Name
     ingressClassName: "nginx"
+  # @title 节点选择器
+  nodeSelector: {}
 
 # @title PAI Node Daemon 配置
 node:

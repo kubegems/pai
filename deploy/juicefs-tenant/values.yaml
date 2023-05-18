@@ -1,8 +1,9 @@
 global:
-#   imageRegistry: my-registry.com
-#   imageRepository: my-repository
-#   storageClass: ""
-#   redisPassword: ""
+  imageRegistry: ""
+  imageRepository: ""
+  storageClass: ""
+  redisPassword: ""
+  nodeSelector: {}
 
 image:
   repository: kubegems/juicefs-mount
@@ -35,9 +36,10 @@ redis:
   volumePermissions:
     image:
       repository: kubegems/bitnami-shell
-
-nodeSelector:
-  layer: middleware
+  master:
+    nodeSelector: '{{ include "juicefs-tenant.node-selector" . }}'
+  replica:
+    nodeSelector: '{{ include "juicefs-tenant.node-selector" . }}'
 
 s3:
   endpoint: "example.com"
@@ -87,13 +89,13 @@ gateway:
     http: 9000
     console: 9001
     metrics: 9567
-  resources:
-    limits:
-      cpu: 1000m
-      memory: 1Gi
-    requests:
-      cpu: 100m
-      memory: 128Mi
+  # resources:
+  #   limits:
+  #     cpu: 1000m
+  #     memory: 1Gi
+  #   requests:
+  #     cpu: 100m
+  #     memory: 128Mi
 
 serviceMonitor:
   enabled: true

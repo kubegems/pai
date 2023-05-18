@@ -181,6 +181,11 @@
             "value": false
           }
         },
+        "nodeSelector": {
+          "type": "object",
+          "title": "节点选择器",
+          "form": true
+        },
         "s3": {
           "type": "object",
           "title": "S3 配置",
