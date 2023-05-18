@@ -35,3 +35,21 @@ func JoinHostPort(host, port string) string {
 	}
 	return host
 }
+
+func tryKeysDef(def string, m map[string]string, keys ...string) string {
+	for _, key := range keys {
+		if val, ok := m[key]; ok {
+			return val
+		}
+	}
+	return def
+}
+
+func tryKeys(m map[string]string, keys ...string) string {
+	for _, key := range keys {
+		if val, ok := m[key]; ok {
+			return val
+		}
+	}
+	return ""
+}

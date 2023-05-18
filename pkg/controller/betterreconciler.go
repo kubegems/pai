@@ -11,6 +11,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
+type SetupManager interface {
+	SetupWithManager(mgr ctrl.Manager) error
+}
+
 type BetterReconciler[T client.Object] interface {
 	Sync(ctx context.Context, obj T) error
 	Remove(ctx context.Context, obj T) error

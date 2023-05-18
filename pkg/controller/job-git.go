@@ -67,14 +67,8 @@ func InjectGitInitContainer(ctx context.Context,
 	args = append(args, gitu.String())
 	args = append(args, GitInitCloneDir)
 
-	container := &corev1.Container{Name: "git-init"}
-	for i := range task.Template.Spec.InitContainers {
-		if task.Template.Spec.InitContainers[i].Name == container.Name {
-			container = &task.Template.Spec.InitContainers[i]
-			break
-		}
-	}
-	container.Image = ""
+	container := getInitContainer("git-init", task)
+	container.Image = GitImage
 	container.Command = []string{"git"}
 	container.Args = args
 	container.VolumeMounts = append(container.VolumeMounts, corev1.VolumeMount{
@@ -83,11 +77,12 @@ func InjectGitInitContainer(ctx context.Context,
 	return nil
 }
 
-func tryKeys(m map[string]string, keys ...string) string {
-	for _, key := range keys {
-		if val, ok := m[key]; ok {
-			return val
+func getInitContainer(name string, task *batchv1alpha1.TaskSpec) *corev1.Container {
+	for i := range task.Template.Spec.InitContainers {
+		if task.Template.Spec.InitContainers[i].Name == name {
+			return &task.Template.Spec.InitContainers[i]
 		}
 	}
-	return ""
+	task.Template.Spec.InitContainers = append(task.Template.Spec.InitContainers, corev1.Container{Name: name})
+	return &task.Template.Spec.InitContainers[len(task.Template.Spec.InitContainers)-1]
 }

@@ -9,6 +9,7 @@ import (
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:scope=Namespaced
 // +kubebuilder:subresource:status
+// +kubebuilder:printcolumn:name="Phase",type="string",JSONPath=".status.state.phase",description="Job phase"
 type Job struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
@@ -94,6 +95,7 @@ type JobStatusCondition struct {
 type JobPhase string
 
 const (
+	JobPhasePaused    JobPhase = "Paused"
 	JobPhasePending   JobPhase = "Pending"
 	JobPhaseQueued    JobPhase = "Queued"
 	JobPhaseScheduled JobPhase = "Scheduled"

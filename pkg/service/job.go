@@ -46,9 +46,17 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 		paijob.Labels = map[string]string{}
 	}
 	paijob.Labels[pai.LabelTenant] = j.Tenant
+	priority, queue := j.Priotiry, j.Queue
+	if priority == "" {
+		priority = j.Config.Priotiry
+	}
+	if queue == "" {
+		queue = j.Config.Queue
+	}
 	paijob.Spec = paiv1beta1.JobSpec{
-		Priotiry:  j.Priotiry,
-		QueueName: j.Queue,
+		Priotiry:  priority,
+		QueueName: queue,
+		Paused:    j.Config.Paused,
 		Roles: func() []paiv1beta1.JobRole {
 			roles := []paiv1beta1.JobRole{}
 			for _, r := range j.Config.Roles {
@@ -92,9 +100,10 @@ func (j *Job) From(paijob *paiv1beta1.Job, region string) {
 	j.Name = strings.TrimPrefix(paijob.Name, fmt.Sprintf("%s-", j.Tenant))
 	j.Region = region
 	j.Priotiry, j.Queue = paijob.Spec.Priotiry, paijob.Spec.QueueName
+	j.Config.Paused = paijob.Spec.Paused
+	j.Config.Priotiry, j.Config.Queue = paijob.Spec.Priotiry, paijob.Spec.QueueName
 	j.Status = JobStatus(paijob.Status)
 	j.Config.Roles = []JobRole{}
-
 	for _, r := range paijob.Spec.Roles {
 		role := JobRole{
 			Name:         r.Name,
@@ -123,7 +132,10 @@ func (j *Job) From(paijob *paiv1beta1.Job, region string) {
 }
 
 type JobConfig struct {
-	Roles []JobRole `json:"roles,omitempty"`
+	Priotiry string    `json:"priority"`
+	Queue    string    `json:"queue"`
+	Paused   bool      `json:"paused"`
+	Roles    []JobRole `json:"roles,omitempty"`
 }
 
 type JobStatus paiv1beta1.JobStatus
@@ -188,9 +200,6 @@ func (m *CoreService) CreateJob(ctx context.Context, region string, tenant strin
 	}); err != nil {
 		return err
 	}
-	if err := cli.Create(ctx, paijob); err != nil {
-		return err
-	}
 	return nil
 }
 
@@ -232,6 +241,20 @@ func (m *CoreService) applyJobOutPut(
 	return nil
 }
 
+func (m *CoreService) removeJobOutPut(
+	ctx context.Context, cli client.Client, region string, tenant string, job *Job,
+) error {
+	ss := &StorageSet{
+		Base:   Base{Name: job.Name},
+		Kind:   StorageSetKindOutput,
+		Region: region,
+		Tenant: tenant,
+	}
+	paiss := &paiv1beta1.StorageSet{}
+	ss.To(paiss, m.options.Namespace)
+	return client.IgnoreNotFound(cli.Delete(ctx, paiss))
+}
+
 func (m *CoreService) GetJob(ctx context.Context, region string, tenant string, name string) (*Job, error) {
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
@@ -253,8 +276,12 @@ func (m *CoreService) DeleteJob(ctx context.Context, region string, tenant strin
 	if err != nil {
 		return err
 	}
+	job := &Job{Base: Base{Name: name}, Region: region, Tenant: tenant}
+	if err := m.removeJobOutPut(ctx, cli, region, tenant, job); err != nil {
+		return err
+	}
 	paijob := &paiv1beta1.Job{}
-	Job{Base: Base{Name: name}, Region: region, Tenant: tenant}.To(paijob, m.options.Namespace)
+	job.To(paijob, m.options.Namespace)
 	return client.IgnoreNotFound(cli.Delete(ctx, paijob))
 }
 

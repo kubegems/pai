@@ -14,5 +14,20 @@ spec:
     storageClasses: [] # optional, default is empty
     controller:
       provisioner: true
-
+    image:
+      # repository: juicedata/juicefs-csi-driver
+      {{ include "common.images.repository" ( dict "registry" "docker.io"  "repository" "juicedata/juicefs-csi-driver" "context" .) }}
+    defaultMountImage:
+      # ce: juicedata/mount:ce-v1.0.4
+      {{ include "common.images.repository" ( dict "key" "ce" "registry" "docker.io" "repository" "juicedata/mount" "tag" "ce-v1.0.4" "context" .) }}
+    sidecars:
+      livenessProbeImage:
+        # repository: quay.io/k8scsi/livenessprobe
+        {{ include "common.images.repository" ( dict "registry" "quay.io" "repository" "k8scsi/livenessprobe" "context" .) }}
+      nodeDriverRegistrarImage:
+        # repository: quay.io/k8scsi/csi-node-driver-registrar
+        {{ include "common.images.repository" ( dict "registry" "quay.io" "repository" "k8scsi/csi-node-driver-registrar" "context" .) }}
+      csiProvisionerImage:
+        # repository: quay.io/k8scsi/csi-provisioner
+        {{ include "common.images.repository" ( dict "registry" "quay.io" "repository" "k8scsi/csi-provisioner" "context" .) }}
 {{- end -}}

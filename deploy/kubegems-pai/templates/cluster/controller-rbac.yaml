@@ -37,6 +37,13 @@ rules:
     verbs:
       - '*'
   - apiGroups:
+      - 'batch'
+    resources:
+      - 'jobs'
+      - 'cronjobs'
+    verbs:
+      - '*'
+  - apiGroups:
       - 'networking.k8s.io'
     resources:
       - 'ingresses'

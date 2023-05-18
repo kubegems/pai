@@ -15,7 +15,12 @@ spec:
     singular: job
   scope: Namespaced
   versions:
-  - name: v1beta1
+  - additionalPrinterColumns:
+    - description: Job phase
+      jsonPath: .status.state.phase
+      name: Phase
+      type: string
+    name: v1beta1
     schema:
       openAPIV3Schema:
         properties:

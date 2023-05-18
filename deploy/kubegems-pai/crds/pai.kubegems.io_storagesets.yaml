@@ -43,11 +43,47 @@ spec:
                 additionalProperties:
                   type: string
                 type: object
+              downloaders:
+                items:
+                  properties:
+                    config:
+                      additionalProperties:
+                        type: string
+                      type: object
+                    kind:
+                      type: string
+                    name:
+                      type: string
+                  type: object
+                type: array
               kind:
+                default: PersistentVolumeClaim
                 type: string
             type: object
           status:
             properties:
+              downloaderStates:
+                items:
+                  properties:
+                    completionTimestamp:
+                      format: date-time
+                      type: string
+                    config:
+                      additionalProperties:
+                        type: string
+                      type: object
+                    kind:
+                      default: Default
+                      type: string
+                    message:
+                      type: string
+                    name:
+                      type: string
+                    startTimestamp:
+                      format: date-time
+                      type: string
+                  type: object
+                type: array
               observedGeneration:
                 format: int64
                 type: integer
@@ -65,8 +101,13 @@ spec:
                     type: string
                 type: object
               state:
-                additionalProperties:
-                  type: string
+                properties:
+                  config:
+                    additionalProperties:
+                      type: string
+                    type: object
+                  kind:
+                    type: string
                 type: object
             type: object
         type: object

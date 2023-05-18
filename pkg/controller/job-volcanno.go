@@ -8,6 +8,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	v1 "k8s.io/api/core/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -15,6 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	batchv1alpha1 "volcano.sh/apis/pkg/apis/batch/v1alpha1"
+	busv1alpha1 "volcano.sh/apis/pkg/apis/bus/v1alpha1"
 	schedulingv1beta1 "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
 )
 
@@ -46,8 +48,12 @@ func (r *VolcanoJobProvider) Reconcile(ctx context.Context, req ctrl.Request) (c
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 	originaljob := job.DeepCopy()
-	if err := r.updateJobStatus(ctx, job, volcanoJob); err != nil {
+	checkNext, err := r.updateJobStatus(ctx, job, volcanoJob)
+	if err != nil {
 		return ctrl.Result{}, err
+	}
+	if checkNext {
+		job.Status.State.Phase = paiv1beta1.JobPhase(volcanoJob.Status.State.Phase)
 	}
 	if err := r.Client.Status().Patch(ctx, job, client.MergeFrom(originaljob)); err != nil {
 		return ctrl.Result{}, err
@@ -57,12 +63,15 @@ func (r *VolcanoJobProvider) Reconcile(ctx context.Context, req ctrl.Request) (c
 
 func (r *VolcanoJobProvider) updateJobStatus(
 	ctx context.Context, job *paiv1beta1.Job, volcanoJob *batchv1alpha1.Job,
-) error {
+) (bool, error) {
 	// check podgroup status
 	podgroup := &schedulingv1beta1.PodGroup{}
 	pgname := volcanoJob.Name + "-" + string(volcanoJob.UID)
 	if err := r.Client.Get(ctx, client.ObjectKey{Name: pgname, Namespace: job.Namespace}, podgroup); err != nil {
-		return client.IgnoreNotFound(err)
+		if !apierrors.IsNotFound(err) {
+			return false, err
+		}
+		return true, nil
 	}
 	switch podgroup.Status.Phase {
 	case schedulingv1beta1.PodGroupPending:
@@ -80,11 +89,14 @@ func (r *VolcanoJobProvider) updateJobStatus(
 		job.Status.State.Phase = paiv1beta1.JobPhaseSucceeded
 	case schedulingv1beta1.PodGroupRunning:
 		job.Status.State.Phase = paiv1beta1.JobPhaseRunning
-		// check volcano job status
-		if volcanoJob.Status.State.Phase != batchv1alpha1.Running {
-			job.Status.State.Phase = paiv1beta1.JobPhase(volcanoJob.Status.State.Phase)
-		}
+
 	}
+	return false, nil
+}
+
+func (r *VolcanoJobProvider) updateJobStatusFromVJob(
+	ctx context.Context, job *paiv1beta1.Job, volcanoJob *batchv1alpha1.Job,
+) error {
 	return nil
 }
 
@@ -93,8 +105,20 @@ func (r *VolcanoJobProvider) SyncJob(ctx context.Context, job *paiv1beta1.Job) e
 	volcanojobname := job.Name
 	volcanoJob := &batchv1alpha1.Job{ObjectMeta: metav1.ObjectMeta{Name: volcanojobname, Namespace: job.Namespace}}
 	if job.Spec.Paused {
+		job.Status.State.Phase = paiv1beta1.JobPhasePaused
 		return client.IgnoreNotFound(r.Client.Delete(ctx, volcanoJob))
 	}
+
+	if err := r.Client.Get(ctx, client.ObjectKeyFromObject(volcanoJob), volcanoJob); err != nil {
+		if !apierrors.IsNotFound(err) {
+			return err
+		}
+		// not found, create a new one
+	} else {
+		// already exists, check if we need to update
+		return nil
+	}
+
 	if err := r.toVolcannoJob(ctx, volcanoJob, job); err != nil {
 		return err
 	}
@@ -140,12 +164,24 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 	}
 	vjob.Spec.Queue = queuename
 
+	// policy
+	vjob.Spec.Policies = []batchv1alpha1.LifecyclePolicy{{
+		Event:  busv1alpha1.PodEvictedEvent,
+		Action: busv1alpha1.RestartJobAction,
+	}}
+
 	// tasks
 	tasks := make([]batchv1alpha1.TaskSpec, 0, len(job.Spec.Roles))
 	for _, role := range job.Spec.Roles {
 		task := batchv1alpha1.TaskSpec{
 			Name:     role.Name,
 			Replicas: int32(role.Replicas),
+			Policies: []batchv1alpha1.LifecyclePolicy{
+				{
+					Event:  busv1alpha1.TaskCompletedEvent,
+					Action: busv1alpha1.CompleteJobAction,
+				},
+			},
 			Template: v1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{
 					Labels: JobRolePodLabel(job, role),
@@ -238,7 +274,7 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 			return err
 		}
 		switch ss.Spec.Kind {
-		case paiv1beta1.StorageProviderKindDefault, paiv1beta1.StorageProviderKindPersistentVolumeClaim:
+		case paiv1beta1.StorageProviderKindPersistentVolumeClaim:
 			pvcname := ss.Status.PersistentVolumeClaimName
 			if pvcname == "" {
 				return fmt.Errorf("storage set %s has no pvc ", ss.Name)
@@ -288,7 +324,9 @@ func (r *VolcanoJobProvider) applySku(ctx context.Context,
 		return nil
 	}
 	sku := &paiv1beta1.StockKeepingUnit{}
-	if err := r.Client.Get(ctx, client.ObjectKey{Name: role.StockKeepingUnitName, Namespace: job.Namespace}, sku); err != nil {
+	if err := r.Client.Get(ctx, client.ObjectKey{
+		Name: role.StockKeepingUnitName, Namespace: job.Namespace,
+	}, sku); err != nil {
 		return err
 	}
 	container := getContainer(task, role.Name)

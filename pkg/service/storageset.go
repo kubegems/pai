@@ -49,6 +49,18 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 	paiss.Spec.Capacity = s.Config.Capacity
 	if s.Kind == StorageSetKindCodeset {
 		paiss.Spec.Kind = paiv1beta1.StorageProviderKindGit
+	} else {
+		paiss.Spec.Kind = paiv1beta1.StorageProviderKindPersistentVolumeClaim
+		paiss.Spec.Downloaders = []paiv1beta1.StorageDownloader{
+			{
+				Name: "default",
+				Kind: paiv1beta1.StorageDownloaderKindDefault,
+				Config: paiv1beta1.StorageDownloaderConfig{
+					"image":  "busybox:latest",
+					"script": "echo 'DO NOT DELETEME' > DONT_DELETE_ME.txt",
+				},
+			},
+		}
 	}
 	paiss.Spec.Config = s.Config.Extra
 	labels := map[string]string{}

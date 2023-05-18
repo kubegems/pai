@@ -57,7 +57,7 @@ func UpdateStorageSetOnTenantUpdate(cli client.Client) handler.EventHandler {
 
 func (r *StorageSetReconciler) Sync(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
 	switch storageSet.Spec.Kind {
-	case paiv1beta1.StorageProviderKindDefault, paiv1beta1.StorageProviderKindPersistentVolumeClaim:
+	case paiv1beta1.StorageProviderKindPersistentVolumeClaim:
 		if err := r.applyStorageSetPvc(ctx, storageSet); err != nil {
 			return err
 		}

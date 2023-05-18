@@ -85,53 +85,23 @@ func Run(ctx context.Context, options *Options) error {
 
 func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 	cli := mgr.GetClient()
-	provider := NewJuiceFSStorageProvider(cli, "")
-	ssr := &StorageSetReconciler{
-		provider:     provider,
-		paiNamespace: options.Namespace,
-		Client:       cli,
-	}
-	if err := ssr.SetupWithManager(mgr); err != nil {
-		return err
-	}
-	tr := &TenantReconciler{
-		provider: provider,
-		Client:   cli,
-	}
-	if err := tr.SetupWithManager(mgr); err != nil {
-		return err
-	}
 
-	volcannoProvider := &VolcanoJobProvider{
-		Client: cli,
-	}
-	if err := volcannoProvider.SetupWithManager(mgr); err != nil {
-		return err
-	}
+	juicestorageprovider := NewJuiceFSStorageProvider(cli, "")
+	volcannoProvider := &VolcanoJobProvider{Client: cli}
 
-	jobr := &JobReconciler{
-		Client: cli,
-		NetworkProvider: &IngressNetworkProvider{
-			Client: cli,
-		},
-		JobProvider: volcannoProvider,
+	reconcilers := []SetupManager{
+		&StorageSetReconciler{provider: juicestorageprovider, paiNamespace: options.Namespace, Client: cli},
+		&TenantReconciler{provider: juicestorageprovider, Client: cli},
+		volcannoProvider,
+		&JobReconciler{Client: cli, NetworkProvider: &IngressNetworkProvider{Client: cli}, JobProvider: volcannoProvider},
+		&QueueReconciler{Client: cli},
+		&SkuReconciler{Client: cli},
+		&StorageSetDownloaderReconciler{Client: cli},
 	}
-	if err := jobr.SetupWithManager(mgr, options.Concurrent); err != nil {
-		return err
+	for _, r := range reconcilers {
+		if err := r.SetupWithManager(mgr); err != nil {
+			return err
+		}
 	}
-	qr := &QueueReconciler{
-		Client: cli,
-	}
-	if err := qr.SetupWithManager(mgr); err != nil {
-		return err
-	}
-
-	skur := &SkuReconciler{
-		Client: cli,
-	}
-	if err := skur.SetupWithManager(mgr); err != nil {
-		return err
-	}
-
 	return nil
 }

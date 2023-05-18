@@ -15,31 +15,71 @@ type StorageSet struct {
 	Spec   StorageSetSpec   `json:"spec,omitempty"`
 	Status StorageSetStatus `json:"status,omitempty"`
 }
+type StorageSetSpec struct {
+	StorageProvider `json:",inline"`
+	// +patchMergeKey=name
+	// +patchStrategy=merge
+	Downloaders []StorageDownloader `json:"downloaders,omitempty"`
+
+	Capacity resource.Quantity `json:"capacity,omitempty"` // Deprecated: use StorageProviderConfig instead
+}
+
+type StorageSetStatus struct {
+	State StorageProviderState `json:"state,omitempty"`
+
+	// +patchMergeKey=name
+	// +patchStrategy=merge
+	DownloaderStates []StorageDownloaderState `json:"downloaderStates,omitempty" patchStrategy:"merge" patchMergeKey:"name"`
+
+	ObservedGeneration        int64       `json:"observedGeneration,omitempty"`
+	PersistentVolumeClaimName string      `json:"persistentVolumeClaimName,omitempty"`
+	S3                        *S3Endpoint `json:"s3,omitempty"`
+}
 
 type StorageProviderKind string
 
 const (
-	StorageProviderKindDefault               StorageProviderKind = ""
 	StorageProviderKindPersistentVolumeClaim StorageProviderKind = "PersistentVolumeClaim"
 	StorageProviderKindGit                   StorageProviderKind = "Git"
 )
 
-type StorageSetSpec struct {
-	Kind     StorageProviderKind   `json:"kind,omitempty"`
-	Config   StorageProviderConfig `json:"config,omitempty"`
-	Capacity resource.Quantity     `json:"capacity,omitempty"` // allowed capacity
+type StorageProvider struct {
+	// +kubebuilder:default=PersistentVolumeClaim
+	Kind   StorageProviderKind   `json:"kind,omitempty"`
+	Config StorageProviderConfig `json:"config,omitempty"`
 }
 
 type StorageProviderConfig map[string]string
 
-type StorageSetStatus struct {
-	ObservedGeneration        int64                `json:"observedGeneration,omitempty"`
-	State                     StorageProviderState `json:"state,omitempty"`
-	PersistentVolumeClaimName string               `json:"persistentVolumeClaimName,omitempty"`
-	S3                        *S3Endpoint          `json:"s3,omitempty"`
+type StorageProviderState struct {
+	Kind   StorageProviderKind   `json:"kind,omitempty"`
+	Config StorageProviderConfig `json:"config,omitempty"`
 }
 
-type StorageProviderState map[string]string
+type StorageDownloader struct {
+	Name   string                  `json:"name,omitempty"`
+	Kind   StorageDownloaderKind   `json:"kind,omitempty"`
+	Config StorageDownloaderConfig `json:"config,omitempty"`
+}
+
+type StorageDownloaderKind string
+
+const (
+	StorageDownloaderKindDefault StorageDownloaderKind = "Default"
+)
+
+type StorageDownloaderConfig map[string]string
+
+type StorageDownloaderState struct {
+	Name string `json:"name,omitempty"`
+	// +kubebuilder:default=Default
+	Kind   StorageDownloaderKind   `json:"kind,omitempty"`
+	Config StorageDownloaderConfig `json:"config,omitempty"`
+
+	Message             string       `json:"message,omitempty"`
+	StartTimestamp      *metav1.Time `json:"startTimestamp,omitempty"`
+	CompletionTimestamp *metav1.Time `json:"completionTimestamp,omitempty"`
+}
 
 // +kubebuilder:object:root=true
 type StorageSetList struct {

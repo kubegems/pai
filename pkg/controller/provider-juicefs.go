@@ -87,6 +87,10 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 
 	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: ss.Name, Namespace: ss.Namespace}}
 	if _, err := controllerutil.CreateOrUpdate(ctx, p.Cli, pvc, func() error {
+		// set owner reference
+		if err := controllerutil.SetControllerReference(ss, pvc, p.Cli.Scheme()); err != nil {
+			return err
+		}
 		pvc.Spec.StorageClassName = pointer.String(p.TenantStorageClassName(tenantname))
 		pvc.Spec.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}
 		pvc.Spec.Resources.Requests = corev1.ResourceList{

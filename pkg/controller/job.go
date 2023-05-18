@@ -7,7 +7,6 @@ import (
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/controller"
 )
 
 const (
@@ -27,10 +26,9 @@ type JobReconciler struct {
 	JobProvider     JobProvider
 }
 
-func (r *JobReconciler) SetupWithManager(mgr ctrl.Manager, concurrent int) error {
+func (r *JobReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Job{}).
-		WithOptions(controller.Options{MaxConcurrentReconciles: concurrent}).
 		Complete(
 			NewBetterReconciler[*paiv1beta1.Job](r, JobFinalizer, mgr),
 		)
