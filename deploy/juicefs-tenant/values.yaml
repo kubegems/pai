@@ -94,3 +94,16 @@ gateway:
     requests:
       cpu: 100m
       memory: 128Mi
+
+serviceMonitor:
+  enabled: true
+  labels: {}
+  port: metrics
+  interval: 30s
+  scrapeTimeout: 5s
+  scheme: http
+  path: /metrics
+  relabelings: []
+  targetLabels: []
+  metricRelabelings: []
+  sampleLimit: 0

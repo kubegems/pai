@@ -3,7 +3,7 @@ appVersion: 0.0.0
 description: juicefs per tenant resources.
 home: kubegems.io
 keywords:
-  - kubegems
+  - kubegems-pai
 maintainers:
   - email: support@kubegems.io
     name: KubeGems
