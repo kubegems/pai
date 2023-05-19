@@ -15,6 +15,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
+const RawSKUName = "pai.kubegems.io/sku-raw-name"
+
 const MountOutPutPath = "/mnt/output"
 
 type Job struct {
@@ -66,6 +68,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 					StockKeepingUnitName: encodeToK8sName(r.SKU),
 					Image:                r.Image,
 					Command:              r.Command,
+					Annotations:          map[string]string{RawSKUName: r.SKU},
 					SHMSize:              r.SHMSize,
 					Env:                  r.Env,
 					Ports:                r.Ports,
@@ -90,7 +93,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 	}
 }
 
-func (j *Job) From(paijob *paiv1beta1.Job, region string) {
+func (j *Job) From(paijob *paiv1beta1.Job) {
 	j.Base.From(paijob)
 	if paijob.Labels != nil {
 		if tenant := paijob.Labels[pai.LabelTenant]; tenant != "" {
@@ -98,7 +101,6 @@ func (j *Job) From(paijob *paiv1beta1.Job, region string) {
 		}
 	}
 	j.Name = strings.TrimPrefix(paijob.Name, fmt.Sprintf("%s-", j.Tenant))
-	j.Region = region
 	j.Priotiry, j.Queue = paijob.Spec.Priotiry, paijob.Spec.QueueName
 	j.Config.Paused = paijob.Spec.Paused
 	j.Config.Priotiry, j.Config.Queue = paijob.Spec.Priotiry, paijob.Spec.QueueName
@@ -118,14 +120,23 @@ func (j *Job) From(paijob *paiv1beta1.Job, region string) {
 			VolumeMountSets: func() []VolumeMountSet {
 				sets := []VolumeMountSet{}
 				for _, ss := range r.Mounts {
-					sets = append(sets, VolumeMountSet{
-						Name:       ss.Name,
-						Kind:       StorageSetKind(""),
-						TargetPath: ss.Path,
-					})
+					set := VolumeMountSet{Name: ss.Name, TargetPath: ss.Path}
+					if i := strings.IndexRune(set.Name, '-'); i != -1 {
+						set.Kind = StorageSetKind(set.Name[:i])
+						set.Name = set.Name[i+1:]
+					}
+					if j.Tenant != "" {
+						set.Name = strings.TrimPrefix(set.Name, j.Tenant+"-")
+					}
+					sets = append(sets, set)
 				}
 				return sets
 			}(),
+		}
+		if ano := r.Annotations; ano != nil {
+			if skuraw := r.Annotations[RawSKUName]; skuraw != "" {
+				role.SKU = skuraw
+			}
 		}
 		j.Config.Roles = append(j.Config.Roles, role)
 	}
@@ -155,9 +166,9 @@ type JobRole struct {
 
 type VolumeMountSet struct {
 	// 数据卷类型 codeset dataset modeset
-	Kind       StorageSetKind `json:"kind,omitempty" validate:"required,oneof='codeset dataset modelset workspace'"`
-	Name       string         `json:"name,omitempty" validate:"required,gt=3,lt=20"`    // 数据卷名字
-	TargetPath string         `json:"targetPath,omitempty" validate:"required,dirpath"` // 挂载路径
+	Kind       StorageSetKind `json:"kind" validate:"required,oneof='codeset dataset modelset workspace'"`
+	Name       string         `json:"name" validate:"required,gt=3,lt=20"`    // 数据卷名字
+	TargetPath string         `json:"targetPath" validate:"required,dirpath"` // 挂载路径
 }
 
 func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, search string) ([]*Job, error) {
@@ -176,8 +187,8 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 	}
 	list := []*Job{}
 	for _, item := range joblist.Items {
-		job := Job{Tenant: tenant}
-		job.From(&item, region)
+		job := Job{Tenant: tenant, Region: region}
+		job.From(&item)
 		list = append(list, &job)
 	}
 	return list, nil
@@ -267,7 +278,7 @@ func (m *CoreService) GetJob(ctx context.Context, region string, tenant string, 
 	if err := cli.Get(ctx, client.ObjectKeyFromObject(paijob), paijob); err != nil {
 		return nil, err
 	}
-	job.From(paijob, region)
+	job.From(paijob)
 	return job, nil
 }
 
