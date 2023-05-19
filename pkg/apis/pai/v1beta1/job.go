@@ -28,6 +28,8 @@ type JobSpec struct {
 
 type JobRole struct {
 	Name                 string            `json:"name,omitempty"`
+	Annotations          map[string]string `json:"annotations,omitempty"`
+	Labels               map[string]string `json:"labels,omitempty"`
 	Image                string            `json:"image,omitempty"`
 	Replicas             int64             `json:"replicas,omitempty"`
 	StockKeepingUnitName string            `json:"stockKeepingUnitName,omitempty"`

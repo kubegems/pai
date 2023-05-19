@@ -37,16 +37,12 @@ spec:
             properties:
               message:
                 type: string
-              s3:
+              state:
                 properties:
-                  accessKey:
-                    type: string
-                  bucket:
-                    type: string
-                  endpoint:
-                    type: string
-                  secretKey:
-                    type: string
+                  status:
+                    additionalProperties:
+                      type: string
+                    type: object
                 type: object
             type: object
         type: object

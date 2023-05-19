@@ -10,55 +10,36 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/pointer"
+	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/handler"
-	"sigs.k8s.io/controller-runtime/pkg/source"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 )
 
-type StorageSetDownloaderReconciler struct {
-	Client client.Client
+func (r *StorageSetReconciler) UpdateByJobStatucChanges() predicate.Predicate {
+	return predicate.Funcs{
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			cur, ok := e.ObjectNew.(*batchv1.Job)
+			if !ok {
+				return false
+			}
+			if cur.DeletionTimestamp != nil {
+				return false
+			}
+			// only care about the job reach a terminal state
+			// or cause (client cache not refreshed) storageset reconciler (re)create same job at a short time
+			if cur.Status.Succeeded > 0 || cur.Status.Failed > 0 || !cur.Status.CompletionTime.IsZero() {
+				return true
+			}
+			return false
+		},
+	}
 }
 
-func (r *StorageSetDownloaderReconciler) SetupWithManager(mgr ctrl.Manager) error {
-	return ctrl.NewControllerManagedBy(mgr).
-		// watch StorageSet changes but only patch status
-		For(&paiv1beta1.StorageSet{}).
-		Watches(&source.Kind{Type: &batchv1.Job{}},
-			&handler.EnqueueRequestForOwner{OwnerType: &paiv1beta1.StorageSet{}, IsController: true}).
-		Complete(r)
-}
-
-func (r *StorageSetDownloaderReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	log := ctrl.LoggerFrom(ctx)
-
-	log.Info("Reconciling StorageSetDownloader", "name", req.NamespacedName)
-	defer log.Info("Reconcile StorageSetDownloader done", "name", req.NamespacedName)
-
-	storageSet := &paiv1beta1.StorageSet{}
-	if err := r.Client.Get(ctx, req.NamespacedName, storageSet); err != nil {
-		return ctrl.Result{}, client.IgnoreNotFound(err)
-	}
-	if storageSet.DeletionTimestamp != nil {
-		return ctrl.Result{}, nil
-	}
-	if len(storageSet.Spec.Downloaders) == 0 {
-		return ctrl.Result{}, nil
-	}
-	original := storageSet.DeepCopy()
-	err := r.SyncDownloaders(ctx, storageSet)
-	// patch status
-	if err := r.Client.Status().Patch(ctx, storageSet, client.MergeFrom(original)); err != nil {
-		log.Error(err, "failed to patch status")
-	}
-	return ctrl.Result{}, err
-}
-
-func (r *StorageSetDownloaderReconciler) SyncDownloaders(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
-	if storageSet.Spec.Kind != paiv1beta1.StorageProviderKindPersistentVolumeClaim {
-		return nil
-	}
+func (r *StorageSetReconciler) SyncDownloaders(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
 	for i := range storageSet.Spec.Downloaders {
 		downloader := &storageSet.Spec.Downloaders[i]
 		state := r.getState(downloader.Name, &storageSet.Status)
@@ -71,7 +52,7 @@ func (r *StorageSetDownloaderReconciler) SyncDownloaders(ctx context.Context, st
 	return nil
 }
 
-func (r *StorageSetDownloaderReconciler) getState(
+func (r *StorageSetReconciler) getState(
 	name string, status *paiv1beta1.StorageSetStatus,
 ) *paiv1beta1.StorageDownloaderState {
 	for i := range status.DownloaderStates {
@@ -83,7 +64,7 @@ func (r *StorageSetDownloaderReconciler) getState(
 	return &status.DownloaderStates[len(status.DownloaderStates)-1]
 }
 
-func (r *StorageSetDownloaderReconciler) SyncDownloader(ctx context.Context,
+func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 	storageSet *paiv1beta1.StorageSet,
 	downloader *paiv1beta1.StorageDownloader,
 	state *paiv1beta1.StorageDownloaderState,
@@ -103,9 +84,7 @@ func (r *StorageSetDownloaderReconciler) SyncDownloader(ctx context.Context,
 			if job.DeletionTimestamp != nil {
 				return nil
 			}
-			if err := client.IgnoreNotFound(r.Client.Delete(ctx, job)); err != nil {
-				return err
-			}
+			return client.IgnoreNotFound(r.Client.Delete(ctx, job))
 		}
 		return r.CreateDownloaderJob(ctx, storageSet, downloader, job, state)
 	}
@@ -148,7 +127,7 @@ func nowPointer() *metav1.Time {
 	return &now
 }
 
-func (r *StorageSetDownloaderReconciler) CreateDownloaderJob(ctx context.Context,
+func (r *StorageSetReconciler) CreateDownloaderJob(ctx context.Context,
 	storageSet *paiv1beta1.StorageSet, downloader *paiv1beta1.StorageDownloader,
 	job *batchv1.Job, state *paiv1beta1.StorageDownloaderState,
 ) error {
@@ -162,12 +141,17 @@ func (r *StorageSetDownloaderReconciler) CreateDownloaderJob(ctx context.Context
 	}
 	maps.Copy(labels, storageSet.Labels)
 
+	annotations := map[string]string{
+		// https://kubernetes.io/docs/concepts/workloads/controllers/job/#job-tracking-with-finalizers
+		"batch.kubernetes.io/job-tracking": "true",
+	}
+	pai.MergeLabelsAnnotations(job, labels, annotations)
+
 	image := tryKeysDef("busybox", downloader.Config, "image", "docker")
 	workDir := tryKeysDef("/data", downloader.Config, "pwd", "workdir", "cwd")
 	script := tryKeysDef("true", downloader.Config, "command", "script", "shell")
-
-	job.Labels = labels
 	job.Spec = batchv1.JobSpec{
+		TTLSecondsAfterFinished: pointer.Int32Ptr(0),
 		Template: corev1.PodTemplateSpec{
 			ObjectMeta: metav1.ObjectMeta{Labels: labels},
 			Spec: corev1.PodSpec{
@@ -194,9 +178,11 @@ func (r *StorageSetDownloaderReconciler) CreateDownloaderJob(ctx context.Context
 			},
 		},
 	}
-	if err := r.Client.Create(ctx, job); err != nil {
+	if err := client.IgnoreAlreadyExists(r.Client.Create(ctx, job)); err != nil {
 		return err
 	}
+	state.Name = downloader.Name
+	state.Kind = downloader.Kind
 	state.Config = downloader.Config
 	state.StartTimestamp = nowPointer()
 	state.CompletionTimestamp = nil

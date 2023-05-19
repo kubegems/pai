@@ -17,7 +17,11 @@ type TenantSpec struct{}
 
 type TenantStatus struct {
 	Message string      `json:"message,omitempty"`
-	S3      *S3Endpoint `json:"s3,omitempty"`
+	State   TenantState `json:"state,omitempty"`
+}
+
+type TenantState struct {
+	Staus map[string]string `json:"status,omitempty"`
 }
 
 // +kubebuilder:object:root=true

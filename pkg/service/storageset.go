@@ -13,6 +13,7 @@ import (
 	"kubegems.io/kubegems/pkg/utils/httputil/response"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
+	"kubegems.io/pai/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
@@ -79,12 +80,18 @@ func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 	s.Name = SplitStorageSetName(string(s.Kind), s.Tenant, paiss.Name)
 	s.Config.Capacity = paiss.Spec.Capacity
 	s.Labels = paiss.Labels
-	if s3 := paiss.Status.S3; s3 != nil {
-		s.Status.Host = s3.Endpoint
-		s.Status.Username = s3.AccessKey
-		s.Status.Password = s3.SecretKey
-		s.Status.Bucket = s3.Bucket
+
+	s.Status.Host = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Endpoint)
+	s.Status.Username = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3AccessKey)
+	s.Status.Password = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3SecretKey)
+	s.Status.Bucket = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Bucket)
+}
+
+func getMapString(m map[string]string, k string) string {
+	if m == nil {
+		return ""
 	}
+	return m[k]
 }
 
 type StorageSetStatus struct {

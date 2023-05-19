@@ -47,6 +47,10 @@ spec:
               roles:
                 items:
                   properties:
+                    annotations:
+                      additionalProperties:
+                        type: string
+                      type: object
                     command:
                       items:
                         type: string
@@ -170,6 +174,10 @@ spec:
                       type: array
                     image:
                       type: string
+                    labels:
+                      additionalProperties:
+                        type: string
+                      type: object
                     mounts:
                       items:
                         properties:

@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 
+	batchv1 "k8s.io/api/batch/v1"
 	"k8s.io/client-go/util/workqueue"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -29,6 +31,11 @@ func (r *StorageSetReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.StorageSet{}).
 		Watches(&source.Kind{Type: &paiv1beta1.Tenant{}}, UpdateStorageSetOnTenantUpdate(mgr.GetClient())).
+		Watches(
+			&source.Kind{Type: &batchv1.Job{}},
+			&handler.EnqueueRequestForOwner{OwnerType: &paiv1beta1.StorageSet{}, IsController: true},
+			builder.WithPredicates(r.UpdateByJobStatucChanges()),
+		).
 		Complete(
 			NewBetterReconciler[*paiv1beta1.StorageSet](r, StorageSetFinalizer, mgr),
 		)
@@ -56,16 +63,19 @@ func UpdateStorageSetOnTenantUpdate(cli client.Client) handler.EventHandler {
 }
 
 func (r *StorageSetReconciler) Sync(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
+	storageSet.Status.State.Kind = storageSet.Spec.Kind
 	switch storageSet.Spec.Kind {
 	case paiv1beta1.StorageProviderKindPersistentVolumeClaim:
 		if err := r.applyStorageSetPvc(ctx, storageSet); err != nil {
+			return err
+		}
+		if err := r.applyPvcDownloaders(ctx, storageSet); err != nil {
 			return err
 		}
 	case paiv1beta1.StorageProviderKindGit:
 	default:
 		return fmt.Errorf("unknown storage provider kind %s", storageSet.Spec.Kind)
 	}
-	storageSet.Status.ObservedGeneration = storageSet.Generation
 	return nil
 }
 
@@ -82,4 +92,8 @@ func (r *StorageSetReconciler) applyStorageSetPvc(ctx context.Context, storageSe
 
 func (r *StorageSetReconciler) removeStorageSetPvc(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
 	return r.provider.RemoveStorageSet(ctx, storageSet)
+}
+
+func (r *StorageSetReconciler) applyPvcDownloaders(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
+	return r.SyncDownloaders(ctx, storageSet)
 }

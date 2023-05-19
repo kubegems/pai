@@ -29,11 +29,7 @@ type StorageSetStatus struct {
 
 	// +patchMergeKey=name
 	// +patchStrategy=merge
-	DownloaderStates []StorageDownloaderState `json:"downloaderStates,omitempty" patchStrategy:"merge" patchMergeKey:"name"`
-
-	ObservedGeneration        int64       `json:"observedGeneration,omitempty"`
-	PersistentVolumeClaimName string      `json:"persistentVolumeClaimName,omitempty"`
-	S3                        *S3Endpoint `json:"s3,omitempty"`
+	DownloaderStates []StorageDownloaderState `json:"downloaderStates,omitempty"`
 }
 
 type StorageProviderKind string
@@ -52,8 +48,8 @@ type StorageProvider struct {
 type StorageProviderConfig map[string]string
 
 type StorageProviderState struct {
-	Kind   StorageProviderKind   `json:"kind,omitempty"`
-	Config StorageProviderConfig `json:"config,omitempty"`
+	Kind   StorageProviderKind `json:"kind,omitempty"`
+	Status map[string]string   `json:"status,omitempty"`
 }
 
 type StorageDownloader struct {

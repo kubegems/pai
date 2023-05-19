@@ -84,30 +84,14 @@ spec:
                       type: string
                   type: object
                 type: array
-              observedGeneration:
-                format: int64
-                type: integer
-              persistentVolumeClaimName:
-                type: string
-              s3:
-                properties:
-                  accessKey:
-                    type: string
-                  bucket:
-                    type: string
-                  endpoint:
-                    type: string
-                  secretKey:
-                    type: string
-                type: object
               state:
                 properties:
-                  config:
+                  kind:
+                    type: string
+                  status:
                     additionalProperties:
                       type: string
                     type: object
-                  kind:
-                    type: string
                 type: object
             type: object
         type: object

@@ -53,3 +53,61 @@ func tryKeys(m map[string]string, keys ...string) string {
 	}
 	return ""
 }
+
+func randString(n int) string {
+	letters := []rune("abcdefghijklmnopqrstuvwxyz0123456789")
+	b := make([]rune, n)
+	for i := range b {
+		b[i] = letters[rand.Intn(len(letters))] //nolint:gosec
+	}
+	return string(b)
+}
+
+func getMapString(m map[string]string, key string) string {
+	if m == nil {
+		return ""
+	}
+	return m[key]
+}
+
+func getkey(kvs any, keys ...string) string {
+	ret := kvs
+	for _, k := range keys {
+		kvs, ok := ret.(map[string]any)
+		if !ok {
+			return ""
+		}
+		if v, ok := kvs[k]; ok {
+			ret = v
+		}
+	}
+	if ret == nil {
+		return ""
+	}
+	str, _ := ret.(string)
+	return str
+}
+
+func setKeyIfEmpty(into map[string]any, val string, path ...string) string {
+	for i, k := range path {
+		// last key
+		if i == len(path)-1 {
+			if exists, ok := into[k]; !ok || exists == "" {
+				into[k] = val
+				return val
+			} else {
+				str, _ := exists.(string)
+				return str
+			}
+		}
+		if _, ok := into[k]; !ok {
+			into[k] = map[string]any{}
+		}
+		exists, ok := into[k].(map[string]any)
+		if !ok {
+			return ""
+		}
+		into = exists
+	}
+	return ""
+}

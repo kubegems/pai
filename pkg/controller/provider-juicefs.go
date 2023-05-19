@@ -3,7 +3,6 @@ package controller
 import (
 	"context"
 	"fmt"
-	"math/rand"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -17,6 +16,14 @@ import (
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+)
+
+const (
+	StorageSetStatusKeyPersistentVolumeClaim = "pvc"
+	StorageSetStatusKeyS3Endpoint            = "s3.endpoint"
+	StorageSetStatusKeyS3AccessKey           = "s3.accessKey"
+	StorageSetStatusKeyS3SecretKey           = "s3.secretKey"
+	StorageSetStatusKeyS3Bucket              = "s3.bucket"
 )
 
 var DefaultStorageCapacity = resource.MustParse("10Gi")
@@ -50,7 +57,11 @@ func (p *JuiceFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1be
 	if err != nil {
 		return err
 	}
-	tenant.Status.S3 = s3
+	if tenant.Status.State.Staus == nil {
+		tenant.Status.State.Staus = make(map[string]string)
+	}
+	tenant.Status.State.Staus[StorageSetStatusKeyS3AccessKey] = s3.AccessKey
+	tenant.Status.State.Staus[StorageSetStatusKeyS3SecretKey] = s3.SecretKey
 	return nil
 }
 
@@ -105,7 +116,10 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 	}); err != nil {
 		return err
 	}
-	ss.Status.PersistentVolumeClaimName = pvc.Name
+	if ss.Status.State.Status == nil {
+		ss.Status.State.Status = map[string]string{}
+	}
+	ss.Status.State.Status[StorageSetStatusKeyPersistentVolumeClaim] = pvc.Name
 
 	sskind := IngressKindDataSet
 	if labels := ss.Labels; labels != nil {
@@ -124,20 +138,18 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 	if err != nil {
 		return err
 	}
-	ss.Status.S3 = &paiv1beta1.S3Endpoint{
-		Endpoint: meta.S3Addr,
-	}
-	if ts3 := tenant.Status.S3; ts3 != nil {
-		ss.Status.S3.AccessKey = ts3.AccessKey
-		ss.Status.S3.SecretKey = ts3.SecretKey
-		ss.Status.S3.Bucket = ss.Status.PersistentVolumeClaimName
-	}
+	ss.Status.State.Status[StorageSetStatusKeyS3Endpoint] = meta.S3Addr
+	ss.Status.State.Status[StorageSetStatusKeyS3AccessKey] = getMapString(
+		tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
+	ss.Status.State.Status[StorageSetStatusKeyS3SecretKey] = getMapString(
+		tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
+	ss.Status.State.Status[StorageSetStatusKeyS3Bucket] = pvc.Name
 	return nil
 }
 
 func (p *JuiceFSStorageProvider) RemoveStorageSet(ctx context.Context, ss *paiv1beta1.StorageSet) error {
-	if createdpvc := ss.Status.PersistentVolumeClaimName; createdpvc != "" {
-		pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: createdpvc, Namespace: ss.Namespace}}
+	if pvcname := getMapString(ss.Status.State.Status, StorageSetStatusKeyPersistentVolumeClaim); pvcname != "" {
+		pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: pvcname, Namespace: ss.Namespace}}
 		if err := client.IgnoreNotFound(p.Cli.Delete(ctx, pvc)); err != nil {
 			return err
 		}
@@ -178,9 +190,12 @@ type TenantStorageOptions struct {
 	S3Addr string `json:"s3addr,omitempty"`
 }
 
-func (m *StorageApplyer) applyPerTenantStorage(ctx context.Context,
-	tenant *paiv1beta1.Tenant,
-) (*paiv1beta1.S3Endpoint, error) {
+type S3Meta struct {
+	AccessKey string `json:"accessKey,omitempty"`
+	SecretKey string `json:"secretKey,omitempty"`
+}
+
+func (m *StorageApplyer) applyPerTenantStorage(ctx context.Context, tenant *paiv1beta1.Tenant) (*S3Meta, error) {
 	return m.applyJuiceFS(ctx, tenant)
 }
 
@@ -208,16 +223,16 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-
 	ingresshostname := IngressHost(sskind, ssname, basesetting.BaseHost)
 	ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: ssname, Namespace: m.namespace}}
-
 	if _, err = controllerutil.CreateOrUpdate(ctx, m.client, ingress, func() error {
 		pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
 			"nginx.ingress.kubernetes.io/proxy-body-size": "0",
-			// "nginx.ingress.kubernetes.io/app-root": fmt.Sprintf("/buckets/%s/browse/%s",
-			// 	TenantStorageClassName(tenantname), base64.StdEncoding.EncodeToString([]byte(ssname))),
+			"nginx.ingress.kubernetes.io/app-root":        fmt.Sprintf("/buckets/%s/browse", ssname),
+			"nginx.ingress.kubernetes.io/use-regex":       "true",
 		})
+		consolePathRegexp := fmt.Sprintf(
+			`/((.*(login|logout|session|png)|(static|styles).*)|(api/v1/)?buckets/%s(/.*)?)`, ssname)
 		if ingress.Spec.IngressClassName == nil {
 			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
 		}
@@ -232,52 +247,33 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 			HTTP: &networkingv1.HTTPIngressRuleValue{
 				Paths: []networkingv1.HTTPIngressPath{
 					{
-						Path:     "/",
+						Path:     consolePathRegexp,
 						PathType: &pt,
 						Backend: networkingv1.IngressBackend{
 							Service: &networkingv1.IngressServiceBackend{
 								Name: TenantGateWayName(tenantname),
-								Port: networkingv1.ServiceBackendPort{
-									Name: "console",
-								},
+								Port: networkingv1.ServiceBackendPort{Name: "console"},
+							},
+						},
+					},
+					{
+						Path:     "/" + ssname,
+						PathType: &pt,
+						Backend: networkingv1.IngressBackend{
+							Service: &networkingv1.IngressServiceBackend{
+								Name: TenantGateWayName(tenantname),
+								Port: networkingv1.ServiceBackendPort{Name: "http"},
 							},
 						},
 					},
 				},
 			},
 		}
-		addS3Host(ingress, ingresshostname, TenantGateWayName(tenantname))
 		return nil
 	}); err != nil {
 		return nil, err
 	}
 	return &TenantStorageOptions{S3Addr: JoinHostPort(ingresshostname, basesetting.BasePort)}, nil
-}
-
-func addS3Host(ingress *networkingv1.Ingress, basehostname string, svcname string) {
-	s3ingresshostname := "s3-" + basehostname
-	if len(ingress.Spec.Rules) == 1 {
-		ingress.Spec.Rules = append(ingress.Spec.Rules, networkingv1.IngressRule{})
-	}
-	ingress.Spec.Rules[1].Host = s3ingresshostname
-	ingress.Spec.Rules[1].IngressRuleValue = networkingv1.IngressRuleValue{
-		HTTP: &networkingv1.HTTPIngressRuleValue{
-			Paths: []networkingv1.HTTPIngressPath{
-				{
-					Path:     "/",
-					PathType: &pt,
-					Backend: networkingv1.IngressBackend{
-						Service: &networkingv1.IngressServiceBackend{
-							Name: svcname,
-							Port: networkingv1.ServiceBackendPort{
-								Name: "http",
-							},
-						},
-					},
-				},
-			},
-		},
-	}
 }
 
 func (m *StorageApplyer) removeStorageSetIngress(ctx context.Context, ssname string) error {
@@ -294,9 +290,7 @@ func TenantBucketName(tenant string) string {
 	return strings.ToLower("pai-" + tenant)
 }
 
-func (m *StorageApplyer) applyJuiceFS(ctx context.Context,
-	paitenant *paiv1beta1.Tenant,
-) (*paiv1beta1.S3Endpoint, error) {
+func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1.Tenant) (*S3Meta, error) {
 	tenantname := paitenant.Name
 	ak, sk := randS3AccessKey(), randS3SecretKey()
 
@@ -327,15 +321,12 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	return &paiv1beta1.S3Endpoint{AccessKey: ak, SecretKey: sk}, nil
+	return &S3Meta{AccessKey: ak, SecretKey: sk}, nil
 }
 
 const (
 	BaseSettingIngressHost      = "ingress.host"
 	BaseSettingIngressClassName = "ingress.className"
-	BaseSettingS3Addr           = "s3.endpoint"
-	BaseSettingS3AccessKey      = "s3.accessKey"
-	BaseSettingS3SecretKey      = "s3.secretKey"
 )
 
 func GetBaseStorageSettings(ctx context.Context, cli client.Client) (map[string]string, error) {
@@ -378,57 +369,6 @@ func randS3SecretKey() string {
 
 func randS3AccessKey() string {
 	return randString(16)
-}
-
-func randString(n int) string {
-	letters := []rune("abcdefghijklmnopqrstuvwxyz0123456789")
-	b := make([]rune, n)
-	for i := range b {
-		b[i] = letters[rand.Intn(len(letters))] //nolint:gosec
-	}
-	return string(b)
-}
-
-func getkey(kvs any, keys ...string) string {
-	ret := kvs
-	for _, k := range keys {
-		kvs, ok := ret.(map[string]any)
-		if !ok {
-			return ""
-		}
-		if v, ok := kvs[k]; ok {
-			ret = v
-		}
-	}
-	if ret == nil {
-		return ""
-	}
-	str, _ := ret.(string)
-	return str
-}
-
-func setKeyIfEmpty(into map[string]any, val string, path ...string) string {
-	for i, k := range path {
-		// last key
-		if i == len(path)-1 {
-			if exists, ok := into[k]; !ok || exists == "" {
-				into[k] = val
-				return val
-			} else {
-				str, _ := exists.(string)
-				return str
-			}
-		}
-		if _, ok := into[k]; !ok {
-			into[k] = map[string]any{}
-		}
-		exists, ok := into[k].(map[string]any)
-		if !ok {
-			return ""
-		}
-		into = exists
-	}
-	return ""
 }
 
 func TenantStorageClassName(tenant string) string {

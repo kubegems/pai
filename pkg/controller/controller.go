@@ -96,7 +96,6 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 		&JobReconciler{Client: cli, NetworkProvider: &IngressNetworkProvider{Client: cli}, JobProvider: volcannoProvider},
 		&QueueReconciler{Client: cli},
 		&SkuReconciler{Client: cli},
-		&StorageSetDownloaderReconciler{Client: cli},
 	}
 	for _, r := range reconcilers {
 		if err := r.SetupWithManager(mgr); err != nil {

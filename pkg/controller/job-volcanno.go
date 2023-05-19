@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"golang.org/x/exp/maps"
 	corev1 "k8s.io/api/core/v1"
 	v1 "k8s.io/api/core/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
@@ -16,7 +17,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	batchv1alpha1 "volcano.sh/apis/pkg/apis/batch/v1alpha1"
-	busv1alpha1 "volcano.sh/apis/pkg/apis/bus/v1alpha1"
 	schedulingv1beta1 "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
 )
 
@@ -89,7 +89,6 @@ func (r *VolcanoJobProvider) updateJobStatus(
 		job.Status.State.Phase = paiv1beta1.JobPhaseSucceeded
 	case schedulingv1beta1.PodGroupRunning:
 		job.Status.State.Phase = paiv1beta1.JobPhaseRunning
-
 	}
 	return false, nil
 }
@@ -164,29 +163,23 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 	}
 	vjob.Spec.Queue = queuename
 
-	// policy
-	vjob.Spec.Policies = []batchv1alpha1.LifecyclePolicy{{
-		Event:  busv1alpha1.PodEvictedEvent,
-		Action: busv1alpha1.RestartJobAction,
-	}}
-
 	// tasks
 	tasks := make([]batchv1alpha1.TaskSpec, 0, len(job.Spec.Roles))
 	for _, role := range job.Spec.Roles {
+		rolelabels := map[string]string{}
+		maps.Copy(rolelabels, job.Labels)
+		maps.Copy(rolelabels, JobRolePodLabel(job, role))
+
 		task := batchv1alpha1.TaskSpec{
 			Name:     role.Name,
 			Replicas: int32(role.Replicas),
-			Policies: []batchv1alpha1.LifecyclePolicy{
-				{
-					Event:  busv1alpha1.TaskCompletedEvent,
-					Action: busv1alpha1.CompleteJobAction,
-				},
-			},
 			Template: v1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{
-					Labels: JobRolePodLabel(job, role),
+					Labels:      rolelabels,
+					Annotations: role.Annotations,
 				},
 				Spec: v1.PodSpec{
+					RestartPolicy: v1.RestartPolicyOnFailure,
 					Containers: []v1.Container{
 						{
 							Name:    role.Name,
@@ -275,9 +268,9 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 		}
 		switch ss.Spec.Kind {
 		case paiv1beta1.StorageProviderKindPersistentVolumeClaim:
-			pvcname := ss.Status.PersistentVolumeClaimName
+			pvcname := getMapString(ss.Status.State.Status, StorageSetStatusKeyPersistentVolumeClaim)
 			if pvcname == "" {
-				return fmt.Errorf("storage set %s has no pvc ", ss.Name)
+				return fmt.Errorf("storage set %s has no pvc yet", ss.Name)
 			}
 			volumeSource.PersistentVolumeClaim = &v1.PersistentVolumeClaimVolumeSource{
 				ClaimName: pvcname, ReadOnly: vol.Readonly,
