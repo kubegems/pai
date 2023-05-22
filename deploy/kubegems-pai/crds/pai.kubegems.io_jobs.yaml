@@ -40,7 +40,7 @@ spec:
             properties:
               paused:
                 type: boolean
-              priotiry:
+              priorityName:
                 type: string
               queueName:
                 type: string

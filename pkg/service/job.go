@@ -20,13 +20,11 @@ const RawSKUName = "pai.kubegems.io/sku-raw-name"
 const MountOutPutPath = "/mnt/output"
 
 type Job struct {
-	Base     `json:",inline"`
-	Region   string    `json:"region"  validate:"required"`
-	Tenant   string    `json:"tenant"  validate:"required"`
-	Priotiry string    `json:"priority"  validate:"required"`
-	Queue    string    `json:"queue"  validate:"required"`
-	Config   JobConfig `json:"config"`
-	Status   JobStatus `json:"status"`
+	Base   `json:",inline"`
+	Region string    `json:"region"  validate:"required"`
+	Tenant string    `json:"tenant"  validate:"required"`
+	Config JobConfig `json:"config"`
+	Status JobStatus `json:"status"`
 }
 
 func (job *Job) GetName() string {
@@ -48,17 +46,10 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 		paijob.Labels = map[string]string{}
 	}
 	paijob.Labels[pai.LabelTenant] = j.Tenant
-	priority, queue := j.Priotiry, j.Queue
-	if priority == "" {
-		priority = j.Config.Priotiry
-	}
-	if queue == "" {
-		queue = j.Config.Queue
-	}
 	paijob.Spec = paiv1beta1.JobSpec{
-		Priotiry:  priority,
-		QueueName: queue,
-		Paused:    j.Config.Paused,
+		PriorityName: j.Config.Priority,
+		QueueName:    j.Config.Queue,
+		Paused:       j.Config.Paused,
 		Roles: func() []paiv1beta1.JobRole {
 			roles := []paiv1beta1.JobRole{}
 			for _, r := range j.Config.Roles {
@@ -101,9 +92,8 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 		}
 	}
 	j.Name = strings.TrimPrefix(paijob.Name, fmt.Sprintf("%s-", j.Tenant))
-	j.Priotiry, j.Queue = paijob.Spec.Priotiry, paijob.Spec.QueueName
 	j.Config.Paused = paijob.Spec.Paused
-	j.Config.Priotiry, j.Config.Queue = paijob.Spec.Priotiry, paijob.Spec.QueueName
+	j.Config.Priority, j.Config.Queue = paijob.Spec.PriorityName, paijob.Spec.QueueName
 	j.Status = JobStatus(paijob.Status)
 	j.Config.Roles = []JobRole{}
 	for _, r := range paijob.Spec.Roles {
@@ -143,25 +133,25 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 }
 
 type JobConfig struct {
-	Priotiry string    `json:"priority"`
+	Priority string    `json:"priority"`
 	Queue    string    `json:"queue"`
 	Paused   bool      `json:"paused"`
-	Roles    []JobRole `json:"roles,omitempty"`
+	Roles    []JobRole `json:"roles"`
 }
 
 type JobStatus paiv1beta1.JobStatus
 
 type JobRole struct {
-	Name            string                   `json:"name,omitempty"  validate:"required"`
-	Image           string                   `json:"image,omitempty"  validate:"required"`
-	Replicas        int64                    `json:"replicas,omitempty"  validate:"required"`
-	SKU             string                   `json:"sku,omitempty"  validate:"required"`
-	Env             []corev1.EnvVar          `json:"env,omitempty"`
-	Command         []string                 `json:"command,omitempty"  validate:"required"`
-	NodeSelector    map[string]string        `json:"nodeSelector,omitempty" `
-	VolumeMountSets []VolumeMountSet         `json:"volumeMountSets,omitempty"`
-	SHMSize         resource.Quantity        `json:"shmSize,omitempty"`
-	Ports           []paiv1beta1.JobSpecPort `json:"ports,omitempty"`
+	Name            string                   `json:"name"  validate:"required"`
+	Image           string                   `json:"image"  validate:"required"`
+	Replicas        int64                    `json:"replicas"  validate:"required"`
+	SKU             string                   `json:"sku"  validate:"required"`
+	Env             []corev1.EnvVar          `json:"env"`
+	Command         []string                 `json:"command"  validate:"required"`
+	NodeSelector    map[string]string        `json:"nodeSelector" `
+	VolumeMountSets []VolumeMountSet         `json:"volumeMountSets"`
+	SHMSize         resource.Quantity        `json:"shmSize"`
+	Ports           []paiv1beta1.JobSpecPort `json:"ports"`
 }
 
 type VolumeMountSet struct {
@@ -298,7 +288,7 @@ func (m *CoreService) DeleteJob(ctx context.Context, region string, tenant strin
 
 type JobVersion struct {
 	Base    `json:",inline"`
-	Version string `json:"version,omitempty"`
+	Version string `json:"version"`
 }
 
 func (m *CoreService) ListJobVersions(

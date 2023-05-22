@@ -19,11 +19,11 @@ type Job struct {
 }
 
 type JobSpec struct {
-	Paused    bool             `json:"paused,omitempty"`
-	TTL       *metav1.Duration `json:"ttl,omitempty"` // max time to live
-	Priotiry  string           `json:"priotiry,omitempty"`
-	QueueName string           `json:"queueName,omitempty"`
-	Roles     []JobRole        `json:"roles,omitempty"`
+	Paused       bool             `json:"paused,omitempty"`
+	TTL          *metav1.Duration `json:"ttl,omitempty"` // max time to live
+	PriorityName string           `json:"priorityName,omitempty"`
+	QueueName    string           `json:"queueName,omitempty"`
+	Roles        []JobRole        `json:"roles,omitempty"`
 }
 
 type JobRole struct {

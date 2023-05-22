@@ -150,7 +150,7 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 	vjob.Labels[pai.LabelGeneration] = strconv.Itoa(int(job.Generation))
 
 	// priority class
-	priorityClassName, err := r.convertPriorityClass(ctx, job.Spec.Priotiry)
+	priorityClassName, err := r.convertPriorityClass(ctx, job.Spec.PriorityName)
 	if err != nil {
 		return fmt.Errorf("invalid priority: %w", err)
 	}
