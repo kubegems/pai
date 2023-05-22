@@ -369,6 +369,13 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Parameters(
 								route.PathParameter("job", "job name")).
 							Response(Job{}),
+						route.PUT("/{job}").Doc("update job").
+							To(a.UpdateJob).
+							Parameters(
+								route.PathParameter("job", "job name"),
+								route.BodyParameter("job", Job{}),
+							).
+							Response(Job{}),
 						route.POST("/{job}:stop").Doc("stop job").
 							To(a.StopJob).
 							Parameters(

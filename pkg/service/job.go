@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -25,14 +24,6 @@ type Job struct {
 	Tenant string    `json:"tenant"  validate:"required"`
 	Config JobConfig `json:"config"`
 	Status JobStatus `json:"status"`
-}
-
-func (job *Job) GetName() string {
-	return job.Name
-}
-
-func (job *Job) GetCreationTimestamp() time.Time {
-	return job.CreatedAt
 }
 
 func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
@@ -161,7 +152,7 @@ type VolumeMountSet struct {
 	TargetPath string         `json:"targetPath" validate:"required,dirpath"` // 挂载路径
 }
 
-func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, search string) ([]*Job, error) {
+func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, search string) ([]Job, error) {
 	joblist := &paiv1beta1.JobList{}
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
@@ -175,16 +166,16 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 	); err != nil {
 		return nil, err
 	}
-	list := []*Job{}
+	list := []Job{}
 	for _, item := range joblist.Items {
 		job := Job{Tenant: tenant, Region: region}
 		job.From(&item)
-		list = append(list, &job)
+		list = append(list, job)
 	}
 	return list, nil
 }
 
-func (m *CoreService) CreateJob(ctx context.Context, region string, tenant string, job *Job) error {
+func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string, job *Job) error {
 	job.Region, job.Tenant = region, tenant
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
@@ -195,7 +186,7 @@ func (m *CoreService) CreateJob(ctx context.Context, region string, tenant strin
 	}
 	paijob := &paiv1beta1.Job{}
 	job.To(paijob, m.options.Namespace)
-	if _, err := controllerutil.CreateOrPatch(ctx, cli, paijob, func() error {
+	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paijob, func() error {
 		job.To(paijob, m.options.Namespace)
 		return nil
 	}); err != nil {

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"time"
+
 	"github.com/emicklei/go-restful/v3"
 	"kubegems.io/kubegems/pkg/utils/httputil/response"
 	"kubegems.io/pai/pkg/service"
@@ -17,7 +19,9 @@ func (a *API) ListJobs(req *restful.Request, resp *restful.Response) {
 		response.Error(resp, err)
 		return
 	}
-	page := response.PageObjectFromRequest(req.Request, jobs)
+	page := response.PageFromRequest(req.Request, jobs,
+		func(job Job) string { return job.Name },
+		func(job Job) time.Time { return job.CreatedAt })
 	response.OK(resp, page)
 }
 
@@ -29,7 +33,23 @@ func (a *API) CreateJob(req *restful.Request, resp *restful.Response) {
 		return
 	}
 	SetCreatorFromContext(req.Request.Context(), job)
-	if err := a.service.CreateJob(req.Request.Context(), region, tenant, job); err != nil {
+	if err := a.service.ApplyJob(req.Request.Context(), region, tenant, job); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, job)
+}
+
+func (a *API) UpdateJob(req *restful.Request, resp *restful.Response) {
+	region, tenant, jobname := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("job")
+	job := &Job{}
+	if err := ReadEntityWithValidate(req, job); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	job.Name = jobname
+	SetCreatorFromContext(req.Request.Context(), job)
+	if err := a.service.ApplyJob(req.Request.Context(), region, tenant, job); err != nil {
 		response.Error(resp, err)
 		return
 	}
