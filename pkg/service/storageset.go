@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/exp/maps"
 	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
 	"kubegems.io/library/rest/response"
@@ -44,10 +45,13 @@ type StorageSet struct {
 	Status      StorageSetStatus  `json:"status"`
 }
 
+func (s StorageSet) ObjectName() string {
+	return GenerateStorageSetName(string(s.Kind), s.Tenant, s.Name)
+}
+
 func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 	s.Base.To(paiss)
-	paiss.Name = GenerateStorageSetName(string(s.Kind), s.Tenant, s.Name)
-	paiss.Namespace = ns
+	paiss.Name, paiss.Namespace = s.ObjectName(), ns
 	paiss.Spec.Capacity = s.Config.Capacity
 	if s.Kind == StorageSetKindCodeset {
 		paiss.Spec.Kind = paiv1beta1.StorageProviderKindGit
@@ -166,8 +170,12 @@ func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet) error {
 	if err != nil {
 		return err
 	}
-	storageset := &paiv1beta1.StorageSet{}
-	ss.To(storageset, m.options.Namespace)
+	storageset := &paiv1beta1.StorageSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      ss.ObjectName(),
+			Namespace: m.options.Namespace,
+		},
+	}
 	if err := client.IgnoreNotFound(cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset)); err != nil {
 		return err
 	}
@@ -218,8 +226,12 @@ func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) err
 	if err != nil {
 		return err
 	}
-	storageset := &paiv1beta1.StorageSet{}
-	ss.To(storageset, m.options.Namespace)
+	storageset := &paiv1beta1.StorageSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      ss.ObjectName(),
+			Namespace: m.options.Namespace,
+		},
+	}
 	if _, err := controllerutil.CreateOrUpdate(ctx, cli, storageset, func() error {
 		ss.To(storageset, m.options.Namespace)
 		return nil
@@ -234,8 +246,12 @@ func removePaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) er
 	if err != nil {
 		return err
 	}
-	storageset := &paiv1beta1.StorageSet{}
-	ss.To(storageset, m.options.Namespace)
+	storageset := &paiv1beta1.StorageSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      ss.ObjectName(),
+			Namespace: m.options.Namespace,
+		},
+	}
 	return client.IgnoreNotFound(cli.Delete(ctx, storageset))
 }
 

@@ -46,12 +46,16 @@ func encodeToK8sName(in string) string {
 	return strings.ToLower(in)
 }
 
+func (b Base) ObjectName() string {
+	return encodeToK8sName(b.Name)
+}
+
 func (b *Base) To(obj client.Object) {
 	annotations := obj.GetAnnotations()
 	if annotations == nil {
 		annotations = map[string]string{}
 	}
-	encodename := encodeToK8sName(b.Name)
+	encodename := b.ObjectName()
 	if encodename != b.Name {
 		annotations[pai.AnnotationOriginalName] = b.Name
 	}

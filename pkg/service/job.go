@@ -26,12 +26,13 @@ type Job struct {
 	Status JobStatus `json:"status"`
 }
 
+func (j Job) ObjectName() string {
+	return fmt.Sprintf("%s-%s", j.Tenant, j.Name)
+}
+
 func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
-	GenerateJobName := func(tenant, name string) string {
-		return fmt.Sprintf("%s-%s", tenant, name)
-	}
 	j.Base.To(paijob)
-	paijob.Name = GenerateJobName(j.Tenant, j.Name)
+	paijob.Name = j.ObjectName()
 	paijob.Namespace = namespace
 	if paijob.Labels == nil {
 		paijob.Labels = map[string]string{}

@@ -8,6 +8,7 @@ import (
 	"golang.org/x/exp/maps"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -230,9 +231,13 @@ func (m *CoreService) DeleteRegionSKU(ctx context.Context, region, name string) 
 	if err != nil {
 		return err
 	}
-	paisku := &paiv1beta1.StockKeepingUnit{}
-	// use the converted name
-	SKU{Base: Base{Name: name}, Region: region}.To(paisku, m.options.Namespace)
+	sku := &SKU{Base: Base{Name: name}, Region: region}
+	paisku := &paiv1beta1.StockKeepingUnit{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      sku.ObjectName(),
+			Namespace: m.options.Namespace,
+		},
+	}
 	return client.IgnoreNotFound(cli.Delete(ctx, paisku))
 }
 
@@ -241,10 +246,13 @@ func (m *CoreService) GetRegionSKU(ctx context.Context, region, name string) (*S
 	if err != nil {
 		return nil, err
 	}
-	paisku := &paiv1beta1.StockKeepingUnit{}
-	// use the converted name
 	sku := &SKU{Base: Base{Name: name}, Region: region}
-	sku.To(paisku, m.options.Namespace)
+	paisku := &paiv1beta1.StockKeepingUnit{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      sku.ObjectName(),
+			Namespace: m.options.Namespace,
+		},
+	}
 	if err := cli.Get(ctx, client.ObjectKeyFromObject(paisku), paisku); err != nil {
 		return nil, err
 	}
@@ -262,8 +270,12 @@ func (m *CoreService) applyPaiSku(ctx context.Context, region string, sku *SKU) 
 	if err != nil {
 		return err
 	}
-	paisku := &paiv1beta1.StockKeepingUnit{}
-	sku.To(paisku, m.options.Namespace)
+	paisku := &paiv1beta1.StockKeepingUnit{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      sku.ObjectName(),
+			Namespace: m.options.Namespace,
+		},
+	}
 	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paisku, func() error {
 		sku.To(paisku, m.options.Namespace)
 		return nil
