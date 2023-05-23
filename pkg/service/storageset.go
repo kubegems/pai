@@ -35,12 +35,13 @@ const (
 type StorageSet struct {
 	Base `json:",inline"`
 	// FullName string              `json:"fullName"` // full name is pai storage set name
-	Kind   StorageSetKind    `json:"kind"`
-	Region string            `json:"region" validate:"required"`
-	Tenant string            `json:"tenant" validate:"required"`
-	Labels map[string]string `json:"labels"`
-	Config StorageSetConfig  `json:"config"`
-	Status StorageSetStatus  `json:"status"`
+	Kind        StorageSetKind    `json:"kind"`
+	Region      string            `json:"region" validate:"required"`
+	Tenant      string            `json:"tenant" validate:"required"`
+	Labels      map[string]string `json:"labels"`
+	Annotations map[string]string `json:"annotations"`
+	Config      StorageSetConfig  `json:"config"`
+	Status      StorageSetStatus  `json:"status"`
 }
 
 func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
@@ -70,7 +71,7 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 		pai.LabelTenant:         s.Tenant,
 		pai.LabelStorageSetKind: string(s.Kind),
 	})
-	pai.MergeLabelsAnnotations(paiss, labels, nil)
+	pai.MergeLabelsAnnotations(paiss, labels, s.Annotations)
 }
 
 func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
@@ -80,6 +81,7 @@ func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 	s.Name = SplitStorageSetName(string(s.Kind), s.Tenant, paiss.Name)
 	s.Config.Capacity = paiss.Spec.Capacity
 	s.Labels = paiss.Labels
+	s.Annotations = paiss.Annotations
 
 	s.Status.Host = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Endpoint)
 	s.Status.Username = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3AccessKey)
