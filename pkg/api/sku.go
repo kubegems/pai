@@ -1,11 +1,11 @@
 package api
 
 import (
+	"net/http"
 	"time"
 
-	"github.com/emicklei/go-restful/v3"
-	"kubegems.io/kubegems/pkg/utils/httputil/request"
-	"kubegems.io/kubegems/pkg/utils/httputil/response"
+	"kubegems.io/library/rest/request"
+	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
 )
 
@@ -14,10 +14,10 @@ type (
 	SKUClusterResources = service.SKUClusterResources
 )
 
-func (a *API) ListRegionSKUResources(req *restful.Request, resp *restful.Response) {
-	region := req.PathParameter("region")
-	gpuNames := request.Query(req.Request, "gpu-name", []string{})
-	resources, err := a.service.SumRegionNodesResources(req.Request.Context(), region, gpuNames...)
+func (a *API) ListRegionSKUResources(resp http.ResponseWriter, req *http.Request) {
+	region := request.Path(req, "region", "")
+	gpuNames := request.Query(req, "gpu-name", []string{})
+	resources, err := a.service.SumRegionNodesResources(req.Context(), region, gpuNames...)
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -25,9 +25,9 @@ func (a *API) ListRegionSKUResources(req *restful.Request, resp *restful.Respons
 	response.OK(resp, resources)
 }
 
-func (a *API) ListEnabledSkuInfos(req *restful.Request, resp *restful.Response) {
-	region := req.PathParameter("region")
-	list, err := a.service.ListEnabledSKU(req.Request.Context(), region)
+func (a *API) ListEnabledSkuInfos(resp http.ResponseWriter, req *http.Request) {
+	region := request.Path(req, "region", "")
+	list, err := a.service.ListEnabledSKU(req.Context(), region)
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -35,47 +35,47 @@ func (a *API) ListEnabledSkuInfos(req *restful.Request, resp *restful.Response) 
 	response.OK(resp, list)
 }
 
-func (a *API) ListRegionSKUs(req *restful.Request, resp *restful.Response) {
-	region := req.PathParameter("region")
-	filterdevices := request.Query(req.Request, "device-name", []string{})
-	list, err := a.service.ListSKUs(req.Request.Context(), region, filterdevices...)
+func (a *API) ListRegionSKUs(resp http.ResponseWriter, req *http.Request) {
+	region := request.Path(req, "region", "")
+	filterdevices := request.Query(req, "device-name", []string{})
+	list, err := a.service.ListSKUs(req.Context(), region, filterdevices...)
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	paged := response.PageFromRequest(req.Request, list,
+	paged := response.PageFromRequest(req, list,
 		func(item SKU) string { return item.Name },
 		func(item SKU) time.Time { return item.UpdatedAt })
 	response.OK(resp, paged)
 }
 
-func (a *API) CreateRegionSKU(req *restful.Request, resp *restful.Response) {
-	region := req.PathParameter("region")
+func (a *API) CreateRegionSKU(resp http.ResponseWriter, req *http.Request) {
+	region := request.Path(req, "region", "")
 	sku := &SKU{}
 	if err := ReadEntityWithValidateCtx(req, sku); err != nil {
 		response.Error(resp, err)
 		return
 	}
-	SetCreatorFromContext(req.Request.Context(), sku)
-	if err := a.service.CreateRegionSKU(req.Request.Context(), region, sku); err != nil {
+	SetCreatorFromContext(req.Context(), sku)
+	if err := a.service.CreateRegionSKU(req.Context(), region, sku); err != nil {
 		response.Error(resp, err)
 		return
 	}
 	response.OK(resp, sku)
 }
 
-func (a *API) DeleteRegionSKU(req *restful.Request, resp *restful.Response) {
-	region, name := req.PathParameter("region"), req.PathParameter("sku")
-	if err := a.service.DeleteRegionSKU(req.Request.Context(), region, name); err != nil {
+func (a *API) DeleteRegionSKU(resp http.ResponseWriter, req *http.Request) {
+	region, name := request.Path(req, "region", ""), request.Path(req, "sku", "")
+	if err := a.service.DeleteRegionSKU(req.Context(), region, name); err != nil {
 		response.Error(resp, err)
 		return
 	}
 	response.OK(resp, nil)
 }
 
-func (a *API) GetRegionSKU(req *restful.Request, resp *restful.Response) {
-	region, name := req.PathParameter("region"), req.PathParameter("sku")
-	sku, err := a.service.GetRegionSKU(req.Request.Context(), region, name)
+func (a *API) GetRegionSKU(resp http.ResponseWriter, req *http.Request) {
+	region, name := request.Path(req, "region", ""), request.Path(req, "sku", "")
+	sku, err := a.service.GetRegionSKU(req.Context(), region, name)
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -83,15 +83,15 @@ func (a *API) GetRegionSKU(req *restful.Request, resp *restful.Response) {
 	response.OK(resp, sku)
 }
 
-func (a *API) UpdateRegionSKU(req *restful.Request, resp *restful.Response) {
-	region, name := req.PathParameter("region"), req.PathParameter("sku")
+func (a *API) UpdateRegionSKU(resp http.ResponseWriter, req *http.Request) {
+	region, name := request.Path(req, "region", ""), request.Path(req, "sku", "")
 	sku := &SKU{}
 	if err := ReadEntityWithValidateCtx(req, sku); err != nil {
 		response.Error(resp, err)
 		return
 	}
 	sku.Name = name
-	if err := a.service.UpdateRegionSKU(req.Request.Context(), region, sku); err != nil {
+	if err := a.service.UpdateRegionSKU(req.Context(), region, sku); err != nil {
 		response.Error(resp, err)
 		return
 	}

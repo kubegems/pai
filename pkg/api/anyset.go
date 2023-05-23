@@ -2,147 +2,153 @@ package api
 
 import (
 	"fmt"
+	"net/http"
 	"time"
 
-	"github.com/emicklei/go-restful/v3"
 	"k8s.io/apimachinery/pkg/labels"
-	"kubegems.io/kubegems/pkg/utils/httputil/request"
-	"kubegems.io/kubegems/pkg/utils/httputil/response"
+	"kubegems.io/library/rest/request"
+	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
 )
 
 type CodeSet = service.StorageSet
 
-func (a *API) ListReginTenantCodeSets(req *restful.Request, resp *restful.Response) {
-	a.ListStorageSet(req, resp, service.StorageSetKindCodeset)
+func (a *API) ListReginTenantCodeSets(resp http.ResponseWriter, req *http.Request) {
+	a.ListStorageSet(resp, req, service.StorageSetKindCodeset)
 }
 
-func (a *API) CreateRegionTenantCodeSet(req *restful.Request, resp *restful.Response) {
-	a.ApplyStorageSet(req, resp, service.StorageSetKindCodeset)
+func (a *API) CreateRegionTenantCodeSet(resp http.ResponseWriter, req *http.Request) {
+	a.ApplyStorageSet(resp, req, service.StorageSetKindCodeset)
 }
 
-func (a *API) UpdateRegionTenantCodeSet(req *restful.Request, resp *restful.Response) {
-	a.ApplyStorageSet(req, resp, service.StorageSetKindCodeset)
+func (a *API) UpdateRegionTenantCodeSet(resp http.ResponseWriter, req *http.Request) {
+	a.ApplyStorageSet(resp, req, service.StorageSetKindCodeset)
 }
 
-func (a *API) GetRegionTenantCodeSet(req *restful.Request, resp *restful.Response) {
-	a.GetStorageSet(req, resp, service.StorageSetKindCodeset)
+func (a *API) GetRegionTenantCodeSet(resp http.ResponseWriter, req *http.Request) {
+	a.GetStorageSet(resp, req, service.StorageSetKindCodeset)
 }
 
-func (a *API) DeleteRegionTenantCodeSet(req *restful.Request, resp *restful.Response) {
-	a.DeleteStorageSet(req, resp, service.StorageSetKindCodeset)
+func (a *API) DeleteRegionTenantCodeSet(resp http.ResponseWriter, req *http.Request) {
+	a.DeleteStorageSet(resp, req, service.StorageSetKindCodeset)
 }
 
 type DataSet = service.StorageSet
 
-func (a *API) ListRegionTenantDataSets(req *restful.Request, resp *restful.Response) {
-	a.ListStorageSet(req, resp, service.StorageSetKindDataset)
+func (a *API) ListRegionTenantDataSets(resp http.ResponseWriter, req *http.Request) {
+	a.ListStorageSet(resp, req, service.StorageSetKindDataset)
 }
 
-func (a *API) CreateRegionTenantDataSet(req *restful.Request, resp *restful.Response) {
-	a.ApplyStorageSet(req, resp, service.StorageSetKindDataset)
+func (a *API) CreateRegionTenantDataSet(resp http.ResponseWriter, req *http.Request) {
+	a.ApplyStorageSet(resp, req, service.StorageSetKindDataset)
 }
 
-func (a *API) UpdateRegionTenantDataSet(req *restful.Request, resp *restful.Response) {
-	a.ApplyStorageSet(req, resp, service.StorageSetKindDataset)
+func (a *API) UpdateRegionTenantDataSet(resp http.ResponseWriter, req *http.Request) {
+	a.ApplyStorageSet(resp, req, service.StorageSetKindDataset)
 }
 
-func (a *API) GetRegionTenantDataSet(req *restful.Request, resp *restful.Response) {
-	a.GetStorageSet(req, resp, service.StorageSetKindDataset)
+func (a *API) GetRegionTenantDataSet(resp http.ResponseWriter, req *http.Request) {
+	a.GetStorageSet(resp, req, service.StorageSetKindDataset)
 }
 
-func (a *API) DeleteRegionTenantDataSet(req *restful.Request, resp *restful.Response) {
-	a.DeleteStorageSet(req, resp, service.StorageSetKindDataset)
+func (a *API) DeleteRegionTenantDataSet(resp http.ResponseWriter, req *http.Request) {
+	a.DeleteStorageSet(resp, req, service.StorageSetKindDataset)
 }
 
 type ModelSet = service.StorageSet
 
-func (a *API) ListRegionTenantModelSets(req *restful.Request, resp *restful.Response) {
-	a.ListStorageSet(req, resp, service.StorageSetKindModelset)
+func (a *API) ListRegionTenantModelSets(resp http.ResponseWriter, req *http.Request) {
+	a.ListStorageSet(resp, req, service.StorageSetKindModelset)
 }
 
-func (a *API) CreateRegionTenantModelSet(req *restful.Request, resp *restful.Response) {
-	a.ApplyStorageSet(req, resp, service.StorageSetKindModelset)
+func (a *API) CreateRegionTenantModelSet(resp http.ResponseWriter, req *http.Request) {
+	a.ApplyStorageSet(resp, req, service.StorageSetKindModelset)
 }
 
-func (a *API) UpdateRegionTenantModelSet(req *restful.Request, resp *restful.Response) {
-	a.ApplyStorageSet(req, resp, service.StorageSetKindModelset)
+func (a *API) UpdateRegionTenantModelSet(resp http.ResponseWriter, req *http.Request) {
+	a.ApplyStorageSet(resp, req, service.StorageSetKindModelset)
 }
 
-func (a *API) GetRegionTenantModelSet(req *restful.Request, resp *restful.Response) {
-	a.GetStorageSet(req, resp, service.StorageSetKindModelset)
+func (a *API) GetRegionTenantModelSet(resp http.ResponseWriter, req *http.Request) {
+	a.GetStorageSet(resp, req, service.StorageSetKindModelset)
 }
 
-func (a *API) DeleteRegionTenantModelSet(req *restful.Request, resp *restful.Response) {
-	a.DeleteStorageSet(req, resp, service.StorageSetKindModelset)
+func (a *API) DeleteRegionTenantModelSet(resp http.ResponseWriter, req *http.Request) {
+	a.DeleteStorageSet(resp, req, service.StorageSetKindModelset)
 }
 
 type Workspace = service.StorageSet
 
-func (a *API) ListWorkspaces(req *restful.Request, resp *restful.Response) {
-	a.ListStorageSet(req, resp, service.StorageSetKindWorkspace)
+func (a *API) ListWorkspaces(resp http.ResponseWriter, req *http.Request) {
+	a.ListStorageSet(resp, req, service.StorageSetKindWorkspace)
 }
 
-func (a *API) CreateWorkspace(req *restful.Request, resp *restful.Response) {
-	a.ApplyStorageSet(req, resp, service.StorageSetKindWorkspace)
+func (a *API) CreateWorkspace(resp http.ResponseWriter, req *http.Request) {
+	a.ApplyStorageSet(resp, req, service.StorageSetKindWorkspace)
 }
 
-func (a *API) UpdateWorkspace(req *restful.Request, resp *restful.Response) {
-	a.ApplyStorageSet(req, resp, service.StorageSetKindWorkspace)
+func (a *API) UpdateWorkspace(resp http.ResponseWriter, req *http.Request) {
+	a.ApplyStorageSet(resp, req, service.StorageSetKindWorkspace)
 }
 
-func (a *API) GetWorkspace(req *restful.Request, resp *restful.Response) {
-	a.GetStorageSet(req, resp, service.StorageSetKindWorkspace)
+func (a *API) GetWorkspace(resp http.ResponseWriter, req *http.Request) {
+	a.GetStorageSet(resp, req, service.StorageSetKindWorkspace)
 }
 
-func (a *API) DeleteWorkspace(req *restful.Request, resp *restful.Response) {
-	a.DeleteStorageSet(req, resp, service.StorageSetKindWorkspace)
+func (a *API) DeleteWorkspace(resp http.ResponseWriter, req *http.Request) {
+	a.DeleteStorageSet(resp, req, service.StorageSetKindWorkspace)
 }
 
-func (a *API) ListStorageSet(req *restful.Request, resp *restful.Response, kind service.StorageSetKind) {
-	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
-	labelSelector := request.Query(req.Request, "label-selector", labels.Everything().String())
+func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
+	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
+	labelSelector := request.Query(req, "label-selector", labels.Everything().String())
 	labelssel, err := labels.Parse(labelSelector)
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	list, err := a.service.ListStorageSet(req.Request.Context(), region, tenant, kind,
+	list, err := a.service.ListStorageSet(req.Context(), region, tenant, kind,
 		service.ListOptions{Selector: labelssel})
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	paged := response.PageFromRequest(req.Request, list,
+	paged := response.PageFromRequest(req, list,
 		func(item service.StorageSet) string { return item.Name },
 		func(item service.StorageSet) time.Time { return item.UpdatedAt })
 	response.OK(resp, paged)
 }
 
-func (a *API) GetStorageSet(req *restful.Request, resp *restful.Response, kind service.StorageSetKind) {
-	region, tenant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter(string(kind))
+func (a *API) GetStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
+	region, tenant, name := request.Path(req, "region", ""),
+		request.Path(req, "tenant", ""), request.Path(req, string(kind), "")
+
 	ss := &service.StorageSet{}
 	ss.Region, ss.Tenant, ss.Name, ss.Kind = region, tenant, name, kind
-	if err := a.service.GetStorageSet(req.Request.Context(), ss); err != nil {
+	if err := a.service.GetStorageSet(req.Context(), ss); err != nil {
 		response.Error(resp, err)
 		return
 	}
 	response.OK(resp, ss)
 }
 
-func (a *API) DeleteStorageSet(req *restful.Request, resp *restful.Response, kind service.StorageSetKind) {
-	region, tenant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter(string(kind))
+func (a *API) DeleteStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
+	region, tenant, name := request.Path(req, "region", ""),
+		request.Path(req, "tenant", ""), request.Path(req, string(kind), "")
+
 	ss := &service.StorageSet{}
 	ss.Region, ss.Tenant, ss.Name, ss.Kind = region, tenant, name, kind
-	if err := a.service.DeleteStorageSet(req.Request.Context(), ss); err != nil {
+	if err := a.service.DeleteStorageSet(req.Context(), ss); err != nil {
 		response.Error(resp, err)
 		return
 	}
 	response.OK(resp, "ok")
 }
 
-func (a *API) ApplyStorageSet(req *restful.Request, resp *restful.Response, kind service.StorageSetKind) {
-	region, tenant, name := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter(string(kind))
+func (a *API) ApplyStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
+	region, tenant, name := request.Path(req, "region", ""),
+		request.Path(req, "tenant", ""), request.Path(req, string(kind), "")
+
 	ss := &service.StorageSet{}
 	if err := ReadEntityWithValidateCtx(req, ss); err != nil {
 		response.Error(resp, err)
@@ -156,8 +162,8 @@ func (a *API) ApplyStorageSet(req *restful.Request, resp *restful.Response, kind
 		ss.Name = name
 	}
 	ss.Region, ss.Tenant, ss.Kind = region, tenant, kind
-	SetCreatorFromContext(req.Request.Context(), ss)
-	if err := a.service.ApplyStorageSet(req.Request.Context(), ss); err != nil {
+	SetCreatorFromContext(req.Context(), ss)
+	if err := a.service.ApplyStorageSet(req.Context(), ss); err != nil {
 		response.Error(resp, err)
 		return
 	}

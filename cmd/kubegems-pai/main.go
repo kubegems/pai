@@ -8,7 +8,7 @@ import (
 	"syscall"
 
 	"github.com/spf13/cobra"
-	"kubegems.io/kubegems/pkg/utils/config"
+	"kubegems.io/library/config"
 	"kubegems.io/pai/pkg/api"
 	"kubegems.io/pai/pkg/controller"
 	"kubegems.io/pai/pkg/node"

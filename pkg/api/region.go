@@ -1,8 +1,10 @@
 package api
 
 import (
-	"github.com/emicklei/go-restful/v3"
-	"kubegems.io/kubegems/pkg/utils/httputil/response"
+	"net/http"
+
+	"kubegems.io/library/rest/request"
+	"kubegems.io/library/rest/response"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/service"
 )
@@ -12,32 +14,32 @@ type (
 	RegionWithDetail = service.RegionWithDetail
 )
 
-func (a *API) ListRegions(req *restful.Request, resp *restful.Response) {
-	regions, err := a.service.ListRegions(req.Request.Context())
+func (a *API) ListRegions(w http.ResponseWriter, r *http.Request) {
+	regions, err := a.service.ListRegions(r.Context())
 	if err != nil {
-		response.Error(resp, err)
+		response.Error(w, err)
 		return
 	}
-	response.OK(resp, regions)
+	response.OK(w, regions)
 }
 
-func (a *API) CreateRegion(req *restful.Request, resp *restful.Response) {
+func (a *API) CreateRegion(resp http.ResponseWriter, req *http.Request) {
 	region := &Region{}
-	if err := ReadEntityWithValidate(req, region); err != nil {
+	if err := ReadEntityWithValidateCtx(req, region); err != nil {
 		response.Error(resp, err)
 		return
 	}
-	SetCreatorFromContext(req.Request.Context(), region)
-	if err := a.service.CreateRegion(req.Request.Context(), region); err != nil {
+	SetCreatorFromContext(req.Context(), region)
+	if err := a.service.CreateRegion(req.Context(), region); err != nil {
 		response.Error(resp, err)
 		return
 	}
 	response.OK(resp, region)
 }
 
-func (a *API) GetRegion(req *restful.Request, resp *restful.Response) {
-	name := req.PathParameter("region")
-	region, err := a.service.GetRegionWithDetails(req.Request.Context(), name)
+func (a *API) GetRegion(resp http.ResponseWriter, req *http.Request) {
+	name := request.Path(req, "region", "")
+	region, err := a.service.GetRegionWithDetails(req.Context(), name)
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -47,9 +49,9 @@ func (a *API) GetRegion(req *restful.Request, resp *restful.Response) {
 
 type RegionStatus = paiv1beta1.Tenant
 
-func (a *API) GetRegionTenantStatus(req *restful.Request, resp *restful.Response) {
-	region, tenant := req.PathParameter("region"), req.PathParameter("tenant")
-	ctx := req.Request.Context()
+func (a *API) GetRegionTenantStatus(resp http.ResponseWriter, req *http.Request) {
+	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
+	ctx := req.Context()
 
 	if err := a.service.CheckSync(ctx, region, tenant); err != nil {
 		response.Error(resp, err)

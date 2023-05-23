@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 
+	gormadapter "github.com/casbin/gorm-adapter/v3"
 	"github.com/go-logr/logr"
-	"kubegems.io/kubegems/pkg/log"
-	"kubegems.io/kubegems/pkg/utils/auth"
-	"kubegems.io/kubegems/pkg/utils/httputil/apiutil"
-	"kubegems.io/kubegems/pkg/utils/route"
-	"kubegems.io/kubegems/pkg/utils/system"
+	"golang.org/x/sync/errgroup"
+	liblog "kubegems.io/library/log"
+	libpprof "kubegems.io/library/pprof"
+	route "kubegems.io/library/rest/api"
+	"kubegems.io/library/rest/auth"
+	"kubegems.io/library/rest/filters"
+	"kubegems.io/library/rest/listen"
 	"kubegems.io/pai/pkg/service"
 	"kubegems.io/pai/pkg/storage"
 )
@@ -44,8 +47,9 @@ type Kubegems struct {
 	Token string `json:"token,omitempty" description:"kubegems token"`
 }
 
+// nolint: funlen
 func Run(ctx context.Context, options *Options) error {
-	ctx = logr.NewContext(ctx, log.LogrLogger)
+	ctx = logr.NewContext(ctx, liblog.Logger)
 	store, err := storage.NewGormStorage(ctx, options.Database)
 	if err != nil {
 		return fmt.Errorf("failed to create storage: %w", err)
@@ -59,12 +63,20 @@ func Run(ctx context.Context, options *Options) error {
 	api := NewAPI(service)
 
 	apiprefix := "/v1"
-	apihandler := apiutil.NewRestfulAPI(apiprefix, nil, []apiutil.RestModule{api})
+	restapi := route.NewAPI(route.APIOptions{Prefix: apiprefix})
+	restapi.RegisterModules(api)
+
+	// apihandler := apiutil.NewRestfulAPI(apiprefix, nil, []apiutil.RestModule{api})
+	apihandler := restapi.Handler()
 	handler := apihandler
 
 	// authz
 	if false {
-		permChecker, err := auth.NewCasbinPermissionChecker(ctx, gormdb)
+		casadapter, err := gormadapter.NewAdapterByDB(gormdb)
+		if err != nil {
+			return err
+		}
+		permChecker, err := auth.NewCasbinPermissionChecker(ctx, casadapter)
 		if err != nil {
 			return fmt.Errorf("create permission checker: %w", err)
 		}
@@ -87,14 +99,21 @@ func Run(ctx context.Context, options *Options) error {
 	}
 
 	// whitelist
-	whitelist := []string{
-		"/healthz",
-		"/v1/docs",
-	}
+	whitelist := []string{"/healthz", "/v1/docs"}
 	// on whitelist, goto apihandler directly
 	handler = auth.NewWhitelistMiddleware(whitelist, apihandler)(handler)
 
-	return system.ListenAndServeContext(ctx, options.Listen, nil, handler)
+	// cross origin
+	handler = filters.NewCORSFilter(handler)
+
+	eg := errgroup.Group{}
+	eg.Go(func() error {
+		return listen.ListenAndServeContext(ctx, options.Listen, nil, handler)
+	})
+	eg.Go(func() error {
+		return libpprof.Run(ctx)
+	})
+	return eg.Wait()
 }
 
 type API struct {

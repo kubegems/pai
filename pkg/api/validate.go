@@ -3,17 +3,18 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"reflect"
 	"regexp"
 	"strings"
 
-	"github.com/emicklei/go-restful/v3"
 	"github.com/go-playground/locales/en"
 	"github.com/go-playground/locales/zh"
 	httpext "github.com/go-playground/pkg/v5/net/http"
 	ut "github.com/go-playground/universal-translator"
 	"github.com/go-playground/validator/v10"
 	transzh "github.com/go-playground/validator/v10/translations/zh"
+	"kubegems.io/library/rest/request"
 )
 
 var (
@@ -57,25 +58,11 @@ func validateCtx(ctx context.Context, v any) error {
 	return validateIns.StructCtx(ctx, v)
 }
 
-func validate(v any) error {
-	return validateIns.Struct(v)
-}
-
-func ReadEntityWithValidate(req *restful.Request, v any) error {
-	if e := req.ReadEntity(v); e != nil {
+func ReadEntityWithValidateCtx(req *http.Request, v any) error {
+	if e := request.Body(req, v); e != nil {
 		return e
 	}
-	if e := validate(v); e != nil {
-		return TranslateErrors(req, e)
-	}
-	return nil
-}
-
-func ReadEntityWithValidateCtx(req *restful.Request, v any) error {
-	if e := req.ReadEntity(v); e != nil {
-		return e
-	}
-	if e := validateCtx(req.Request.Context(), v); e != nil {
+	if e := validateIns.StructCtx(req.Context(), v); e != nil {
 		return TranslateErrors(req, e)
 	}
 	return nil
@@ -88,7 +75,7 @@ func (fe FieldsError) Error() string {
 	return string(dt)
 }
 
-func TranslateErrors(req *restful.Request, err error) error {
+func TranslateErrors(req *http.Request, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -100,7 +87,7 @@ func TranslateErrors(req *restful.Request, err error) error {
 		return nil
 	}
 	ret := FieldsError{}
-	translator, _ := utrans.FindTranslator(httpext.AcceptedLanguages(req.Request)...)
+	translator, _ := utrans.FindTranslator(httpext.AcceptedLanguages(req)...)
 	for _, e := range errs {
 		ret[e.Field()] = e.Translate(translator)
 	}

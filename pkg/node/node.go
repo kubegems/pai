@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/go-logr/logr"
-	"kubegems.io/kubegems/pkg/log"
+	liblog "kubegems.io/library/log"
 )
 
 type Options struct {
@@ -18,7 +18,7 @@ func NewDefaultOptions() *Options {
 }
 
 func Run(ctx context.Context, options *Options) error {
-	ctx = logr.NewContext(ctx, log.LogrLogger)
+	ctx = logr.NewContext(ctx, liblog.Logger)
 	if err := RunNodeAnnotator(ctx, options.NodeName); err != nil {
 		return err
 	}

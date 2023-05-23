@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"kubegems.io/kubegems/pkg/utils/httputil/request"
+	"kubegems.io/library/rest/request"
 )
 
 type Storage interface {

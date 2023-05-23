@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 
-	"kubegems.io/kubegems/pkg/utils/auth"
+	"kubegems.io/library/rest/auth"
 	"kubegems.io/pai/pkg/service"
 )
 

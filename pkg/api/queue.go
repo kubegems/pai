@@ -1,16 +1,18 @@
 package api
 
 import (
-	"github.com/emicklei/go-restful/v3"
-	"kubegems.io/kubegems/pkg/utils/httputil/response"
+	"net/http"
+
+	"kubegems.io/library/rest/request"
+	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
 )
 
 type Queue = service.Queue
 
-func (a *API) ListQueues(req *restful.Request, resp *restful.Response) {
-	region := req.PathParameter("region")
-	queues, err := a.service.ListQueues(req.Request.Context(), region)
+func (a *API) ListQueues(resp http.ResponseWriter, req *http.Request) {
+	region := request.Path(req, "region", "")
+	queues, err := a.service.ListQueues(req.Context(), region)
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -18,27 +20,27 @@ func (a *API) ListQueues(req *restful.Request, resp *restful.Response) {
 	response.OK(resp, queues)
 }
 
-func (a *API) CreateUpdateQueue(req *restful.Request, resp *restful.Response) {
-	region, name := req.PathParameter("region"), req.PathParameter("queue")
+func (a *API) CreateUpdateQueue(resp http.ResponseWriter, req *http.Request) {
+	region, name := request.Path(req, "region", ""), request.Path(req, "queue", "")
 	queue := &Queue{}
 	if err := ReadEntityWithValidateCtx(req, queue); err != nil {
 		response.Error(resp, err)
 		return
 	}
-	SetCreatorFromContext(req.Request.Context(), queue)
+	SetCreatorFromContext(req.Context(), queue)
 	if name != "" {
 		queue.Name = name
 	}
-	if err := a.service.ApplyQueue(req.Request.Context(), region, queue.Name, queue); err != nil {
+	if err := a.service.ApplyQueue(req.Context(), region, queue.Name, queue); err != nil {
 		response.Error(resp, err)
 		return
 	}
 	response.OK(resp, queue)
 }
 
-func (a *API) GetRegionQueue(req *restful.Request, resp *restful.Response) {
-	region, name := req.PathParameter("region"), req.PathParameter("queue")
-	queue, err := a.service.GetQueue(req.Request.Context(), region, name)
+func (a *API) GetRegionQueue(resp http.ResponseWriter, req *http.Request) {
+	region, name := request.Path(req, "region", ""), request.Path(req, "queue", "")
+	queue, err := a.service.GetQueue(req.Context(), region, name)
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -46,9 +48,9 @@ func (a *API) GetRegionQueue(req *restful.Request, resp *restful.Response) {
 	response.OK(resp, queue)
 }
 
-func (a *API) DeleteRegionQueue(req *restful.Request, resp *restful.Response) {
-	region, name := req.PathParameter("region"), req.PathParameter("queue")
-	if err := a.service.DeleteQueue(req.Request.Context(), region, name); err != nil {
+func (a *API) DeleteRegionQueue(resp http.ResponseWriter, req *http.Request) {
+	region, name := request.Path(req, "region", ""), request.Path(req, "queue", "")
+	if err := a.service.DeleteQueue(req.Context(), region, name); err != nil {
 		response.Error(resp, err)
 		return
 	}

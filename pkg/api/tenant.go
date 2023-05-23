@@ -1,15 +1,17 @@
 package api
 
 import (
-	"github.com/emicklei/go-restful/v3"
-	"kubegems.io/kubegems/pkg/utils/httputil/response"
+	"net/http"
+
+	"kubegems.io/library/rest/request"
+	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
 )
 
 type Tenant = service.Tenant
 
-func (a *API) ListTenants(req *restful.Request, resp *restful.Response) {
-	tenants, err := a.service.ListTenants(req.Request.Context())
+func (a *API) ListTenants(resp http.ResponseWriter, req *http.Request) {
+	tenants, err := a.service.ListTenants(req.Context())
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -17,37 +19,37 @@ func (a *API) ListTenants(req *restful.Request, resp *restful.Response) {
 	response.OK(resp, tenants)
 }
 
-func (a *API) CreateTenant(req *restful.Request, resp *restful.Response) {
+func (a *API) CreateTenant(resp http.ResponseWriter, req *http.Request) {
 	tenant := &Tenant{}
 	if err := ReadEntityWithValidateCtx(req, tenant); err != nil {
 		response.Error(resp, err)
 		return
 	}
-	if err := a.service.CreateTenant(req.Request.Context(), tenant); err != nil {
+	if err := a.service.CreateTenant(req.Context(), tenant); err != nil {
 		response.Error(resp, err)
 		return
 	}
 	response.OK(resp, tenant)
 }
 
-func (a *API) UpdateTenant(req *restful.Request, resp *restful.Response) {
-	tenantname := req.PathParameter("tenant")
+func (a *API) UpdateTenant(resp http.ResponseWriter, req *http.Request) {
+	tenantname := request.Path(req, "tenant", "")
 	tenant := &Tenant{}
 	if err := ReadEntityWithValidateCtx(req, tenant); err != nil {
 		response.Error(resp, err)
 		return
 	}
 	tenant.Name = tenantname
-	if err := a.service.UpdateTenant(req.Request.Context(), tenant); err != nil {
+	if err := a.service.UpdateTenant(req.Context(), tenant); err != nil {
 		response.Error(resp, err)
 		return
 	}
 	response.OK(resp, tenant)
 }
 
-func (a *API) GetTenant(req *restful.Request, resp *restful.Response) {
-	tenantname := req.PathParameter("tenant")
-	tenant, err := a.service.GetTenant(req.Request.Context(), tenantname)
+func (a *API) GetTenant(resp http.ResponseWriter, req *http.Request) {
+	tenantname := request.Path(req, "tenant", "")
+	tenant, err := a.service.GetTenant(req.Context(), tenantname)
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -55,5 +57,5 @@ func (a *API) GetTenant(req *restful.Request, resp *restful.Response) {
 	response.OK(resp, tenant)
 }
 
-func (a *API) DeleteTenant(req *restful.Request, resp *restful.Response) {
+func (a *API) DeleteTenant(resp http.ResponseWriter, req *http.Request) {
 }

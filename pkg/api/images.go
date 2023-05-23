@@ -1,15 +1,17 @@
 package api
 
 import (
-	"github.com/emicklei/go-restful/v3"
-	"kubegems.io/kubegems/pkg/utils/httputil/response"
+	"net/http"
+
+	"kubegems.io/library/rest/request"
+	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
 )
 
 type Image = service.Image
 
-func (a *API) ListGlobalFrameworks(req *restful.Request, resp *restful.Response) {
-	list, err := a.service.ListPublicImages(req.Request.Context())
+func (a *API) ListGlobalFrameworks(resp http.ResponseWriter, req *http.Request) {
+	list, err := a.service.ListPublicImages(req.Context())
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -17,9 +19,9 @@ func (a *API) ListGlobalFrameworks(req *restful.Request, resp *restful.Response)
 	response.OK(resp, list)
 }
 
-func (a *API) ListTenantImages(req *restful.Request, resp *restful.Response) {
-	tenant := req.PathParameter("tenant")
-	list, err := a.service.ListImages(req.Request.Context(), tenant)
+func (a *API) ListTenantImages(resp http.ResponseWriter, req *http.Request) {
+	tenant := request.Path(req, "tenant", "")
+	list, err := a.service.ListImages(req.Context(), tenant)
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -27,24 +29,25 @@ func (a *API) ListTenantImages(req *restful.Request, resp *restful.Response) {
 	response.OK(resp, list)
 }
 
-func (a *API) CreateUpdateTenantImage(req *restful.Request, resp *restful.Response) {
-	tenant := req.PathParameter("tenant")
+func (a *API) CreateUpdateTenantImage(resp http.ResponseWriter, req *http.Request) {
+	tenant := request.Path(req, "tenant", "")
 	framework := &Image{}
-	if err := req.ReadEntity(framework); err != nil {
+
+	if err := request.Body(req, framework); err != nil {
 		response.Error(resp, err)
 		return
 	}
-	SetCreatorFromContext(req.Request.Context(), framework)
-	if err := a.service.ApplyImages(req.Request.Context(), tenant, framework); err != nil {
+	SetCreatorFromContext(req.Context(), framework)
+	if err := a.service.ApplyImages(req.Context(), tenant, framework); err != nil {
 		response.Error(resp, err)
 		return
 	}
 	response.OK(resp, framework)
 }
 
-func (a *API) DeleteTenantImage(req *restful.Request, resp *restful.Response) {
-	tenant, name := req.PathParameter("tenant"), req.PathParameter("name")
-	if err := a.service.DeleteImages(req.Request.Context(), tenant, name); err != nil {
+func (a *API) DeleteTenantImage(resp http.ResponseWriter, req *http.Request) {
+	tenant, name := request.Path(req, "tenant", ""), request.Path(req, "name", "")
+	if err := a.service.DeleteImages(req.Context(), tenant, name); err != nil {
 		response.Error(resp, err)
 		return
 	}
