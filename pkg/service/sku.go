@@ -28,24 +28,33 @@ type SKU struct {
 	Resources SKUResources `json:"resources" validate:"required"`
 	Config    SKUConfig    `json:"config"`
 	Enabled   bool         `json:"enabled"`
+	Kind      string       `json:"kind"` // "modeling", "training", "inference"
+	SoldOut   bool         `json:"soldOut"`
 }
 
 func (s SKU) To(paisku *paiv1beta1.StockKeepingUnit, ns string) {
 	s.Base.To(paisku)
 	paisku.Namespace = ns
 	paisku.Spec.Resources = s.Resources.PaiSKUResource()
-	pai.MergeLabelsAnnotations(paisku, map[string]string{LabelEnabled: strconv.FormatBool(s.Enabled)}, map[string]string{
-		AnnotationSkuConfig: func() string {
-			configstr, _ := json.Marshal(s.Config)
-			return string(configstr)
-		}(),
-	})
+	pai.MergeLabelsAnnotations(paisku,
+		map[string]string{
+			LabelEnabled: strconv.FormatBool(s.Enabled),
+			LabelJobKind: s.Kind,
+		}, map[string]string{
+			AnnotationSkuConfig: jsonstr(s.Config),
+		})
+}
+
+func jsonstr(v interface{}) string {
+	b, _ := json.Marshal(v)
+	return string(b)
 }
 
 func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
 	s.Base.From(paisku)
 	if labels := paisku.Labels; labels != nil {
 		s.Enabled, _ = strconv.ParseBool(labels[LabelEnabled])
+		s.Kind = labels[LabelJobKind]
 	}
 	for _, resource := range paisku.Spec.Resources {
 		s.Resources = append(s.Resources, SKUResource{
@@ -65,6 +74,7 @@ func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
 			_ = json.Unmarshal([]byte(configstr), &s.Config)
 		}
 	}
+	s.SoldOut = paisku.Status.SoldOut
 }
 
 type SKUResources []SKUResource
@@ -155,53 +165,35 @@ func (m *CoreService) SumRegionNodesResources(ctx context.Context,
 	}, nil
 }
 
-type SKUInfo struct {
-	Name      string       `json:"name,omitempty"`
-	Resources SKUResources `json:"resources,omitempty"`
-	Config    SKUConfig    `json:"config,omitempty"`
-	OnSale    bool         `json:"onSale"`
+type ListSKUOptions struct {
+	FilterDevices []string
+	Kind          JobKind
+	WithDisabled  bool
 }
 
-func (m *CoreService) ListEnabledSKU(ctx context.Context, region string) ([]SKUInfo, error) {
+func (m *CoreService) ListSKUs(ctx context.Context, region string, opts ListSKUOptions) ([]SKU, error) {
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return nil, err
 	}
-	list := &paiv1beta1.StockKeepingUnitList{}
-	if err := cli.List(ctx, list,
-		client.MatchingLabels{LabelEnabled: "true"},
-		client.InNamespace(m.options.Namespace)); err != nil {
-		return nil, err
+	listOpts := []client.ListOption{
+		client.InNamespace(m.options.Namespace),
 	}
-	ret := make([]SKUInfo, 0, len(list.Items))
-	for _, item := range list.Items {
-		sku := SKU{}
-		sku.From(&item)
-		ret = append(ret, SKUInfo{
-			Name:      sku.Name,
-			Resources: sku.Resources,
-			Config:    sku.Config,
-			OnSale:    !item.Status.SoldOut,
-		})
+	if !opts.WithDisabled {
+		listOpts = append(listOpts, client.MatchingLabels{LabelEnabled: "true"})
 	}
-	return ret, nil
-}
-
-func (m *CoreService) ListSKUs(ctx context.Context, region string, devicename ...string) ([]SKU, error) {
-	cli, err := m.c.ClientOf(region)
-	if err != nil {
-		return nil, err
+	if opts.Kind != "" {
+		listOpts = append(listOpts, client.MatchingLabels{LabelJobKind: string(opts.Kind)})
 	}
-
 	skulist := &paiv1beta1.StockKeepingUnitList{}
-	if err := cli.List(ctx, skulist,
-		client.InNamespace(m.options.Namespace)); err != nil {
+	if err := cli.List(ctx, skulist, listOpts...); err != nil {
 		return nil, err
 	}
 	list := []SKU{}
 	for _, item := range skulist.Items {
 		sku := SKU{Region: region}
 		sku.From(&item)
+		devicename := opts.FilterDevices
 		if len(devicename) != 0 && !SkuContains(sku.Resources, devicename) {
 			continue
 		}

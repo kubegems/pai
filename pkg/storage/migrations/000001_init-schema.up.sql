@@ -28,6 +28,8 @@ create table if not exists images (
     public tinyint(1) not null default 0,
     image varchar(255) not null,
     framework varchar(255),
+    kind varchar(10) not null,
+    config json, -- json config
     description varchar(255),
     creator varchar(64) not null,
     created_at timestamp,
@@ -35,6 +37,9 @@ create table if not exists images (
     primary key (name,tenant),
     foreign key (tenant) references tenants (name) on delete cascade
 );
+
+create index images_public on images (public);
+create index images_kind on images (kind);
 
 -- create audit_logs table
 create table if not exists audit_logs (

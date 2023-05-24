@@ -11,12 +11,22 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+
+
 type Base struct {
 	Name        string    `json:"name" validate:"required,gt=1,lt=20,hostname_rfc1123"`
 	Creator     string    `json:"creator"`
 	Description string    `json:"description"`
 	CreatedAt   time.Time `json:"createdAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+func (b Base) GetName() string {
+	return b.Name
+}
+
+func (b Base) GetTime() time.Time {
+	return b.CreatedAt
 }
 
 func (b *Base) SetCreator(username string) {

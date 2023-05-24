@@ -54,7 +54,7 @@ func init() {
 	RegisterCustomTranslations(zhtranslator, entranslator)
 }
 
-func validateCtx(ctx context.Context, v any) error {
+func Validate(ctx context.Context, v any) error {
 	return validateIns.StructCtx(ctx, v)
 }
 

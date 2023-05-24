@@ -7,12 +7,21 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
+
+const (
+	LabelJobKind            = "pai.kubegems.io/job-kind"
+	JobKindModeling JobKind = "modeling" // modeling
+	JobKindTraining JobKind = "training" // job
+)
+
+type JobKind string
 
 const RawSKUName = "pai.kubegems.io/sku-raw-name"
 
@@ -41,6 +50,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 	paijob.Spec = paiv1beta1.JobSpec{
 		PriorityName: j.Config.Priority,
 		QueueName:    j.Config.Queue,
+		TTL:          j.Config.TTL,
 		Paused:       j.Config.Paused,
 		Roles: func() []paiv1beta1.JobRole {
 			roles := []paiv1beta1.JobRole{}
@@ -86,6 +96,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 	j.Name = strings.TrimPrefix(paijob.Name, fmt.Sprintf("%s-", j.Tenant))
 	j.Config.Paused = paijob.Spec.Paused
 	j.Config.Priority, j.Config.Queue = paijob.Spec.PriorityName, paijob.Spec.QueueName
+	j.Config.TTL = paijob.Spec.TTL
 	j.Status = JobStatus(paijob.Status)
 	j.Config.Roles = []JobRole{}
 	for _, r := range paijob.Spec.Roles {
@@ -125,10 +136,11 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 }
 
 type JobConfig struct {
-	Priority string    `json:"priority"`
-	Queue    string    `json:"queue"`
-	Paused   bool      `json:"paused"`
-	Roles    []JobRole `json:"roles"`
+	Priority string           `json:"priority"`
+	Queue    string           `json:"queue"`
+	Paused   bool             `json:"paused"`
+	TTL      *metav1.Duration `json:"ttl"`
+	Roles    []JobRole        `json:"roles"`
 }
 
 type JobStatus paiv1beta1.JobStatus
@@ -153,17 +165,21 @@ type VolumeMountSet struct {
 	TargetPath string         `json:"targetPath" validate:"required,dirpath"` // 挂载路径
 }
 
-func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, search string) ([]Job, error) {
+func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, kind JobKind) ([]Job, error) {
 	joblist := &paiv1beta1.JobList{}
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return nil, err
 	}
+	labelselector := client.MatchingLabels{
+		pai.LabelTenant: tenant,
+	}
+	if kind != "" {
+		labelselector[LabelJobKind] = string(kind)
+	}
 	if err = cli.List(ctx, joblist,
 		client.InNamespace(m.options.Namespace),
-		client.MatchingLabels{
-			pai.LabelTenant: tenant,
-		},
+		labelselector,
 	); err != nil {
 		return nil, err
 	}
@@ -176,7 +192,7 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 	return list, nil
 }
 
-func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string, job *Job) error {
+func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string, job *Job, kind JobKind) error {
 	job.Region, job.Tenant = region, tenant
 	cli, err := m.c.ClientOf(region)
 	if err != nil {

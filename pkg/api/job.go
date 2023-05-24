@@ -1,133 +1,106 @@
 package api
 
 import (
+	"context"
 	"net/http"
-	"time"
 
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
 )
 
-type Job = service.Job
+type (
+	Job     = service.Job
+	JobKind = service.JobKind
+)
 
 func (a *API) ListJobs(resp http.ResponseWriter, req *http.Request) {
-	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
-	jobtype := request.Query(req, "type", "")
-
-	jobs, err := a.service.ListJobs(req.Context(), region, tenant, jobtype)
-	if err != nil {
-		response.Error(resp, err)
-		return
-	}
-	page := response.PageFromRequest(req, jobs,
-		func(job Job) string { return job.Name },
-		func(job Job) time.Time { return job.CreatedAt })
-	response.OK(resp, page)
+	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, _ string, kind JobKind) (any, error) {
+		list, err := a.service.ListJobs(ctx, region, tenant, kind)
+		if err != nil {
+			return nil, err
+		}
+		return PageBase(req, list), nil
+	})
 }
 
 func (a *API) CreateJob(resp http.ResponseWriter, req *http.Request) {
-	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
-
-	job := &Job{}
-	if err := ReadEntityWithValidateCtx(req, job); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	SetCreatorFromContext(req.Context(), job)
-	if err := a.service.ApplyJob(req.Context(), region, tenant, job); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, job)
+	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, _ string, kind JobKind) (any, error) {
+		job := &Job{}
+		if err := ReadEntityWithValidateCtx(req, job); err != nil {
+			return nil, err
+		}
+		SetCreatorFromContext(ctx, job)
+		if err := a.service.ApplyJob(ctx, region, tenant, job, kind); err != nil {
+			return nil, err
+		}
+		return job, nil
+	})
 }
 
 func (a *API) UpdateJob(resp http.ResponseWriter, req *http.Request) {
-	// region, tenant, jobname := req.PathParameter("region"), req.PathParameter("tenant"), req.PathParameter("job")
-	region, tenant, jobname := request.Path(req, "region", ""),
-		request.Path(req, "tenant", ""), request.Path(req, "job", "")
-	job := &Job{}
-	if err := ReadEntityWithValidateCtx(req, job); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	job.Name = jobname
-	SetCreatorFromContext(req.Context(), job)
-	if err := a.service.ApplyJob(req.Context(), region, tenant, job); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, job)
+	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, name string, kind JobKind) (any, error) {
+		job := &Job{}
+		if err := ReadEntityWithValidateCtx(req, job); err != nil {
+			return nil, err
+		}
+		job.Name = name
+		SetCreatorFromContext(ctx, job)
+		if err := a.service.ApplyJob(ctx, region, tenant, job, kind); err != nil {
+			return nil, err
+		}
+		return job, nil
+	})
 }
 
 func (a *API) GetJob(resp http.ResponseWriter, req *http.Request) {
-	region, tenant, job := request.Path(req, "region", ""),
-		request.Path(req, "tenant", ""), request.Path(req, "job", "")
-	jobobj, err := a.service.GetJob(req.Context(), region, tenant, job)
-	if err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, jobobj)
+	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, name string, kind JobKind) (any, error) {
+		return a.service.GetJob(ctx, region, tenant, name)
+	})
 }
 
 func (a *API) DeleteJob(resp http.ResponseWriter, req *http.Request) {
-	region, tenant, job := request.Path(req, "region", ""),
-		request.Path(req, "tenant", ""), request.Path(req, "job", "")
-	if err := a.service.DeleteJob(req.Context(), region, tenant, job); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, "ok")
+	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, name string, kind JobKind) (any, error) {
+		return nil, a.service.DeleteJob(ctx, region, tenant, name)
+	})
 }
 
 func (a *API) StartJob(resp http.ResponseWriter, req *http.Request) {
-	region, tenant, job := request.Path(req, "region", ""),
-		request.Path(req, "tenant", ""), request.Path(req, "job", "")
-	if err := a.service.SetJobPause(req.Context(), region, tenant, job, false); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, "ok")
+	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, name string, kind JobKind) (any, error) {
+		return nil, a.service.SetJobPause(ctx, region, tenant, name, false)
+	})
 }
 
 func (a *API) StopJob(resp http.ResponseWriter, req *http.Request) {
-	region, tenant, job := request.Path(req, "region", ""),
-		request.Path(req, "tenant", ""), request.Path(req, "job", "")
-	if err := a.service.SetJobPause(req.Context(), region, tenant, job, true); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, "ok")
-}
-
-type JobVersions = []service.JobVersion
-
-func (a *API) ListJobVersions(resp http.ResponseWriter, req *http.Request) {
-	region, tenant, job := request.Path(req, "region", ""),
-		request.Path(req, "tenant", ""), request.Path(req, "job", "")
-	ctx := req.Context()
-	versions, err := a.service.ListJobVersions(ctx, region, tenant, job)
-	if err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, versions)
+	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, name string, kind JobKind) (any, error) {
+		return nil, a.service.SetJobPause(ctx, region, tenant, name, true)
+	})
 }
 
 // jobs pods
 type JobPods = service.JobPods
 
 func (a *API) ListJobVersionPods(resp http.ResponseWriter, req *http.Request) {
-	region, tenant, job := request.Path(req, "region", ""),
-		request.Path(req, "tenant", ""), request.Path(req, "job", "")
-	version := request.Path(req, "version", "")
+	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, job string, kind JobKind) (any, error) {
+		version := request.Path(req, "version", "")
+		return a.service.ListJobVersionPods(ctx, region, tenant, job, version)
+	})
+}
 
-	ctx := req.Context()
-	pods, err := a.service.ListJobVersionPods(ctx, region, tenant, job, version)
+type JobProcessFunc func(ctx context.Context, region, tenant, name string, kind JobKind) (any, error)
+
+func (a *API) JobFunc(resp http.ResponseWriter, req *http.Request, fun JobProcessFunc) {
+	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
+	name := request.Path(req, "job", "")
+	kind := request.Query(req, "kind", "")
+	obj, err := fun(req.Context(), region, tenant, name, JobKind(kind))
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, pods)
+	if obj == nil {
+		response.OK(resp, "ok")
+	} else {
+		response.OK(resp, obj)
+	}
 }

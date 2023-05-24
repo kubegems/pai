@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"time"
 
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
@@ -25,28 +24,47 @@ func (a *API) ListRegionSKUResources(resp http.ResponseWriter, req *http.Request
 	response.OK(resp, resources)
 }
 
+type SKUInfo struct {
+	Name      string               `json:"name,omitempty"`
+	Resources service.SKUResources `json:"resources,omitempty"`
+	Config    service.SKUConfig    `json:"config,omitempty"`
+	OnSale    bool                 `json:"onSale"`
+}
+
 func (a *API) ListEnabledSkuInfos(resp http.ResponseWriter, req *http.Request) {
-	region := request.Path(req, "region", "")
-	list, err := a.service.ListEnabledSKU(req.Context(), region)
+	region, kind := request.Path(req, "region", ""), request.Query(req, "kind", "")
+	list, err := a.service.ListSKUs(req.Context(), region, service.ListSKUOptions{
+		Kind: service.JobKind(kind),
+	})
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, list)
+	ret := make([]SKUInfo, len(list))
+	for i, item := range list {
+		ret[i] = SKUInfo{
+			Name:      item.Name,
+			Resources: item.Resources,
+			Config:    item.Config,
+			OnSale:    !item.SoldOut,
+		}
+	}
+	response.OK(resp, ret)
 }
 
 func (a *API) ListRegionSKUs(resp http.ResponseWriter, req *http.Request) {
 	region := request.Path(req, "region", "")
 	filterdevices := request.Query(req, "device-name", []string{})
-	list, err := a.service.ListSKUs(req.Context(), region, filterdevices...)
+
+	list, err := a.service.ListSKUs(req.Context(), region, service.ListSKUOptions{
+		FilterDevices: filterdevices,
+		WithDisabled:  true,
+	})
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	paged := response.PageFromRequest(req, list,
-		func(item SKU) string { return item.Name },
-		func(item SKU) time.Time { return item.UpdatedAt })
-	response.OK(resp, paged)
+	response.OK(resp, PageBase(req, list))
 }
 
 func (a *API) CreateRegionSKU(resp http.ResponseWriter, req *http.Request) {

@@ -22,12 +22,12 @@ require (
 	gorm.io/driver/postgres v1.5.0
 	gorm.io/gorm v1.25.1
 	k8s.io/api v0.26.1
-	k8s.io/apimachinery v0.27.1
+	k8s.io/apimachinery v0.27.2
 	k8s.io/client-go v12.0.0+incompatible
 	k8s.io/component-helpers v0.23.6
 	k8s.io/utils v0.0.0-20230209194617-a36077c30491
 	kubegems.io/kubegems v1.23.11
-	kubegems.io/library v0.0.0-20230524024308-364399ae642d
+	kubegems.io/library v0.0.0-20230524095915-48001f01f4cf
 	sigs.k8s.io/controller-runtime v0.13.1
 	volcano.sh/apis v1.7.0
 )
@@ -107,10 +107,10 @@ require (
 	go.uber.org/multierr v1.8.0 // indirect
 	go.uber.org/zap v1.24.0 // indirect
 	golang.org/x/crypto v0.8.0 // indirect
-	golang.org/x/net v0.9.0 // indirect
+	golang.org/x/net v0.10.0 // indirect
 	golang.org/x/oauth2 v0.7.0 // indirect
-	golang.org/x/sys v0.7.0 // indirect
-	golang.org/x/term v0.7.0 // indirect
+	golang.org/x/sys v0.8.0 // indirect
+	golang.org/x/term v0.8.0 // indirect
 	golang.org/x/text v0.9.0 // indirect
 	golang.org/x/time v0.3.0 // indirect
 	gomodules.xyz/jsonpatch/v2 v2.2.0 // indirect

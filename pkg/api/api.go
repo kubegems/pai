@@ -54,25 +54,19 @@ func Run(ctx context.Context, options *Options) error {
 	if err != nil {
 		return fmt.Errorf("failed to create storage: %w", err)
 	}
-	gormdb := store.InnerDB()
-	service := service.NewService(store, &service.Options{
+	api := NewAPI(service.NewService(store, &service.Options{
 		Namespace:       options.Namespace,
 		StoragNamespace: options.StorageNamespace,
 		RegionsAddr:     options.Kubegems.Addr,
-	})
-	api := NewAPI(service)
+	}))
 
 	apiprefix := "/v1"
-	restapi := route.NewAPI(route.APIOptions{Prefix: apiprefix})
-	restapi.RegisterModules(api)
-
-	// apihandler := apiutil.NewRestfulAPI(apiprefix, nil, []apiutil.RestModule{api})
-	apihandler := restapi.Handler()
+	apihandler := route.NewAPI(route.APIOptions{Prefix: apiprefix}).RegisterModules(api).BuildHandler()
 	handler := apihandler
 
 	// authz
 	if false {
-		casadapter, err := gormadapter.NewAdapterByDB(gormdb)
+		casadapter, err := gormadapter.NewAdapterByDB(store.InnerDB())
 		if err != nil {
 			return err
 		}
@@ -158,7 +152,10 @@ func (a *API) RegisterRoute(r *route.Group) {
 					AddRoutes(
 						route.GET("").Doc("list enabled sku").
 							To(a.ListEnabledSkuInfos).
-							Response([]string{}),
+							Parameters(
+								route.QueryParameter("kind", "filter by job kind").Optional().In("modeling", "training"),
+							).
+							Response([]SKUInfo{}),
 					),
 				route.NewGroup("/skus").Tag("Region SKU").
 					AddRoutes(
@@ -374,10 +371,14 @@ func (a *API) RegisterRoute(r *route.Group) {
 					AddRoutes(
 						route.GET("").Doc("list jobs").
 							To(a.ListJobs).
+							Parameters(
+								route.QueryParameter("kind", "job kind").In("training", "modeling")).
 							Paged().
 							Response(Job{}),
 						route.POST("").Doc("create job").
 							To(a.CreateJob).
+							Parameters(
+								route.QueryParameter("kind", "job kind").In("training", "modeling")).
 							Parameters(
 								route.BodyParameter("job", Job{})).
 							Response(Job{}),
@@ -470,20 +471,29 @@ func (a *API) RegisterRoute(r *route.Group) {
 					AddRoutes(
 						route.GET("").Doc("list images").
 							To(a.ListTenantImages).
+							Parameters(
+								route.QueryParameter("kind", "image kind").In("training", "modeling").Optional(),
+								route.QueryParameter("framework", "image framework").Optional(),
+							).
 							Response([]Image{}),
 						route.POST("").Doc("create image").
-							To(a.CreateUpdateTenantImage).
+							To(a.ApplyImage).
 							Response(Image{}).
 							Parameters(
 								route.BodyParameter("image", Image{})),
-						route.PUT("/{image}").Doc("create or update image").
-							To(a.CreateUpdateTenantImage).
+						route.GET("/{image}").Doc("get image").
+							To(a.GetImage).
+							Parameters(
+								route.PathParameter("image", "image name")).
+							Response(Image{}),
+						route.PUT("/{image}").Doc("update image").
+							To(a.ApplyImage).
 							Response(Image{}).
 							Parameters(
 								route.PathParameter("image", "image name"),
 								route.BodyParameter("image", Image{})),
 						route.DELETE("/{image}").Doc("delete Image").
-							To(a.DeleteTenantImage).
+							To(a.DeleteImage).
 							Parameters(
 								route.PathParameter("image", "image name")),
 					),

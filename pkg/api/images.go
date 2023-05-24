@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 
 	"kubegems.io/library/rest/request"
@@ -10,8 +11,9 @@ import (
 
 type Image = service.Image
 
-func (a *API) ListGlobalFrameworks(resp http.ResponseWriter, req *http.Request) {
-	list, err := a.service.ListPublicImages(req.Context())
+func (a *API) ListPublicImages(resp http.ResponseWriter, req *http.Request) {
+	list, err := a.service.ListImages(req.Context(), "",
+		service.ListImagesOptions{Public: true})
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -21,7 +23,10 @@ func (a *API) ListGlobalFrameworks(resp http.ResponseWriter, req *http.Request) 
 
 func (a *API) ListTenantImages(resp http.ResponseWriter, req *http.Request) {
 	tenant := request.Path(req, "tenant", "")
-	list, err := a.service.ListImages(req.Context(), tenant)
+	list, err := a.service.ListImages(req.Context(), tenant, service.ListImagesOptions{
+		Kind:      service.JobKind(request.Query(req, "kind", "")),
+		Framework: request.Query(req, "framework", ""),
+	})
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -29,12 +34,26 @@ func (a *API) ListTenantImages(resp http.ResponseWriter, req *http.Request) {
 	response.OK(resp, list)
 }
 
-func (a *API) CreateUpdateTenantImage(resp http.ResponseWriter, req *http.Request) {
-	tenant := request.Path(req, "tenant", "")
-	framework := &Image{}
+func (a *API) GetImage(resp http.ResponseWriter, req *http.Request) {
+	tenant, name := request.Path(req, "tenant", ""), request.Path(req, "image", "")
+	image, err := a.service.GetImage(req.Context(), tenant, name)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, image)
+}
 
+func (a *API) ApplyImage(resp http.ResponseWriter, req *http.Request) {
+	tenant := request.Path(req, "tenant", "")
+	imagename := request.Path(req, "image", "")
+	framework := &Image{}
 	if err := request.Body(req, framework); err != nil {
 		response.Error(resp, err)
+		return
+	}
+	if imagename != "" && framework.Name != imagename {
+		response.Error(resp, fmt.Errorf("image name in path [%s] not match with in body [%s]", imagename, framework.Name))
 		return
 	}
 	SetCreatorFromContext(req.Context(), framework)
@@ -45,7 +64,7 @@ func (a *API) CreateUpdateTenantImage(resp http.ResponseWriter, req *http.Reques
 	response.OK(resp, framework)
 }
 
-func (a *API) DeleteTenantImage(resp http.ResponseWriter, req *http.Request) {
+func (a *API) DeleteImage(resp http.ResponseWriter, req *http.Request) {
 	tenant, name := request.Path(req, "tenant", ""), request.Path(req, "name", "")
 	if err := a.service.DeleteImages(req.Context(), tenant, name); err != nil {
 		response.Error(resp, err)
