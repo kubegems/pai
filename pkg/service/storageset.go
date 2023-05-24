@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"golang.org/x/exp/maps"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
@@ -42,7 +41,43 @@ type StorageSet struct {
 	Labels      map[string]string `json:"labels"`
 	Annotations map[string]string `json:"annotations"`
 	Config      StorageSetConfig  `json:"config"`
+	Downloaders Downloders        `json:"downloaders"`
 	Status      StorageSetStatus  `json:"status"`
+}
+
+type Downloders []paiv1beta1.StorageDownloaderState
+
+func (d Downloders) ToDownloadersSpec() []paiv1beta1.StorageDownloader {
+	downloaders := make([]paiv1beta1.StorageDownloader, len(d))
+	for i, downloader := range d {
+		downloaders[i] = paiv1beta1.StorageDownloader{
+			Name:   downloader.Name,
+			Kind:   downloader.Kind,
+			Config: paiv1beta1.StorageDownloaderConfig(downloader.Config.DeepCopy()),
+		}
+	}
+	return downloaders
+}
+
+func (d *Downloders) From(paiss *paiv1beta1.StorageSet) {
+	// from spec
+	downloaders := make([]paiv1beta1.StorageDownloaderState, len(paiss.Spec.Downloaders))
+	for i := range paiss.Spec.Downloaders {
+		downloaders[i] = paiv1beta1.StorageDownloaderState{
+			StorageDownloader: *paiss.Spec.Downloaders[i].DeepCopy(),
+		}
+	}
+	// form status
+	for i := range paiss.Status.DownloaderStates {
+		for j := range downloaders {
+			if paiss.Status.DownloaderStates[i].Name == downloaders[j].Name {
+				downloaders[j].StartTimestamp = paiss.Status.DownloaderStates[i].StartTimestamp
+				downloaders[j].CompletionTimestamp = paiss.Status.DownloaderStates[i].CompletionTimestamp
+				downloaders[j].Message = paiss.Status.DownloaderStates[i].Message
+			}
+		}
+	}
+	*d = downloaders
 }
 
 func (s StorageSet) ObjectName() string {
@@ -52,7 +87,6 @@ func (s StorageSet) ObjectName() string {
 func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 	s.Base.To(paiss)
 	paiss.Name, paiss.Namespace = s.ObjectName(), ns
-	paiss.Spec.Capacity = s.Config.Capacity
 	if s.Kind == StorageSetKindCodeset {
 		paiss.Spec.Kind = paiv1beta1.StorageProviderKindGit
 	} else {
@@ -68,7 +102,8 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 			},
 		}
 	}
-	paiss.Spec.Config = s.Config.Extra
+	paiss.Spec.Config = paiv1beta1.StorageProviderConfig(s.Config)
+	paiss.Spec.Downloaders = s.Downloaders.ToDownloadersSpec()
 	labels := map[string]string{}
 	maps.Copy(labels, s.Labels)
 	maps.Copy(labels, map[string]string{
@@ -83,9 +118,10 @@ func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 	s.Kind = StorageSetKind(paiss.Labels[pai.LabelStorageSetKind])
 	s.Tenant = paiss.Labels[pai.LabelTenant]
 	s.Name = SplitStorageSetName(string(s.Kind), s.Tenant, paiss.Name)
-	s.Config.Capacity = paiss.Spec.Capacity
 	s.Labels = paiss.Labels
 	s.Annotations = paiss.Annotations
+	s.Config = StorageSetConfig(paiss.Spec.Config)
+	s.Downloaders.From(paiss)
 
 	s.Status.Host = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Endpoint)
 	s.Status.Username = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3AccessKey)
@@ -107,10 +143,7 @@ type StorageSetStatus struct {
 	Bucket   string `json:"bucket"`
 }
 
-type StorageSetConfig struct {
-	Extra    map[string]string `json:"extra"`
-	Capacity resource.Quantity `json:"capacity"`
-}
+type StorageSetConfig map[string]string
 
 type ListOptions struct {
 	Selector labels.Selector

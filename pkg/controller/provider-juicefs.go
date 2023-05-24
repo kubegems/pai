@@ -105,12 +105,7 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 		pvc.Spec.StorageClassName = pointer.String(p.TenantStorageClassName(tenantname))
 		pvc.Spec.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}
 		pvc.Spec.Resources.Requests = corev1.ResourceList{
-			corev1.ResourceStorage: func() resource.Quantity {
-				if ss.Spec.Capacity.IsZero() {
-					return DefaultStorageCapacity
-				}
-				return ss.Spec.Capacity
-			}(),
+			corev1.ResourceStorage: GetCapacityDef(ss.Spec.Config, DefaultStorageCapacity),
 		}
 		return nil
 	}); err != nil {

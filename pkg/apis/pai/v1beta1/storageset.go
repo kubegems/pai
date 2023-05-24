@@ -1,7 +1,6 @@
 package v1beta1
 
 import (
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -20,8 +19,6 @@ type StorageSetSpec struct {
 	// +patchMergeKey=name
 	// +patchStrategy=merge
 	Downloaders []StorageDownloader `json:"downloaders,omitempty"`
-
-	Capacity resource.Quantity `json:"capacity,omitempty"` // Deprecated: use StorageProviderConfig instead
 }
 
 type StorageSetStatus struct {
@@ -53,7 +50,8 @@ type StorageProviderState struct {
 }
 
 type StorageDownloader struct {
-	Name   string                  `json:"name,omitempty"`
+	Name string `json:"name,omitempty"`
+	// +kubebuilder:default=Default
 	Kind   StorageDownloaderKind   `json:"kind,omitempty"`
 	Config StorageDownloaderConfig `json:"config,omitempty"`
 }
@@ -67,11 +65,7 @@ const (
 type StorageDownloaderConfig map[string]string
 
 type StorageDownloaderState struct {
-	Name string `json:"name,omitempty"`
-	// +kubebuilder:default=Default
-	Kind   StorageDownloaderKind   `json:"kind,omitempty"`
-	Config StorageDownloaderConfig `json:"config,omitempty"`
-
+	StorageDownloader   `json:",inline"`
 	Message             string       `json:"message,omitempty"`
 	StartTimestamp      *metav1.Time `json:"startTimestamp,omitempty"`
 	CompletionTimestamp *metav1.Time `json:"completionTimestamp,omitempty"`

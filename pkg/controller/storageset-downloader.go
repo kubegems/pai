@@ -60,7 +60,9 @@ func (r *StorageSetReconciler) getState(
 			return &status.DownloaderStates[i]
 		}
 	}
-	status.DownloaderStates = append(status.DownloaderStates, paiv1beta1.StorageDownloaderState{Name: name})
+	status.DownloaderStates = append(status.DownloaderStates, paiv1beta1.StorageDownloaderState{
+		StorageDownloader: paiv1beta1.StorageDownloader{Name: name},
+	})
 	return &status.DownloaderStates[len(status.DownloaderStates)-1]
 }
 

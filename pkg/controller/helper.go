@@ -3,6 +3,8 @@ package controller
 import (
 	"math/rand"
 	"strings"
+
+	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 // chars: 0-9a-z
@@ -61,6 +63,21 @@ func randString(n int) string {
 		b[i] = letters[rand.Intn(len(letters))] //nolint:gosec
 	}
 	return string(b)
+}
+
+func GetCapacityDef(m map[string]string, def resource.Quantity) resource.Quantity {
+	if m == nil {
+		return def
+	}
+	str, ok := m["capacity"]
+	if !ok {
+		return def
+	}
+	quantity, err := resource.ParseQuantity(str)
+	if err != nil {
+		return def
+	}
+	return quantity
 }
 
 func getMapString(m map[string]string, key string) string {
