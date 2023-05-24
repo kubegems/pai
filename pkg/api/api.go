@@ -229,16 +229,23 @@ func (a *API) RegisterRoute(r *route.Group) {
 							).
 							Response([]Priority{}),
 						route.GET("/{priority}").Doc("get region priority").
+							Parameters(
+								route.PathParameter("priority", "priority name"),
+							).
 							To(a.GetRegionPriority).
 							Response(Priority{}),
 						route.PUT("/{priority}").Doc("update region priority").
 							To(a.CreateUpdatePriority).
 							Parameters(
+								route.PathParameter("priority", "priority name"),
 								route.BodyParameter("body", Priority{}),
 							).
 							Response(Priority{}),
 						route.DELETE("/{priority}").Doc("delete region priority").
 							To(a.DeleteRegionPriority).
+							Parameters(
+								route.PathParameter("priority", "priority name"),
+							).
 							Response(Priority{}),
 					),
 			),

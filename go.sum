@@ -2077,6 +2077,8 @@ kubegems.io/library v0.0.0-20230523070025-f96a884abd4c h1:MFTxWbZk5vQm+oUxOOzSX1
 kubegems.io/library v0.0.0-20230523070025-f96a884abd4c/go.mod h1:/zIl6aGAyTJAXJ+vGLoeCr43NbTvbwJCLaXIgVqsV1s=
 kubegems.io/library v0.0.0-20230523081232-67849fc4ea87 h1:d18jcDNYcv94JuoY20NUNLS48LgX6ay9AFBOLHVesx0=
 kubegems.io/library v0.0.0-20230523081232-67849fc4ea87/go.mod h1:/zIl6aGAyTJAXJ+vGLoeCr43NbTvbwJCLaXIgVqsV1s=
+kubegems.io/library v0.0.0-20230524024308-364399ae642d h1:iAJ7d+kJdmEpPCjwvQxHBEsadEGDXi5RArxM5vz1cEc=
+kubegems.io/library v0.0.0-20230524024308-364399ae642d/go.mod h1:/zIl6aGAyTJAXJ+vGLoeCr43NbTvbwJCLaXIgVqsV1s=
 modernc.org/b v1.0.0/go.mod h1:uZWcZfRj1BpYzfN9JTerzlNUnnPsV9O2ZA8JsRcubNg=
 modernc.org/cc/v3 v3.32.4/go.mod h1:0R6jl1aZlIl2avnYfbfHBS1QB6/f+16mihBObaBC878=
 modernc.org/ccgo/v3 v3.9.2/go.mod h1:gnJpy6NIVqkETT+L5zPsQFj7L2kkhfPMzOghRNv/CFo=
