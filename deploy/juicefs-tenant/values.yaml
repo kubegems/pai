@@ -61,6 +61,7 @@ s3:
 
 mountOptions:
   - cache-size=0
+  - backup-meta=8h
 cachePVC: ""
 mountPod:
   # -- Image of mount pod. Refer to [this document](https://juicefs.com/docs/csi/examples/mount-image) for more details.
