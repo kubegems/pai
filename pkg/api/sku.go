@@ -32,9 +32,12 @@ type SKUInfo struct {
 }
 
 func (a *API) ListEnabledSkuInfos(resp http.ResponseWriter, req *http.Request) {
-	region, kind := request.Path(req, "region", ""), request.Query(req, "kind", "")
+	region := request.Path(req, "region", "")
+	filterdevice := request.Query(req, "device-name", []string{})
+	withOutGPU := request.Query(req, "no-gpu", false)
 	list, err := a.service.ListSKUs(req.Context(), region, service.ListSKUOptions{
-		Kind: service.JobKind(kind),
+		WithOutGPU:        withOutGPU,
+		FilterDeviceNames: filterdevice,
 	})
 	if err != nil {
 		response.Error(resp, err)
@@ -54,11 +57,13 @@ func (a *API) ListEnabledSkuInfos(resp http.ResponseWriter, req *http.Request) {
 
 func (a *API) ListRegionSKUs(resp http.ResponseWriter, req *http.Request) {
 	region := request.Path(req, "region", "")
-	filterdevices := request.Query(req, "device-name", []string{})
+	filterdevice := request.Query(req, "device-name", []string{})
+	withOutGPU := request.Query(req, "no-gpu", false)
 
 	list, err := a.service.ListSKUs(req.Context(), region, service.ListSKUOptions{
-		FilterDevices: filterdevices,
-		WithDisabled:  true,
+		FilterDeviceNames: filterdevice,
+		WithDisabled:      true,
+		WithOutGPU:        withOutGPU,
 	})
 	if err != nil {
 		response.Error(resp, err)

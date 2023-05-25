@@ -153,7 +153,9 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.GET("").Doc("list enabled sku").
 							To(a.ListEnabledSkuInfos).
 							Parameters(
-								route.QueryParameter("kind", "filter by job kind").Optional().In("modeling", "training"),
+								route.QueryParameter("device-name",
+									"filter by device name. e.g. device-name=A100").Optional(),
+								route.QueryParameter("no-gpu", "").DataType("bool").Optional(),
 							).
 							Response([]SKUInfo{}),
 					),
@@ -164,7 +166,8 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Paged().
 							Parameters(
 								route.QueryParameter("device-name",
-									"filter by device name,multiple values are separated by commas. e.g. device-name=A100,I5-9400F").Optional(),
+									"filter by device name. e.g. device-name=A100").Optional(),
+								route.QueryParameter("no-gpu", "").DataType("bool").Optional(),
 							).
 							Response([]SKU{}),
 						route.POST("").Doc("create sku").
@@ -472,7 +475,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.GET("").Doc("list images").
 							To(a.ListTenantImages).
 							Parameters(
-								route.QueryParameter("kind", "image kind").In("training", "modeling").Optional(),
+								route.QueryParameter("for", "image used to").In("training", "modeling").Optional(),
 								route.QueryParameter("framework", "image framework").Optional(),
 							).
 							Response([]Image{}),

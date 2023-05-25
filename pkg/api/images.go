@@ -24,7 +24,7 @@ func (a *API) ListPublicImages(resp http.ResponseWriter, req *http.Request) {
 func (a *API) ListTenantImages(resp http.ResponseWriter, req *http.Request) {
 	tenant := request.Path(req, "tenant", "")
 	list, err := a.service.ListImages(req.Context(), tenant, service.ListImagesOptions{
-		Kind:      service.JobKind(request.Query(req, "kind", "")),
+		For:       service.JobKind(request.Query(req, "for", "")),
 		Framework: request.Query(req, "framework", ""),
 	})
 	if err != nil {

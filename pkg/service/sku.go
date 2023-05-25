@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 
 	"golang.org/x/exp/maps"
+	"golang.org/x/exp/slices"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -36,6 +38,7 @@ func (s SKU) To(paisku *paiv1beta1.StockKeepingUnit, ns string) {
 	s.Base.To(paisku)
 	paisku.Namespace = ns
 	paisku.Spec.Resources = s.Resources.PaiSKUResource()
+	paisku.Spec.Price = s.Config.Price * 100
 	pai.MergeLabelsAnnotations(paisku,
 		map[string]string{
 			LabelEnabled: strconv.FormatBool(s.Enabled),
@@ -75,6 +78,7 @@ func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
 		}
 	}
 	s.SoldOut = paisku.Status.SoldOut
+	s.Config.Price = paisku.Spec.Price / 100
 }
 
 type SKUResources []SKUResource
@@ -166,9 +170,9 @@ func (m *CoreService) SumRegionNodesResources(ctx context.Context,
 }
 
 type ListSKUOptions struct {
-	FilterDevices []string
-	Kind          JobKind
-	WithDisabled  bool
+	FilterDeviceNames []string // product name, nvidia-tesla-v100,Intel(R) Xeon(R) CPU E5-2682 v4 @ 2.50GHz
+	WithOutGPU        bool     // filter out gpu sku
+	WithDisabled      bool     // list with disabled sku
 }
 
 func (m *CoreService) ListSKUs(ctx context.Context, region string, opts ListSKUOptions) ([]SKU, error) {
@@ -182,9 +186,6 @@ func (m *CoreService) ListSKUs(ctx context.Context, region string, opts ListSKUO
 	if !opts.WithDisabled {
 		listOpts = append(listOpts, client.MatchingLabels{LabelEnabled: "true"})
 	}
-	if opts.Kind != "" {
-		listOpts = append(listOpts, client.MatchingLabels{LabelJobKind: string(opts.Kind)})
-	}
 	skulist := &paiv1beta1.StockKeepingUnitList{}
 	if err := cli.List(ctx, skulist, listOpts...); err != nil {
 		return nil, err
@@ -193,24 +194,27 @@ func (m *CoreService) ListSKUs(ctx context.Context, region string, opts ListSKUO
 	for _, item := range skulist.Items {
 		sku := SKU{Region: region}
 		sku.From(&item)
-		devicename := opts.FilterDevices
-		if len(devicename) != 0 && !SkuContains(sku.Resources, devicename) {
-			continue
+		if SkuFilter(sku.Resources, opts.FilterDeviceNames, opts.WithOutGPU) {
+			list = append(list, sku)
 		}
-		list = append(list, sku)
 	}
 	return list, nil
 }
 
-func SkuContains(list []SKUResource, names []string) bool {
-	for _, item := range list {
-		for _, name := range names {
-			if item.Name == name {
-				return true
-			}
-		}
+func SkuFilter(list []SKUResource, names []string, withOutGPU bool) bool {
+	nameMatch := len(names) == 0 ||
+		slices.ContainsFunc(list, func(item SKUResource) bool { return slices.Contains(names, item.Name) })
+	gpumatch := !withOutGPU ||
+		!slices.ContainsFunc(list, func(item SKUResource) bool { return item.ResourceName == NvdiaGPUResourceName })
+	return nameMatch && gpumatch
+}
+
+func PureResourceName(name corev1.ResourceName) string {
+	str := string(name)
+	if i := strings.LastIndex(str, "/"); i != -1 {
+		return str[i+1:]
 	}
-	return false
+	return str
 }
 
 func (m *CoreService) CreateRegionSKU(ctx context.Context, region string, sku *SKU) error {

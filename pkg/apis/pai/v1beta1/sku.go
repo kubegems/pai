@@ -19,6 +19,9 @@ type StockKeepingUnit struct {
 }
 
 type StockKeepingUnitSpec struct {
+	// Price is the per hour price of the SKU
+	// 100 means 1.00 CNY/hour
+	Price     int                        `json:"price,omitempty"`
 	Resources []StockKeepingUnitResource `json:"resources,omitempty"`
 }
 

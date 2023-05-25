@@ -45,6 +45,7 @@ spec:
                         type: string
                       type: object
                     kind:
+                      default: Default
                       type: string
                     name:
                       type: string

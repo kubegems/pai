@@ -28,7 +28,7 @@ create table if not exists images (
     public tinyint(1) not null default 0,
     image varchar(255) not null,
     framework varchar(255),
-    kind varchar(10) not null,
+    for varchar(10) not null,
     config json, -- json config
     description varchar(255),
     creator varchar(64) not null,

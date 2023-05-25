@@ -12,13 +12,14 @@ type Image struct {
 	Image     string      `json:"image,omitempty"`
 	Public    bool        `json:"public,omitempty"`    // public framework to all tenants
 	Framework string      `json:"framework,omitempty"` // framework name, e.g. tensorflow, pytorch, etc.
-	Kind      string      `json:"kind,omitempty"`      // image used for what, e.g. job, notebook, etc.
+	For       string      `json:"for,omitempty"`       // image used for what, e.g. job, notebook, etc.
 	Config    ImageConfig `json:"config,omitempty"`    // optional config for image
 }
 
 type ImageConfig struct {
-	Ports []ImagePort `json:"ports,omitempty"`
-	Tags  []string    `json:"tags,omitempty"`
+	Annotations map[string]string `json:"annotations,omitempty"`
+	Ports       []ImagePort       `json:"ports,omitempty"`
+	Tags        []string          `json:"tags,omitempty"`
 }
 
 type ImagePort struct {
@@ -28,7 +29,7 @@ type ImagePort struct {
 
 type ListImagesOptions struct {
 	Public    bool
-	Kind      JobKind
+	For       JobKind
 	Framework string
 }
 
@@ -39,8 +40,8 @@ func (m *CoreService) ListImages(ctx context.Context, tenant string, options Lis
 	} else {
 		conds = append(conds, CondEqual("tenant", tenant))
 	}
-	if options.Kind != "" {
-		conds = append(conds, CondEqual("kind", string(options.Kind)))
+	if options.For != "" {
+		conds = append(conds, CondEqual("for", string(options.For)))
 	}
 	if options.Framework != "" {
 		conds = append(conds, CondEqual("framework", options.Framework))
