@@ -34,6 +34,7 @@ const (
 	LabelGeneration     = "pai.kubegems.io/generation"
 
 	AnnotationCreator      = "pai.kubegems.io/creator"
+	AnnotationSKUName      = "pai.kubegems.io/sku-name" // sku name
 	AnnotationDescription  = "pai.kubegems.io/description"
 	AnnotationOriginalName = "pai.kubegems.io/original-name"
 	AnnotationUpdateTime   = "pai.kubegems.io/update-time" // last update time

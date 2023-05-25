@@ -167,8 +167,13 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 	tasks := make([]batchv1alpha1.TaskSpec, 0, len(job.Spec.Roles))
 	for _, role := range job.Spec.Roles {
 		rolelabels := map[string]string{}
-		maps.Copy(rolelabels, job.Labels)
+		maps.Copy(rolelabels, role.Labels)
 		maps.Copy(rolelabels, JobRolePodLabel(job, role))
+
+		roleannotations := map[string]string{
+			pai.AnnotationSKUName: role.StockKeepingUnitName,
+		}
+		maps.Copy(roleannotations, role.Annotations)
 
 		task := batchv1alpha1.TaskSpec{
 			Name:     role.Name,
@@ -176,7 +181,7 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 			Template: v1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{
 					Labels:      rolelabels,
-					Annotations: role.Annotations,
+					Annotations: roleannotations,
 				},
 				Spec: v1.PodSpec{
 					RestartPolicy: v1.RestartPolicyOnFailure,
