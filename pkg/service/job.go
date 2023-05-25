@@ -47,6 +47,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 		paijob.Labels = map[string]string{}
 	}
 	paijob.Labels[pai.LabelTenant] = j.Tenant
+	paijob.Labels[LabelJobKind] = string(j.Config.Kind)
 	paijob.Spec = paiv1beta1.JobSpec{
 		PriorityName: j.Config.Priority,
 		QueueName:    j.Config.Queue,
@@ -92,6 +93,9 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 		if tenant := paijob.Labels[pai.LabelTenant]; tenant != "" {
 			j.Tenant = tenant
 		}
+		if kind := paijob.Labels[LabelJobKind]; kind != "" {
+			j.Config.Kind = JobKind(kind)
+		}
 	}
 	j.Name = strings.TrimPrefix(paijob.Name, fmt.Sprintf("%s-", j.Tenant))
 	j.Config.Paused = paijob.Spec.Paused
@@ -136,6 +140,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 }
 
 type JobConfig struct {
+	Kind     JobKind          `json:"kind"`
 	Priority string           `json:"priority"`
 	Queue    string           `json:"queue"`
 	Paused   bool             `json:"paused"`
@@ -192,7 +197,7 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 	return list, nil
 }
 
-func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string, job *Job, kind JobKind) error {
+func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string, job *Job) error {
 	job.Region, job.Tenant = region, tenant
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
