@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 
+	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -57,15 +58,18 @@ func (s *CoreService) ListQueues(ctx context.Context, region string) ([]Queue, e
 	return list, nil
 }
 
-func (s *CoreService) ApplyQueue(ctx context.Context, region string, name string, queue *Queue) error {
-	queue.Region, queue.Name = region, name
-
+func (s *CoreService) ApplyQueue(ctx context.Context, region string, queue *Queue) error {
+	queue.Region = region
 	cli, err := s.c.ClientOf(region)
 	if err != nil {
 		return err
 	}
-	paiqueue := &paiv1beta1.Queue{}
-	queue.To(paiqueue, s.options.Namespace)
+	paiqueue := &paiv1beta1.Queue{
+		ObjectMeta: v1.ObjectMeta{
+			Name:      queue.ObjectName(),
+			Namespace: s.options.Namespace,
+		},
+	}
 	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paiqueue, func() error {
 		queue.To(paiqueue, s.options.Namespace)
 		return nil

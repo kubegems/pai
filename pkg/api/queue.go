@@ -31,7 +31,7 @@ func (a *API) CreateUpdateQueue(resp http.ResponseWriter, req *http.Request) {
 	if name != "" {
 		queue.Name = name
 	}
-	if err := a.service.ApplyQueue(req.Context(), region, queue.Name, queue); err != nil {
+	if err := a.service.ApplyQueue(req.Context(), region, queue); err != nil {
 		response.Error(resp, err)
 		return
 	}

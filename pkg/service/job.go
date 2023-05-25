@@ -201,8 +201,12 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 	if err := m.applyJobOutPut(ctx, cli, region, tenant, job); err != nil {
 		return err
 	}
-	paijob := &paiv1beta1.Job{}
-	job.To(paijob, m.options.Namespace)
+	paijob := &paiv1beta1.Job{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      job.ObjectName(),
+			Namespace: m.options.Namespace,
+		},
+	}
 	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paijob, func() error {
 		job.To(paijob, m.options.Namespace)
 		return nil
@@ -238,9 +242,12 @@ func (m *CoreService) applyJobOutPut(
 			})
 		}
 	}
-	paiss := &paiv1beta1.StorageSet{}
-	ss.To(paiss, m.options.Namespace)
-
+	paiss := &paiv1beta1.StorageSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      ss.ObjectName(),
+			Namespace: m.options.Namespace,
+		},
+	}
 	if _, err := controllerutil.CreateOrPatch(ctx, cli, paiss, func() error {
 		ss.To(paiss, m.options.Namespace)
 		return nil

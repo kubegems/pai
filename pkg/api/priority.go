@@ -30,7 +30,7 @@ func (a *API) CreateUpdatePriority(resp http.ResponseWriter, req *http.Request) 
 	if name != "" {
 		priority.Name = name
 	}
-	if err := a.service.ApplyPriority(req.Context(), region, priority.Name, priority); err != nil {
+	if err := a.service.ApplyPriority(req.Context(), region, priority); err != nil {
 		response.Error(resp, err)
 		return
 	}

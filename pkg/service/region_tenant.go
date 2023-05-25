@@ -57,21 +57,17 @@ func (m *CoreService) CheckRegionTenant(ctx context.Context, region, tenant stri
 }
 
 func (m *CoreService) EnableRegionForTenant(ctx context.Context, region, tenant string) error {
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
+		return err
+	}
 	paitenant := &paiv1beta1.Tenant{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      tenant,
 			Namespace: m.options.Namespace,
 		},
 	}
-	cli, err := m.c.ClientOf(region)
-	if err != nil {
-		return err
-	}
-	exists := paitenant.DeepCopy()
-	if _, err := controllerutil.CreateOrUpdate(ctx, cli, exists, func() error {
-		exists.Labels = paitenant.Labels
-		exists.Annotations = paitenant.Annotations
-		exists.Spec = paitenant.Spec
+	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paitenant, func() error {
 		return nil
 	}); err != nil {
 		return err
