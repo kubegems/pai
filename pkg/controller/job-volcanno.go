@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/go-logr/logr"
 	"golang.org/x/exp/maps"
 	corev1 "k8s.io/api/core/v1"
 	v1 "k8s.io/api/core/v1"
@@ -35,6 +36,7 @@ func (r *VolcanoJobProvider) SetupWithManager(mgr ctrl.Manager) error {
 
 // VolcanoJobProvider update the job status from volcano job status changes
 func (r *VolcanoJobProvider) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	log := logr.FromContextOrDiscard(ctx)
 	volcanoJob := &batchv1alpha1.Job{}
 	if err := r.Client.Get(ctx, req.NamespacedName, volcanoJob); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
@@ -48,30 +50,25 @@ func (r *VolcanoJobProvider) Reconcile(ctx context.Context, req ctrl.Request) (c
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 	originaljob := job.DeepCopy()
-	checkNext, err := r.updateJobStatus(ctx, job, volcanoJob)
-	if err != nil {
-		return ctrl.Result{}, err
-	}
-	if checkNext {
-		job.Status.State.Phase = paiv1beta1.JobPhase(volcanoJob.Status.State.Phase)
-	}
+	err := r.updateJobStatus(ctx, job, volcanoJob)
 	if err := r.Client.Status().Patch(ctx, job, client.MergeFrom(originaljob)); err != nil {
-		return ctrl.Result{}, err
+		log.Error(err, "failed to update job status")
 	}
-	return ctrl.Result{}, nil
+	return ctrl.Result{}, err
 }
 
-func (r *VolcanoJobProvider) updateJobStatus(
-	ctx context.Context, job *paiv1beta1.Job, volcanoJob *batchv1alpha1.Job,
-) (bool, error) {
+func (r *VolcanoJobProvider) updateJobStatus(ctx context.Context,
+	job *paiv1beta1.Job, volcanoJob *batchv1alpha1.Job,
+) error {
 	// check podgroup status
 	podgroup := &schedulingv1beta1.PodGroup{}
 	pgname := volcanoJob.Name + "-" + string(volcanoJob.UID)
 	if err := r.Client.Get(ctx, client.ObjectKey{Name: pgname, Namespace: job.Namespace}, podgroup); err != nil {
 		if !apierrors.IsNotFound(err) {
-			return false, err
+			return err
 		}
-		return true, nil
+		// podgroup not found, check job status
+		return r.updateJobStatusFromJob(ctx, job, volcanoJob)
 	}
 	switch podgroup.Status.Phase {
 	case schedulingv1beta1.PodGroupPending:
@@ -88,14 +85,16 @@ func (r *VolcanoJobProvider) updateJobStatus(
 	case schedulingv1beta1.PodGroupCompleted:
 		job.Status.State.Phase = paiv1beta1.JobPhaseSucceeded
 	case schedulingv1beta1.PodGroupRunning:
-		job.Status.State.Phase = paiv1beta1.JobPhaseRunning
+		// pogroup is running, check job status
+		return r.updateJobStatusFromJob(ctx, job, volcanoJob)
 	}
-	return false, nil
+	return nil
 }
 
-func (r *VolcanoJobProvider) updateJobStatusFromVJob(
+func (r *VolcanoJobProvider) updateJobStatusFromJob(
 	ctx context.Context, job *paiv1beta1.Job, volcanoJob *batchv1alpha1.Job,
 ) error {
+	job.Status.State.Phase = paiv1beta1.JobPhase(volcanoJob.Status.State.Phase)
 	return nil
 }
 
