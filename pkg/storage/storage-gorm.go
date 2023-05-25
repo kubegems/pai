@@ -25,6 +25,7 @@ type GormStorage struct {
 	db         *gorm.DB
 	conditions []Condition
 	helper     *StructHelper
+	options    *Options
 }
 
 func (s *GormStorage) InnerDB() *gorm.DB {
@@ -55,7 +56,7 @@ func NewGormStorage(ctx context.Context, options *Options) (*GormStorage, error)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database connection: %w", err)
 	}
-	return &GormStorage{db: db.Debug(), helper: NewStructHelper()}, nil
+	return &GormStorage{db: db.Debug(), helper: NewStructHelper(), options: options}, nil
 }
 
 func createDatabaseIfNotExists(ctx context.Context, options *Options) error {
@@ -100,6 +101,7 @@ func (s *GormStorage) On(conds ...Condition) Storage {
 		db:         s.db,
 		conditions: append(s.conditions, conds...),
 		helper:     s.helper,
+		options:    s.options,
 	}
 }
 
@@ -229,20 +231,32 @@ func (s *GormStorage) applyListOptions(db *gorm.DB, opts *ListOptions, withpage 
 func (s *GormStorage) prepare(ctx context.Context, tablename string) *gorm.DB {
 	db := s.db
 	for _, cond := range s.conditions {
+		key, val := s.quoteKey(cond.Key), cond.Value
 		switch cond.Op {
 		case ConditionOperatorEqual:
-			db = db.Where(cond.Key+" = ?", cond.Value)
+			db = db.Where(key+" = ?", val)
 		case ConditionOperatorNotEqual:
-			db = db.Where(cond.Key+" != ?", cond.Value)
+			db = db.Where(key+" != ?", val)
 		case ConditionOperatorExists:
-			db = db.Where(cond.Key + " IS NOT NULL")
+			db = db.Where(key + " IS NOT NULL")
 		case ConditionOperatorIn:
-			db = db.Where(cond.Key+" IN ?", cond.Value)
+			db = db.Where(key+" IN ?", val)
 		case ConditionOperatorNotIn:
-			db = db.Where(cond.Key+" NOT IN ?", cond.Value)
+			db = db.Where(key+" NOT IN ?", val)
 		}
 	}
 	return db.Table(tablename)
+}
+
+func (s *GormStorage) quoteKey(key string) string {
+	switch s.options.Driver {
+	case DBDriverMySQL, "":
+		return fmt.Sprintf("`%s`", key)
+	case DBDriverPostgres:
+		return fmt.Sprintf(`"%s"`, key)
+	default:
+		return key
+	}
 }
 
 func mapGormError(err error, resource string, name string) error {
