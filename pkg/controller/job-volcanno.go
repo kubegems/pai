@@ -186,10 +186,11 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 					RestartPolicy: v1.RestartPolicyOnFailure,
 					Containers: []v1.Container{
 						{
-							Name:    role.Name,
-							Image:   role.Image,
-							Command: role.Command,
-							Env:     role.Env,
+							Name:       role.Name,
+							Image:      role.Image,
+							Command:    role.Command,
+							Env:        role.Env,
+							WorkingDir: role.WorkingDir,
 						},
 					},
 				},
@@ -282,6 +283,9 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 		case paiv1beta1.StorageProviderKindGit:
 			if err := InjectGitInitContainer(ctx, job, role, task, ss.Spec.Config, vol.Name); err != nil {
 				return err
+			}
+			if getContainer(task, role.Name).WorkingDir == "" {
+				getContainer(task, role.Name).WorkingDir = vol.Path
 			}
 			volumeSource.EmptyDir = &v1.EmptyDirVolumeSource{}
 		}

@@ -227,6 +227,8 @@ spec:
                       x-kubernetes-int-or-string: true
                     stockKeepingUnitName:
                       type: string
+                    workingDir:
+                      type: string
                   type: object
                 type: array
               ttl:

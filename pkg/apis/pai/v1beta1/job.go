@@ -36,6 +36,7 @@ type JobRole struct {
 	NodeSelector         map[string]string `json:"nodeSelector,omitempty"`
 	SHMSize              resource.Quantity `json:"shmSize,omitempty"`
 	Command              []string          `json:"command,omitempty"`
+	WorkingDir           string            `json:"workingDir,omitempty"`
 	Mounts               []StorageSetMount `json:"mounts,omitempty"`
 	Env                  []corev1.EnvVar   `json:"env,omitempty"`
 	Ports                []JobSpecPort     `json:"ports,omitempty"`

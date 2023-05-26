@@ -62,6 +62,8 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 					StockKeepingUnitName: encodeToK8sName(r.SKU),
 					Image:                r.Image,
 					Command:              r.Command,
+					NodeSelector:         r.NodeSelector,
+					WorkingDir:           r.WorkingDir,
 					Annotations:          map[string]string{RawSKUName: r.SKU},
 					SHMSize:              r.SHMSize,
 					Env:                  r.Env,
@@ -111,6 +113,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 			SKU:          r.StockKeepingUnitName,
 			Command:      r.Command,
 			Env:          r.Env,
+			WorkingDir:   r.WorkingDir,
 			SHMSize:      r.SHMSize,
 			Ports:        r.Ports,
 			NodeSelector: r.NodeSelector,
@@ -161,6 +164,7 @@ type JobRole struct {
 	VolumeMountSets []VolumeMountSet         `json:"volumeMountSets"`
 	SHMSize         resource.Quantity        `json:"shmSize"`
 	Ports           []paiv1beta1.JobSpecPort `json:"ports"`
+	WorkingDir      string                   `json:"workingDir"`
 }
 
 type VolumeMountSet struct {
