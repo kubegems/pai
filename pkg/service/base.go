@@ -114,6 +114,10 @@ func CondEqual(key string, value any) storage.Condition {
 	return storage.Condition{Key: key, Op: storage.ConditionOperatorEqual, Value: value}
 }
 
+func CondIn(key string, list ...any) storage.Condition {
+	return storage.Condition{Key: key, Op: storage.ConditionOperatorIn, Value: list}
+}
+
 func createStorage(ctx context.Context, s storage.Storage, name string, data any) error {
 	if val, ok := data.(interface{ SetCreator(string) }); ok {
 		val.SetCreator(UsernameFromContext(ctx))
