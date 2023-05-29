@@ -172,6 +172,7 @@ func (m *CoreService) SumRegionNodesResources(ctx context.Context,
 type ListSKUOptions struct {
 	FilterDeviceNames []string // product name, nvidia-tesla-v100,Intel(R) Xeon(R) CPU E5-2682 v4 @ 2.50GHz
 	WithOutGPU        bool     // filter out gpu sku
+	WithOutCPU        bool     // filter out cpu sku
 	WithDisabled      bool     // list with disabled sku
 }
 
@@ -194,19 +195,21 @@ func (m *CoreService) ListSKUs(ctx context.Context, region string, opts ListSKUO
 	for _, item := range skulist.Items {
 		sku := SKU{Region: region}
 		sku.From(&item)
-		if SkuFilter(sku.Resources, opts.FilterDeviceNames, opts.WithOutGPU) {
+		if SkuFilter(sku.Resources, opts.FilterDeviceNames, opts.WithOutGPU, opts.WithOutCPU) {
 			list = append(list, sku)
 		}
 	}
 	return list, nil
 }
 
-func SkuFilter(list []SKUResource, names []string, withOutGPU bool) bool {
+func SkuFilter(list []SKUResource, names []string, withOutGPU bool, withOutCPU bool) bool {
 	nameMatch := len(names) == 0 ||
 		slices.ContainsFunc(list, func(item SKUResource) bool { return slices.Contains(names, item.Name) })
 	gpumatch := !withOutGPU ||
 		!slices.ContainsFunc(list, func(item SKUResource) bool { return item.ResourceName == NvdiaGPUResourceName })
-	return nameMatch && gpumatch
+	cpuMatch := !withOutCPU ||
+		!slices.ContainsFunc(list, func(item SKUResource) bool { return item.ResourceName == corev1.ResourceCPU })
+	return nameMatch && gpumatch && cpuMatch
 }
 
 func PureResourceName(name corev1.ResourceName) string {

@@ -168,6 +168,7 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 		rolelabels := map[string]string{}
 		maps.Copy(rolelabels, role.Labels)
 		maps.Copy(rolelabels, JobRolePodLabel(job, role))
+		rolelabels[pai.AnnotationSKUName] = role.StockKeepingUnitName // also add sku name in labels
 
 		roleannotations := map[string]string{
 			pai.AnnotationSKUName: role.StockKeepingUnitName,
