@@ -87,6 +87,9 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 		ingresshost := IngressHost(IngressKindJob, job.Name, baseoptions.BaseHost)
 		ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: roleitemname, Namespace: job.Namespace}}
 		if _, err = controllerutil.CreateOrUpdate(ctx, p.Client, ingress, func() error {
+			pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
+				"nginx.ingress.kubernetes.io/proxy-body-size": "0",
+			})
 			pai.MergeLabelsAnnotations(ingress, job.Labels, job.Annotations)
 			// owner reference
 			if err := controllerutil.SetControllerReference(job, ingress, p.Client.Scheme()); err != nil {
