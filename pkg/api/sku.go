@@ -3,6 +3,8 @@ package api
 import (
 	"net/http"
 
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
@@ -57,28 +59,50 @@ func (a *API) ListRegionSKUs(resp http.ResponseWriter, req *http.Request) {
 	region := request.Path(req, "region", "")
 	filterdevice := request.Query(req, "device-name", []string{})
 
-	withOutGPU := request.Query(req, "no-gpu", false)
-	withOutCPU := request.Query(req, "no-cpu", false)
-
-	resourceName := request.Query(req, "resource-name", "")
-	switch resourceName {
-	case "cpu":
-		withOutGPU = true
-	case "gpu":
-		withOutCPU = true
+	includes, excludes := []corev1.ResourceName{}, []corev1.ResourceName{}
+	switch request.Query(req, "resource-name", "") {
+	case "cpu": // select not contains gpu
+		excludes = append(excludes, service.NvdiaGPUResourceName)
+	case "gpu": // select contains gpu
+		includes = append(includes, service.NvdiaGPUResourceName)
 	}
 
 	list, err := a.service.ListSKUs(req.Context(), region, service.ListSKUOptions{
 		FilterDeviceNames: filterdevice,
 		WithDisabled:      true,
-		WithOutGPU:        withOutGPU,
-		WithOutCPU:        withOutCPU,
+		IncludeResources:  includes,
+		ExcludeResources:  excludes,
 	})
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, PageBase(req, list))
+	if listopts := request.GetListOptions(req); listopts.Sort == "" {
+		response.OK(resp, PageBaseSort(list, listopts, func(a, b service.SKU) bool {
+			return cmpSKUResources(a, b, "cpu", "nvidia.com/gpu", "memory")
+		}))
+	} else {
+		response.OK(resp, PageBase(req, list))
+	}
+}
+
+func cmpSKUResources(a, b service.SKU, resourceNames ...string) bool {
+	for _, name := range resourceNames {
+		ra, rb := getResource(a, name), getResource(b, name)
+		if cmp := ra.Cmp(rb); cmp != 0 {
+			return cmp < 0
+		}
+	}
+	return false
+}
+
+func getResource(sku service.SKU, name string) resource.Quantity {
+	for _, item := range sku.Resources {
+		if item.ResourceName == corev1.ResourceName(name) {
+			return item.ResourceQuantity.DeepCopy()
+		}
+	}
+	return resource.Quantity{}
 }
 
 func (a *API) CreateRegionSKU(resp http.ResponseWriter, req *http.Request) {

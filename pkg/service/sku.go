@@ -170,10 +170,10 @@ func (m *CoreService) SumRegionNodesResources(ctx context.Context,
 }
 
 type ListSKUOptions struct {
-	FilterDeviceNames []string // product name, nvidia-tesla-v100,Intel(R) Xeon(R) CPU E5-2682 v4 @ 2.50GHz
-	WithOutGPU        bool     // filter out gpu sku
-	WithOutCPU        bool     // filter out cpu sku
-	WithDisabled      bool     // list with disabled sku
+	FilterDeviceNames []string              // product name, nvidia-tesla-v100,Intel(R) Xeon(R) CPU E5-2682 v4 @ 2.50GHz
+	IncludeResources  []corev1.ResourceName // include resource name
+	ExcludeResources  []corev1.ResourceName // exclude resource name
+	WithDisabled      bool                  // list with disabled sku
 }
 
 func (m *CoreService) ListSKUs(ctx context.Context, region string, opts ListSKUOptions) ([]SKU, error) {
@@ -195,21 +195,46 @@ func (m *CoreService) ListSKUs(ctx context.Context, region string, opts ListSKUO
 	for _, item := range skulist.Items {
 		sku := SKU{Region: region}
 		sku.From(&item)
-		if SkuFilter(sku.Resources, opts.FilterDeviceNames, opts.WithOutGPU, opts.WithOutCPU) {
+		if SkuFilter(sku.Resources, opts.FilterDeviceNames, opts.IncludeResources, opts.ExcludeResources) {
 			list = append(list, sku)
 		}
 	}
 	return list, nil
 }
 
-func SkuFilter(list []SKUResource, names []string, withOutGPU bool, withOutCPU bool) bool {
+func SkuFilter(list []SKUResource, names []string, includes, excludes []corev1.ResourceName) bool {
 	nameMatch := len(names) == 0 ||
 		slices.ContainsFunc(list, func(item SKUResource) bool { return slices.Contains(names, item.Name) })
-	gpumatch := !withOutGPU ||
-		!slices.ContainsFunc(list, func(item SKUResource) bool { return item.ResourceName == NvdiaGPUResourceName })
-	cpuMatch := !withOutCPU ||
-		!slices.ContainsFunc(list, func(item SKUResource) bool { return item.ResourceName == corev1.ResourceCPU })
-	return nameMatch && gpumatch && cpuMatch
+	keys := slicesMap(list, func(item SKUResource) corev1.ResourceName { return item.ResourceName })
+	includesMatch := len(includes) == 0 || containsAll(keys, includes)
+	excludesMatch := len(excludes) == 0 || !containsAny(keys, excludes)
+	return nameMatch && includesMatch && excludesMatch
+}
+
+func slicesMap[T, R any](list []T, fn func(T) R) []R {
+	result := make([]R, len(list))
+	for i, item := range list {
+		result[i] = fn(item)
+	}
+	return result
+}
+
+func containsAll[T comparable](list []T, names []T) bool {
+	for _, name := range names {
+		if !slices.Contains(list, name) {
+			return false
+		}
+	}
+	return true
+}
+
+func containsAny[T comparable](list []T, names []T) bool {
+	for _, name := range names {
+		if slices.Contains(list, name) {
+			return true
+		}
+	}
+	return false
 }
 
 func PureResourceName(name corev1.ResourceName) string {

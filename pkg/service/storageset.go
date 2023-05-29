@@ -91,13 +91,17 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 		paiss.Spec.Kind = paiv1beta1.StorageProviderKindGit
 	} else {
 		paiss.Spec.Kind = paiv1beta1.StorageProviderKindPersistentVolumeClaim
-		paiss.Spec.Downloaders = []paiv1beta1.StorageDownloader{
+	}
+	if len(s.Downloaders) == 0 {
+		s.Downloaders = []paiv1beta1.StorageDownloaderState{
 			{
-				Name: "default",
-				Kind: paiv1beta1.StorageDownloaderKindDefault,
-				Config: paiv1beta1.StorageDownloaderConfig{
-					"image":  "busybox:latest",
-					"script": "echo 'DO NOT DELETEME' > DONT_DELETE_ME.txt",
+				StorageDownloader: paiv1beta1.StorageDownloader{
+					Name: "default",
+					Kind: paiv1beta1.StorageDownloaderKindDefault,
+					Config: paiv1beta1.StorageDownloaderConfig{
+						"image":  "busybox:latest",
+						"script": "echo 'DO NOT DELETEME' > DONT_DELETE_ME.txt",
+					},
 				},
 			},
 		}
