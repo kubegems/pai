@@ -532,5 +532,13 @@ func (a *API) RegisterRoute(r *route.Group) {
 							).Response(RegionStatus{}),
 					),
 			),
+		route.NewGroup("/tools").Tag("Tools").AddRoutes(
+			route.POST("/test-image-auth").Doc("test image auth").
+				Parameters(
+					route.BodyParameter("body", TestImageAuthRequest{}),
+				).
+				To(a.TestImageAuth).
+				Response("ok"),
+		),
 	)
 }
