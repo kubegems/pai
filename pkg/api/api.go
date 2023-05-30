@@ -417,8 +417,15 @@ func (a *API) RegisterRoute(r *route.Group) {
 								route.PathParameter("job", "job name")).
 							Response(Job{}),
 						route.GET("/{job}/pods").Doc("list job  pods").
+							Parameters(
+								route.PathParameter("job", "job name")).
 							To(a.ListJobVersionPods).
 							Response(JobPods{}),
+						route.GET("/{job}/mounts").Doc("list job mounts").
+							Parameters(
+								route.PathParameter("job", "job name")).
+							To(a.ListJobMounts).
+							Response(JobMounts{}),
 					),
 			),
 		route.NewGroup("/tenants").Tag("Tenants").

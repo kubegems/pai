@@ -104,3 +104,11 @@ func (a *API) JobFunc(resp http.ResponseWriter, req *http.Request, fun JobProces
 		response.OK(resp, obj)
 	}
 }
+
+type JobMounts service.JobMounts
+
+func (a *API) ListJobMounts(resp http.ResponseWriter, req *http.Request) {
+	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, job string, kind JobKind) (any, error) {
+		return a.service.GetJobStorageSets(ctx, region, tenant, job)
+	})
+}

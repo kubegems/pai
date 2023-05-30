@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	LabelJobKind            = "pai.kubegems.io/job-kind"
-	JobKindModeling JobKind = "modeling" // modeling
-	JobKindTraining JobKind = "training" // job
+	LabelJobKind             = "pai.kubegems.io/job-kind"
+	JobKindModeling  JobKind = "modeling" // modeling
+	JobKindTraining  JobKind = "training" // job
+	JobKindInference JobKind = "inference"
 )
 
 type JobKind string
@@ -120,14 +121,8 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 			VolumeMountSets: func() []VolumeMountSet {
 				sets := []VolumeMountSet{}
 				for _, ss := range r.Mounts {
-					set := VolumeMountSet{Name: ss.Name, TargetPath: ss.Path}
-					if i := strings.IndexRune(set.Name, '-'); i != -1 {
-						set.Kind = StorageSetKind(set.Name[:i])
-						set.Name = set.Name[i+1:]
-					}
-					if j.Tenant != "" {
-						set.Name = strings.TrimPrefix(set.Name, j.Tenant+"-")
-					}
+					set := VolumeMountSet{}
+					set.From(ss, j.Tenant)
 					sets = append(sets, set)
 				}
 				return sets
@@ -172,6 +167,17 @@ type VolumeMountSet struct {
 	Kind       StorageSetKind `json:"kind" validate:"required,oneof='codeset dataset modelset workspace'"`
 	Name       string         `json:"name" validate:"required,gt=3,lt=20"`    // 数据卷名字
 	TargetPath string         `json:"targetPath" validate:"required,dirpath"` // 挂载路径
+}
+
+func (v *VolumeMountSet) From(mount paiv1beta1.StorageSetMount, tenant string) {
+	name, kind := mount.Name, ""
+	if i := strings.IndexRune(mount.Name, '-'); i != -1 {
+		kind = mount.Name[i+1:]
+		name = SplitStorageSetName(kind, tenant, name)
+	}
+	v.Name = name
+	v.Kind = StorageSetKind(kind)
+	v.TargetPath = mount.Path
 }
 
 func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, kind JobKind) ([]Job, error) {
@@ -280,6 +286,67 @@ func (m *CoreService) removeJobOutPut(
 	return client.IgnoreNotFound(cli.Delete(ctx, paiss))
 }
 
+type JobMounts struct {
+	Roles []RoleMounts `json:"roles"`
+}
+
+type RoleMounts struct {
+	Name   string                `json:"name"`
+	Mounts []StorageSetWithMount `json:"mounts"`
+}
+
+type StorageSetWithMount struct {
+	StorageSet `json:",inline"`
+	TargetPath string `json:"targetPath"`
+}
+
+func (m *CoreService) GetJobStorageSets(ctx context.Context,
+	region string, tenant string, name string,
+) (*JobMounts, error) {
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
+		return nil, err
+	}
+	job := &Job{}
+	job.Region, job.Tenant, job.Name = region, tenant, name
+
+	paijob := &paiv1beta1.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: job.ObjectName(), Namespace: m.options.Namespace},
+	}
+	if err := cli.Get(ctx, client.ObjectKeyFromObject(paijob), paijob); err != nil {
+		return nil, err
+	}
+	storagesetcache := map[string]*paiv1beta1.StorageSet{}
+	jobmounts := &JobMounts{}
+	for _, role := range paijob.Spec.Roles {
+		rolemounts := RoleMounts{Name: role.Name}
+		for _, mount := range role.Mounts {
+			cache, ok := storagesetcache[mount.Name]
+			if !ok {
+				ss := &paiv1beta1.StorageSet{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      mount.Name,
+						Namespace: m.options.Namespace,
+					},
+				}
+				if err := cli.Get(ctx, client.ObjectKeyFromObject(ss), ss); err != nil {
+					return nil, err
+				}
+				storagesetcache[mount.Name] = ss
+				cache = ss
+			}
+			ss := &StorageSet{Region: region, Tenant: tenant}
+			ss.From(cache)
+			rolemounts.Mounts = append(rolemounts.Mounts, StorageSetWithMount{
+				StorageSet: *ss,
+				TargetPath: mount.Path,
+			})
+		}
+		jobmounts.Roles = append(jobmounts.Roles, rolemounts)
+	}
+	return jobmounts, nil
+}
+
 func (m *CoreService) GetJob(ctx context.Context, region string, tenant string, name string) (*Job, error) {
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
@@ -287,8 +354,13 @@ func (m *CoreService) GetJob(ctx context.Context, region string, tenant string, 
 	}
 	job := &Job{}
 	job.Region, job.Tenant, job.Name = region, tenant, name
-	paijob := &paiv1beta1.Job{}
-	job.To(paijob, m.options.Namespace)
+
+	paijob := &paiv1beta1.Job{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      job.ObjectName(),
+			Namespace: m.options.Namespace,
+		},
+	}
 	if err := cli.Get(ctx, client.ObjectKeyFromObject(paijob), paijob); err != nil {
 		return nil, err
 	}

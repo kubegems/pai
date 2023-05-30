@@ -23,9 +23,10 @@ type Image struct {
 type ImageFor JobKind
 
 const (
-	ImageForAll      ImageFor = ImageFor("")
-	ImageForModeling ImageFor = ImageFor(JobKindModeling)
-	ImageForTraining ImageFor = ImageFor(JobKindTraining)
+	ImageForAll       ImageFor = ImageFor("")
+	ImageForModeling  ImageFor = ImageFor(JobKindModeling)
+	ImageForTraining  ImageFor = ImageFor(JobKindTraining)
+	ImageForInference ImageFor = ImageFor(JobKindInference)
 )
 
 type ImageAuth struct {
@@ -39,6 +40,7 @@ func (a ImageAuth) Base64BasicAuthString() string {
 
 type ImageConfig struct {
 	ImageAuth   ImageAuth         `json:"auth,omitempty"`
+	Labels      map[string]string `json:"labels,omitempty"` // filter by labels
 	Annotations map[string]string `json:"annotations,omitempty"`
 	Ports       []ImagePort       `json:"ports,omitempty"`
 	Tags        []string          `json:"tags,omitempty"`
