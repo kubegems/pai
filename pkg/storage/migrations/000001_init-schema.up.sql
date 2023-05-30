@@ -3,6 +3,8 @@
 -- create region table
 create table if not exists regions (
     name varchar(64) not null,
+    labels json, -- json labels
+    annotations json, -- json annotations
     cluster_name varchar(64) not null,
     description varchar(255),
     creator varchar(64) not null,
@@ -14,6 +16,8 @@ create table if not exists regions (
 -- create tenant table
 create table if not exists tenants (
     name varchar(64) not null,
+    labels json, -- json labels
+    annotations json, -- json annotations
     description varchar(255),
     creator varchar(64) not null,
     created_at timestamp,
@@ -24,6 +28,8 @@ create table if not exists tenants (
 -- create images table
 create table if not exists images (
     name varchar(64) not null,
+    labels json, -- json labels
+    annotations json, -- json annotations
     tenant varchar(64) not null,
     public tinyint(1) not null default 0,
     image varchar(255) not null,
@@ -61,21 +67,3 @@ create table if not exists audit_logs (
 -- create index for audit_logs table
 create index audit_logs_operation_time on audit_logs (operation_time);
 create index audit_logs_resource on audit_logs (resource, resource_name);
-
--- storageset table
-create table if not exists storagesets (
-    name varchar(64) not null,
-    kind varchar(10) not null,
-    region varchar(64) not null,
-    tenant varchar(64) not null,
-    labels json, -- json labels
-    status json, -- json status
-    config json, -- json config
-    description varchar(255),
-    creator varchar(64) not null,
-    created_at timestamp,
-    updated_at timestamp,
-    primary key (name,kind,region,tenant),
-    foreign key (region) references regions (name) on delete cascade,
-    foreign key (tenant) references tenants (name) on delete cascade
-);

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"k8s.io/apimachinery/pkg/labels"
 	"kubegems.io/library/rest/request"
 )
 
@@ -36,10 +37,11 @@ type Condition struct {
 }
 
 type ListOptions struct {
-	Page   int
-	Size   int
-	Order  string
-	Search string
+	Page          int
+	Size          int
+	Order         string
+	Search        string
+	LabelSelector labels.Selector
 }
 
 type ListOption func(*ListOptions)
@@ -69,6 +71,12 @@ func RawListOptions(opt request.ListOptions) ListOption {
 		o.Size = opt.Size
 		o.Order = opt.Sort
 		o.Search = opt.Search
+	}
+}
+
+func WithLabelSelector(selector labels.Selector) ListOption {
+	return func(o *ListOptions) {
+		o.LabelSelector = selector
 	}
 }
 

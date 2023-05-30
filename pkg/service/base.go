@@ -12,11 +12,13 @@ import (
 )
 
 type Base struct {
-	Name        string    `json:"name" validate:"required,gt=1,lt=20,hostname_rfc1123"`
-	Creator     string    `json:"creator"`
-	Description string    `json:"description"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	Name        string            `json:"name" validate:"required,gt=1,lt=20,hostname_rfc1123"`
+	Creator     string            `json:"creator"`
+	Description string            `json:"description"`
+	CreatedAt   time.Time         `json:"createdAt"`
+	UpdatedAt   time.Time         `json:"updatedAt"`
+	Labels      map[string]string `json:"labels,omitempty"`
+	Annotations map[string]string `json:"annotations,omitempty"`
 }
 
 func (b Base) GetName() string {
@@ -35,6 +37,8 @@ func (b *Base) From(metadata client.Object) {
 	b.Name = metadata.GetName()
 	b.CreatedAt = metadata.GetCreationTimestamp().Time
 	b.UpdatedAt = metadata.GetCreationTimestamp().Time
+	b.Labels = metadata.GetLabels()
+	b.Annotations = metadata.GetAnnotations()
 	if annotations := metadata.GetAnnotations(); annotations != nil {
 		b.Description = annotations[pai.AnnotationDescription]
 		b.Creator = annotations[pai.AnnotationCreator]
@@ -59,6 +63,7 @@ func (b Base) ObjectName() string {
 }
 
 func (b *Base) To(obj client.Object) {
+	pai.MergeLabelsAnnotations(obj, b.Labels, b.Annotations)
 	annotations := obj.GetAnnotations()
 	if annotations == nil {
 		annotations = map[string]string{}

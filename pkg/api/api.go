@@ -264,7 +264,9 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.GET("").Doc("list codesets").
 							To(a.ListReginTenantCodeSets).
 							Parameters(
-								route.QueryParameter("search", "search codeset by name").Optional()).
+								route.QueryParameter("search", "search codeset by name").Optional(),
+								route.QueryParameter("label-selector", "filter by label selector").Optional(),
+							).
 							Response([]CodeSet{}).
 							Paged(),
 						route.GET("/{codeset}").Doc("get codeset").
@@ -293,7 +295,9 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.GET("").Doc("list datasets").
 							To(a.ListRegionTenantDataSets).
 							Parameters(
-								route.QueryParameter("search", "search dataset by name").Optional()).
+								route.QueryParameter("search", "search dataset by name").Optional(),
+								route.QueryParameter("label-selector", "filter by label selector").Optional(),
+							).
 							Response([]DataSet{}).
 							Paged(),
 						route.GET("/{dataset}").Doc("get dataset").
@@ -322,7 +326,9 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.GET("").Doc("list modelsets").
 							To(a.ListRegionTenantModelSets).
 							Parameters(
-								route.QueryParameter("search", "search modelset by name").Optional()).
+								route.QueryParameter("search", "search modelset by name").Optional(),
+								route.QueryParameter("label-selector", "filter by label selector").Optional(),
+							).
 							Paged().
 							Response([]ModelSet{}),
 						route.GET("/{modelset}").Doc("get modelset").
@@ -351,7 +357,9 @@ func (a *API) RegisterRoute(r *route.Group) {
 						To(a.ListWorkspaces).
 						Paged().
 						Parameters(
-							route.QueryParameter("search", "search workspace by name").Optional()).
+							route.QueryParameter("search", "search workspace by name").Optional(),
+							route.QueryParameter("label-selector", "filter by label selector").Optional(),
+						).
 						Response([]Workspace{}),
 					route.GET("/{workspace}").Doc("get workspace").
 						To(a.GetWorkspace).
@@ -462,6 +470,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 					Response([]DataSet{}).
 					Parameters(
 						route.QueryParameter("search", "search dataset by name").Optional(),
+						route.QueryParameter("label-selector", "filter by label selector").Optional(),
 					),
 				route.GET("/{dataset}").Doc("get dataset").To(a.GetRegionTenantDataSet).Response(DataSet{}).Parameters(
 					route.PathParameter("dataset", "dataset name"),
@@ -473,6 +482,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 				Response([]ModelSet{}).
 				Parameters(
 					route.QueryParameter("search", "search modelset by name").Optional(),
+					route.QueryParameter("label-selector", "filter by label selector").Optional(),
 				),
 			route.GET("/{modelset}").Doc("get modelset").To(a.GetRegionTenantModelSet).Response(ModelSet{}).Parameters(
 				route.PathParameter("modelset", "modelset name"),
@@ -489,6 +499,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Parameters(
 								route.QueryParameter("for", "image used to").In("training", "modeling").Optional(),
 								route.QueryParameter("framework", "image framework").Optional(),
+								route.QueryParameter("label-selector", "filter by label selector").Optional(),
 							).
 							Response([]Image{}),
 						route.POST("").Doc("create image").

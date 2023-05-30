@@ -16,6 +16,8 @@ import (
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/selection"
 	"kubegems.io/pai/pkg/storage/migrations"
 )
 
@@ -222,8 +224,45 @@ func (s *GormStorage) applyListOptions(db *gorm.DB, opts *ListOptions, withpage 
 	if opts.Search != "" {
 		db = db.Where("name like ?", fmt.Sprintf("%%%s%%", opts.Search))
 	}
+	if opts.LabelSelector != nil {
+		db = s.applyLabelsSelector(db, opts.LabelSelector)
+	}
 	if withpage && opts.Page > 0 && opts.Size > 0 {
 		db = db.Offset((opts.Page - 1) * opts.Size).Limit(opts.Size)
+	}
+	return db
+}
+
+func (s *GormStorage) applyLabelsSelector(db *gorm.DB, sel labels.Selector) *gorm.DB {
+	if sel == nil {
+		return db
+	}
+	reqs, selectable := sel.Requirements()
+	if !selectable {
+		return db
+	}
+	for _, req := range reqs {
+		key := fmt.Sprintf(`%s -> '$."%s"'`, s.quoteKey("labels"), req.Key())
+		val, _ := req.Values().PopAny()
+		listval := req.Values().List()
+		switch req.Operator() {
+		case selection.Equals, selection.DoubleEquals:
+			db = db.Where(key+" = ?", val)
+		case selection.NotEquals:
+			db = db.Where(key+" != ?", val)
+		case selection.In:
+			db = db.Where(key+" IN ?", listval)
+		case selection.NotIn:
+			db = db.Where(key+" NOT IN ?", listval)
+		case selection.DoesNotExist:
+			db = db.Where(key + " IS NULL")
+		case selection.Exists:
+			db = db.Where(key + " IS NOT NULL")
+		case selection.GreaterThan:
+			db = db.Where(key+" > ?", val)
+		case selection.LessThan:
+			db = db.Where(key+" < ?", val)
+		}
 	}
 	return db
 }

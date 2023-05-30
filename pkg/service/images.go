@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 
+	"k8s.io/apimachinery/pkg/labels"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/apis/pai"
 	"kubegems.io/pai/pkg/storage"
@@ -39,9 +40,8 @@ func (a ImageAuth) Base64BasicAuthString() string {
 }
 
 type ImageConfig struct {
-	ImageAuth   ImageAuth         `json:"auth,omitempty"`
-	Labels      map[string]string `json:"labels,omitempty"` // filter by labels
 	Annotations map[string]string `json:"annotations,omitempty"`
+	ImageAuth   ImageAuth         `json:"auth,omitempty"`
 	Ports       []ImagePort       `json:"ports,omitempty"`
 	Tags        []string          `json:"tags,omitempty"`
 }
@@ -55,6 +55,7 @@ type ListImagesOptions struct {
 	Public    bool
 	For       JobKind
 	Framework string
+	Selector  labels.Selector
 }
 
 func (m *CoreService) ListImages(ctx context.Context, tenant string, options ListImagesOptions) ([]Image, error) {
@@ -71,7 +72,7 @@ func (m *CoreService) ListImages(ctx context.Context, tenant string, options Lis
 		conds = append(conds, CondEqual("framework", options.Framework))
 	}
 	list := []Image{}
-	if err := m.s.On(conds...).List(ctx, &list); err != nil {
+	if err := m.s.On(conds...).List(ctx, &list, storage.WithLabelSelector(options.Selector)); err != nil {
 		return nil, err
 	}
 	return list, nil
@@ -82,14 +83,17 @@ func (m *CoreService) ApplyImages(ctx context.Context, tenant string, framework 
 	if framework.For == "" {
 		framework.For = ImageForAll
 	}
-	if framework.Public && framework.Config.ImageAuth.Password != "" {
-		return response.NewStatusErrorMessage(http.StatusBadRequest, "public image should not have auth info")
+	if framework.Public {
+		if framework.Config.ImageAuth.Password != "" {
+			return response.NewStatusErrorMessage(http.StatusBadRequest, "public image should not have auth info")
+		}
+		delete(framework.Annotations, pai.AnnotationImageAuth)
 	}
-	if framework.Config.Annotations == nil {
-		framework.Config.Annotations = map[string]string{}
+	if framework.Annotations == nil {
+		framework.Annotations = map[string]string{}
 	}
 	if framework.Config.ImageAuth.Password != "" {
-		framework.Config.Annotations[pai.AnnotationImageAuth] = framework.Config.ImageAuth.Base64BasicAuthString()
+		framework.Annotations[pai.AnnotationImageAuth] = framework.Config.ImageAuth.Base64BasicAuthString()
 	}
 	return applyStorage(ctx, m.s.On(CondEqual("tenant", tenant)), framework.Name, framework)
 }

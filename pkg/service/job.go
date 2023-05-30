@@ -172,7 +172,7 @@ type VolumeMountSet struct {
 func (v *VolumeMountSet) From(mount paiv1beta1.StorageSetMount, tenant string) {
 	name, kind := mount.Name, ""
 	if i := strings.IndexRune(mount.Name, '-'); i != -1 {
-		kind = mount.Name[i+1:]
+		kind = mount.Name[:i]
 		name = SplitStorageSetName(kind, tenant, name)
 	}
 	v.Name = name

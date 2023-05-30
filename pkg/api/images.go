@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"k8s.io/apimachinery/pkg/labels"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
@@ -23,9 +24,16 @@ func (a *API) ListPublicImages(resp http.ResponseWriter, req *http.Request) {
 
 func (a *API) ListTenantImages(resp http.ResponseWriter, req *http.Request) {
 	tenant := request.Path(req, "tenant", "")
+	labelSelector := request.Query(req, "label-selector", labels.Everything().String())
+	labelssel, err := labels.Parse(labelSelector)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
 	list, err := a.service.ListImages(req.Context(), tenant, service.ListImagesOptions{
 		For:       service.JobKind(request.Query(req, "for", "")),
 		Framework: request.Query(req, "framework", ""),
+		Selector:  labelssel,
 	})
 	if err != nil {
 		response.Error(resp, err)
