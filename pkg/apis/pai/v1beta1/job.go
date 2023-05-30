@@ -27,19 +27,22 @@ type JobSpec struct {
 }
 
 type JobRole struct {
-	Name                 string            `json:"name,omitempty"`
-	Annotations          map[string]string `json:"annotations,omitempty"`
-	Labels               map[string]string `json:"labels,omitempty"`
-	Image                string            `json:"image,omitempty"`
-	Replicas             int64             `json:"replicas,omitempty"`
-	StockKeepingUnitName string            `json:"stockKeepingUnitName,omitempty"`
-	NodeSelector         map[string]string `json:"nodeSelector,omitempty"`
-	SHMSize              resource.Quantity `json:"shmSize,omitempty"`
-	Command              []string          `json:"command,omitempty"`
-	WorkingDir           string            `json:"workingDir,omitempty"`
-	Mounts               []StorageSetMount `json:"mounts,omitempty"`
-	Env                  []corev1.EnvVar   `json:"env,omitempty"`
-	Ports                []JobSpecPort     `json:"ports,omitempty"`
+	Name                 string                        `json:"name,omitempty"`
+	Annotations          map[string]string             `json:"annotations,omitempty"`
+	Labels               map[string]string             `json:"labels,omitempty"`
+	Image                string                        `json:"image,omitempty"`
+	ImagePullPolicy      corev1.PullPolicy             `json:"imagePullPolicy,omitempty"`
+	ImagePullSecrets     []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
+	Replicas             int64                         `json:"replicas,omitempty"`
+	StockKeepingUnitName string                        `json:"stockKeepingUnitName,omitempty"`
+	NodeSelector         map[string]string             `json:"nodeSelector,omitempty"`
+	SHMSize              resource.Quantity             `json:"shmSize,omitempty"`
+	Command              []string                      `json:"command,omitempty"`
+	WorkingDir           string                        `json:"workingDir,omitempty"`
+	Mounts               []StorageSetMount             `json:"mounts,omitempty"`
+	Env                  []corev1.EnvVar               `json:"env,omitempty"`
+	Ports                []JobSpecPort                 `json:"ports,omitempty"`
+	PodSpec              *corev1.PodSpec               `json:"podSpec,omitempty"` // override pod spec
 }
 
 type JobSpecPort struct {

@@ -67,22 +67,12 @@ func InjectGitInitContainer(ctx context.Context,
 	args = append(args, gitu.String())
 	args = append(args, GitInitCloneDir)
 
-	container := getInitContainer("git-init", task)
-	container.Image = GitImage
-	container.Command = []string{"git"}
-	container.Args = args
-	container.VolumeMounts = append(container.VolumeMounts, corev1.VolumeMount{
+	initcontainer := getOrCreateInitContainer(task, "git-init")
+	initcontainer.Image = GitImage
+	initcontainer.Command = []string{"git"}
+	initcontainer.Args = args
+	initcontainer.VolumeMounts = append(initcontainer.VolumeMounts, corev1.VolumeMount{
 		Name: intovolname, MountPath: GitInitCloneDir,
 	})
 	return nil
-}
-
-func getInitContainer(name string, task *batchv1alpha1.TaskSpec) *corev1.Container {
-	for i := range task.Template.Spec.InitContainers {
-		if task.Template.Spec.InitContainers[i].Name == name {
-			return &task.Template.Spec.InitContainers[i]
-		}
-	}
-	task.Template.Spec.InitContainers = append(task.Template.Spec.InitContainers, corev1.Container{Name: name})
-	return &task.Template.Spec.InitContainers[len(task.Template.Spec.InitContainers)-1]
 }

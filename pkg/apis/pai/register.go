@@ -38,6 +38,11 @@ const (
 	AnnotationDescription  = "pai.kubegems.io/description"
 	AnnotationOriginalName = "pai.kubegems.io/original-name"
 	AnnotationUpdateTime   = "pai.kubegems.io/update-time" // last update time
+
+	// image auth annotation is used to store image auth info
+	// the value is a base64 encoded basic auth string
+	// eg.  echo -n "username:password" | base64
+	AnnotationImageAuth = "pai.kubegems.io/image-auth"
 )
 
 func MergeLabelsAnnotations(obj client.Object, labels, annotations map[string]string) {

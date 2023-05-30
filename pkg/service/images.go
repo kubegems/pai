@@ -2,7 +2,11 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
+	"net/http"
 
+	"kubegems.io/library/rest/response"
+	"kubegems.io/pai/pkg/apis/pai"
 	"kubegems.io/pai/pkg/storage"
 )
 
@@ -24,7 +28,17 @@ const (
 	ImageForTraining ImageFor = ImageFor(JobKindTraining)
 )
 
+type ImageAuth struct {
+	Username string `json:"username,omitempty"`
+	Password string `json:"password,omitempty"`
+}
+
+func (a ImageAuth) Base64BasicAuthString() string {
+	return base64.StdEncoding.EncodeToString([]byte(a.Username + ":" + a.Password))
+}
+
 type ImageConfig struct {
+	ImageAuth   ImageAuth         `json:"auth,omitempty"`
 	Annotations map[string]string `json:"annotations,omitempty"`
 	Ports       []ImagePort       `json:"ports,omitempty"`
 	Tags        []string          `json:"tags,omitempty"`
@@ -65,6 +79,15 @@ func (m *CoreService) ApplyImages(ctx context.Context, tenant string, framework 
 	framework.Tenant = tenant
 	if framework.For == "" {
 		framework.For = ImageForAll
+	}
+	if framework.Public && framework.Config.ImageAuth.Password != "" {
+		return response.NewStatusErrorMessage(http.StatusBadRequest, "public image should not have auth info")
+	}
+	if framework.Config.Annotations == nil {
+		framework.Config.Annotations = map[string]string{}
+	}
+	if framework.Config.ImageAuth.Password != "" {
+		framework.Config.Annotations[pai.AnnotationImageAuth] = framework.Config.ImageAuth.Base64BasicAuthString()
 	}
 	return applyStorage(ctx, m.s.On(CondEqual("tenant", tenant)), framework.Name, framework)
 }

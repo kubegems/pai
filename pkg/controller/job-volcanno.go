@@ -165,37 +165,12 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 	// tasks
 	tasks := make([]batchv1alpha1.TaskSpec, 0, len(job.Spec.Roles))
 	for _, role := range job.Spec.Roles {
-		rolelabels := map[string]string{}
-		maps.Copy(rolelabels, role.Labels)
-		maps.Copy(rolelabels, JobRolePodLabel(job, role))
-		rolelabels[pai.AnnotationSKUName] = role.StockKeepingUnitName // also add sku name in labels
-
-		roleannotations := map[string]string{
-			pai.AnnotationSKUName: role.StockKeepingUnitName,
+		task := batchv1alpha1.TaskSpec{Name: role.Name}
+		if role.PodSpec != nil {
+			task.Template.Spec = *role.PodSpec
 		}
-		maps.Copy(roleannotations, role.Annotations)
-
-		task := batchv1alpha1.TaskSpec{
-			Name:     role.Name,
-			Replicas: int32(role.Replicas),
-			Template: v1.PodTemplateSpec{
-				ObjectMeta: metav1.ObjectMeta{
-					Labels:      rolelabels,
-					Annotations: roleannotations,
-				},
-				Spec: v1.PodSpec{
-					RestartPolicy: v1.RestartPolicyOnFailure,
-					Containers: []v1.Container{
-						{
-							Name:       role.Name,
-							Image:      role.Image,
-							Command:    role.Command,
-							Env:        role.Env,
-							WorkingDir: role.WorkingDir,
-						},
-					},
-				},
-			},
+		if err := r.applyBasic(ctx, job, &role, &task); err != nil {
+			return fmt.Errorf("job role [%s] invalid basic: %w", role.Name, err)
 		}
 		if err := r.applyPorts(ctx, job, &role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid ports: %w", role.Name, err)
@@ -225,6 +200,45 @@ func (r *VolcanoJobProvider) getStorageSet(
 	return ss, nil
 }
 
+func (r *VolcanoJobProvider) applyBasic(ctx context.Context,
+	job *paiv1beta1.Job, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
+) error {
+	rolelabels := map[string]string{}
+	maps.Copy(rolelabels, role.Labels)
+	maps.Copy(rolelabels, JobRolePodLabel(job, *role))
+	rolelabels[pai.AnnotationSKUName] = role.StockKeepingUnitName // also add sku name in labels
+
+	roleannotations := map[string]string{
+		pai.AnnotationSKUName: role.StockKeepingUnitName,
+	}
+	maps.Copy(roleannotations, role.Annotations)
+
+	task.Template.Labels = pai.MergeMap(task.Template.Labels, rolelabels)
+	task.Template.Annotations = pai.MergeMap(task.Template.Annotations, roleannotations)
+
+	task.Replicas = int32(role.Replicas)
+	task.Template.Spec.ImagePullSecrets = append(task.Template.Spec.ImagePullSecrets, role.ImagePullSecrets...)
+
+	task.Template.Spec.RestartPolicy = v1.RestartPolicyOnFailure
+	c := getOrCreateContainer(task, role.Name)
+	if role.Image != "" {
+		c.Image = role.Image
+	}
+	if role.ImagePullPolicy != "" {
+		c.ImagePullPolicy = role.ImagePullPolicy
+	}
+	if role.Command != nil {
+		c.Command = role.Command
+	}
+	if role.Env != nil {
+		c.Env = role.Env
+	}
+	if role.WorkingDir != "" {
+		c.WorkingDir = role.WorkingDir
+	}
+	return nil
+}
+
 func (r *VolcanoJobProvider) applyPorts(ctx context.Context,
 	job *paiv1beta1.Job, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
 ) error {
@@ -235,7 +249,7 @@ func (r *VolcanoJobProvider) applyPorts(ctx context.Context,
 			ContainerPort: port.Port,
 		})
 	}
-	getContainer(task, role.Name).Ports = ports
+	getOrCreateContainer(task, role.Name).Ports = ports
 	return nil
 }
 
@@ -245,7 +259,7 @@ func (r *VolcanoJobProvider) applyShm(ctx context.Context,
 	if role.SHMSize.IsZero() {
 		return nil
 	}
-	container := getContainer(task, role.Name)
+	container := getOrCreateContainer(task, role.Name)
 	container.VolumeMounts = append(container.VolumeMounts, v1.VolumeMount{
 		Name:      "dshm",
 		MountPath: "/dev/shm",
@@ -265,6 +279,7 @@ func (r *VolcanoJobProvider) applyShm(ctx context.Context,
 func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 	job *paiv1beta1.Job, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
 ) error {
+	c := getOrCreateContainer(task, role.Name)
 	volumes, volumeMounts := []v1.Volume{}, []v1.VolumeMount{}
 	for _, vol := range role.Mounts {
 		volumeSource := v1.VolumeSource{}
@@ -285,8 +300,8 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 			if err := InjectGitInitContainer(ctx, job, role, task, ss.Spec.Config, vol.Name); err != nil {
 				return err
 			}
-			if getContainer(task, role.Name).WorkingDir == "" {
-				getContainer(task, role.Name).WorkingDir = vol.Path
+			if c.WorkingDir == "" {
+				c.WorkingDir = vol.Path
 			}
 			volumeSource.EmptyDir = &v1.EmptyDirVolumeSource{}
 		}
@@ -294,18 +309,29 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 		volumeMounts = append(volumeMounts, v1.VolumeMount{Name: vol.Name, MountPath: vol.Path, ReadOnly: vol.Readonly})
 	}
 	// set volumes and volumeMounts
-	task.Template.Spec.Volumes = volumes
-	getContainer(task, role.Name).VolumeMounts = volumeMounts
+	task.Template.Spec.Volumes = append(task.Template.Spec.Volumes, volumes...)
+	c.VolumeMounts = append(c.VolumeMounts, volumeMounts...)
 	return nil
 }
 
-func getContainer(task *batchv1alpha1.TaskSpec, name string) *v1.Container {
+func getOrCreateContainer(task *batchv1alpha1.TaskSpec, name string) *v1.Container {
 	for i, c := range task.Template.Spec.Containers {
 		if c.Name == name {
 			return &task.Template.Spec.Containers[i]
 		}
 	}
-	return nil
+	task.Template.Spec.Containers = append(task.Template.Spec.Containers, v1.Container{Name: name})
+	return &task.Template.Spec.Containers[len(task.Template.Spec.Containers)-1]
+}
+
+func getOrCreateInitContainer(task *batchv1alpha1.TaskSpec, name string) *corev1.Container {
+	for i := range task.Template.Spec.InitContainers {
+		if task.Template.Spec.InitContainers[i].Name == name {
+			return &task.Template.Spec.InitContainers[i]
+		}
+	}
+	task.Template.Spec.InitContainers = append(task.Template.Spec.InitContainers, corev1.Container{Name: name})
+	return &task.Template.Spec.InitContainers[len(task.Template.Spec.InitContainers)-1]
 }
 
 func (r *VolcanoJobProvider) convertPriorityClass(ctx context.Context, name string) (string, error) {
@@ -331,7 +357,7 @@ func (r *VolcanoJobProvider) applySku(ctx context.Context,
 	}, sku); err != nil {
 		return err
 	}
-	container := getContainer(task, role.Name)
+	container := getOrCreateContainer(task, role.Name)
 	for _, resource := range sku.Spec.Resources {
 		if container.Resources.Requests == nil {
 			container.Resources.Requests = corev1.ResourceList{}

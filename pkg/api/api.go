@@ -121,6 +121,11 @@ func NewAPI(service *service.CoreService) *API {
 // nolint: funlen,maintidx
 func (a *API) RegisterRoute(r *route.Group) {
 	r.AddSubGroup(
+		route.NewGroup("/images").Tag("Public Image").AddRoutes(
+			route.GET("").Doc("list public images").
+				To(a.ListPublicImages).
+				Response([]Image{}),
+		),
 		route.NewGroup("/regions").Tag("Region").
 			AddRoutes(
 				route.GET("").Doc("list regions").
