@@ -64,11 +64,23 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 					Image:                r.Image,
 					Command:              r.Command,
 					NodeSelector:         r.NodeSelector,
-					WorkingDir:           r.WorkingDir,
-					Annotations:          map[string]string{RawSKUName: r.SKU},
-					SHMSize:              r.SHMSize,
-					Env:                  r.Env,
-					Ports:                r.Ports,
+					WorkingDir: func() string {
+						if r.WorkingDir != "" {
+							return r.WorkingDir
+						}
+						// if workspace mount found use it as working dir
+						for _, v := range r.VolumeMountSets {
+							if v.Kind != StorageSetKindWorkspace {
+								continue
+							}
+							return v.TargetPath
+						}
+						return ""
+					}(),
+					Annotations: map[string]string{RawSKUName: r.SKU},
+					SHMSize:     r.SHMSize,
+					Env:         r.Env,
+					Ports:       r.Ports,
 					Mounts: func() []paiv1beta1.StorageSetMount {
 						mounts := []paiv1beta1.StorageSetMount{}
 						for _, v := range r.VolumeMountSets {
