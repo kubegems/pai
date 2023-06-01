@@ -125,6 +125,24 @@ func (a *API) RegisterRoute(r *route.Group) {
 			route.GET("").Doc("list public images").
 				To(a.ListPublicImages).
 				Response([]Image{}),
+			route.POST("").Doc("create public image").
+				To(a.ApplyPublicImages).
+				Parameters(
+					route.BodyParameter("image", Image{})),
+			route.GET("/{image}").Doc("get public image").
+				To(a.GetImage).
+				Parameters(
+					route.PathParameter("image", "image name")).
+				Response(Image{}),
+			route.PUT("/{image}").Doc("update public image").
+				To(a.ApplyPublicImages).
+				Parameters(
+					route.PathParameter("image", "image name"),
+					route.BodyParameter("image", Image{})),
+			route.DELETE("/{image}").Doc("delete public image").
+				To(a.DeletePublicImages).
+				Parameters(
+					route.PathParameter("image", "image name")),
 		),
 		route.NewGroup("/regions").Tag("Region").
 			AddRoutes(

@@ -22,6 +22,35 @@ func (a *API) ListPublicImages(resp http.ResponseWriter, req *http.Request) {
 	response.OK(resp, list)
 }
 
+func (a *API) ApplyPublicImages(resp http.ResponseWriter, req *http.Request) {
+	imagename := request.Path(req, "image", "")
+	framework := &Image{}
+	if err := request.Body(req, framework); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	if imagename != "" && framework.Name != imagename {
+		response.Error(resp, fmt.Errorf("image name in path [%s] not match with in body [%s]", imagename, framework.Name))
+		return
+	}
+	SetCreatorFromContext(req.Context(), framework)
+	framework.Public = true // force to true, since only admin allowed to create public image
+	if err := a.service.ApplyImages(req.Context(), "", framework); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, framework)
+}
+
+func (a *API) DeletePublicImages(resp http.ResponseWriter, req *http.Request) {
+	name := request.Path(req, "image", "")
+	if err := a.service.DeleteImages(req.Context(), "", name); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, "ok")
+}
+
 func (a *API) ListTenantImages(resp http.ResponseWriter, req *http.Request) {
 	tenant := request.Path(req, "tenant", "")
 	labelSelector := request.Query(req, "label-selector", labels.Everything().String())
@@ -65,6 +94,7 @@ func (a *API) ApplyImage(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 	SetCreatorFromContext(req.Context(), framework)
+	framework.Public = false // force to false, since tenant not allowed to create public image
 	if err := a.service.ApplyImages(req.Context(), tenant, framework); err != nil {
 		response.Error(resp, err)
 		return
@@ -73,7 +103,7 @@ func (a *API) ApplyImage(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (a *API) DeleteImage(resp http.ResponseWriter, req *http.Request) {
-	tenant, name := request.Path(req, "tenant", ""), request.Path(req, "name", "")
+	tenant, name := request.Path(req, "tenant", ""), request.Path(req, "image", "")
 	if err := a.service.DeleteImages(req.Context(), tenant, name); err != nil {
 		response.Error(resp, err)
 		return
