@@ -14,6 +14,11 @@ import (
 type Base service.Base
 
 func SetCreatorFromContext(ctx context.Context, into any) {
+	if crator, ok := into.(interface{ GetCreator() string }); ok {
+		if crator.GetCreator() != "" {
+			return
+		}
+	}
 	if setter, ok := into.(interface{ SetCreator(string) }); ok {
 		setter.SetCreator(auth.UsernameFromContext(ctx))
 	}

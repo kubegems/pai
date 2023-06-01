@@ -33,6 +33,10 @@ func (b *Base) SetCreator(username string) {
 	b.Creator = username
 }
 
+func (b *Base) GetCreator() string {
+	return b.Creator
+}
+
 func (b *Base) From(metadata client.Object) {
 	b.Name = metadata.GetName()
 	b.CreatedAt = metadata.GetCreationTimestamp().Time

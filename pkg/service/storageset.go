@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strings"
 
-	"golang.org/x/exp/maps"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
@@ -35,14 +34,12 @@ const (
 type StorageSet struct {
 	Base `json:",inline"`
 	// FullName string              `json:"fullName"` // full name is pai storage set name
-	Kind        StorageSetKind    `json:"kind"`
-	Region      string            `json:"region" validate:"required"`
-	Tenant      string            `json:"tenant" validate:"required"`
-	Labels      map[string]string `json:"labels"`
-	Annotations map[string]string `json:"annotations"`
-	Config      StorageSetConfig  `json:"config"`
-	Downloaders Downloders        `json:"downloaders"`
-	Status      StorageSetStatus  `json:"status"`
+	Kind        StorageSetKind   `json:"kind"`
+	Region      string           `json:"region" validate:"required"`
+	Tenant      string           `json:"tenant" validate:"required"`
+	Config      StorageSetConfig `json:"config"`
+	Downloaders Downloders       `json:"downloaders"`
+	Status      StorageSetStatus `json:"status"`
 }
 
 type Downloders []paiv1beta1.StorageDownloaderState
@@ -108,13 +105,10 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 	}
 	paiss.Spec.Config = paiv1beta1.StorageProviderConfig(s.Config)
 	paiss.Spec.Downloaders = s.Downloaders.ToDownloadersSpec()
-	labels := map[string]string{}
-	maps.Copy(labels, s.Labels)
-	maps.Copy(labels, map[string]string{
+	pai.MergeLabelsAnnotations(paiss, map[string]string{
 		pai.LabelTenant:         s.Tenant,
 		pai.LabelStorageSetKind: string(s.Kind),
-	})
-	pai.MergeLabelsAnnotations(paiss, labels, s.Annotations)
+	}, nil)
 }
 
 func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
