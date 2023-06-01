@@ -235,7 +235,7 @@ func (r *VolcanoJobProvider) applyBasic(ctx context.Context,
 	task.Replicas = int32(role.Replicas)
 	task.Template.Spec.ImagePullSecrets = append(task.Template.Spec.ImagePullSecrets, role.ImagePullSecrets...)
 
-	task.Template.Spec.RestartPolicy = v1.RestartPolicyOnFailure
+	task.Template.Spec.RestartPolicy = v1.RestartPolicyNever
 	c := getOrCreateContainer(task, role.Name)
 	if role.Image != "" {
 		c.Image = role.Image
