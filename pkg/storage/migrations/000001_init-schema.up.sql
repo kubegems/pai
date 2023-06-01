@@ -40,8 +40,7 @@ create table if not exists images (
     creator varchar(64) not null,
     created_at timestamp,
     updated_at timestamp,
-    primary key (name,tenant),
-    foreign key (tenant) references tenants (name) on delete cascade
+    primary key (name,tenant)
 );
 
 create index images_public on images (public);

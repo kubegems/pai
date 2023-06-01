@@ -17,6 +17,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
+const SKUPricePrecision = 10000
+
 const (
 	LabelEnabled          = "pai.kubegems.io/enabled"
 	AnnotationProductName = "pai.kubegems.io/product-name"
@@ -38,7 +40,7 @@ func (s SKU) To(paisku *paiv1beta1.StockKeepingUnit, ns string) {
 	s.Base.To(paisku)
 	paisku.Namespace = ns
 	paisku.Spec.Resources = s.Resources.PaiSKUResource()
-	paisku.Spec.Price = s.Config.Price * 100
+	paisku.Spec.Price = int(s.Config.Price * SKUPricePrecision)
 	pai.MergeLabelsAnnotations(paisku,
 		map[string]string{
 			LabelEnabled: strconv.FormatBool(s.Enabled),
@@ -78,7 +80,7 @@ func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
 		}
 	}
 	s.SoldOut = paisku.Status.SoldOut
-	s.Config.Price = paisku.Spec.Price / 100
+	s.Config.Price = float32(paisku.Spec.Price / SKUPricePrecision)
 }
 
 type SKUResources []SKUResource
@@ -107,7 +109,7 @@ type SKUResource struct {
 
 type SKUConfig struct {
 	FLOPS       resource.Quantity `json:"flops"`
-	Price       int               `json:"price"` // unit price per hour
+	Price       float32           `json:"price"` // unit price per hour
 	Accelerator string            `json:"accelerator"`
 }
 

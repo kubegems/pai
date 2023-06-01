@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 
+	"golang.org/x/exp/maps"
 	"k8s.io/apimachinery/pkg/labels"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/apis/pai"
@@ -12,23 +13,12 @@ import (
 )
 
 type Image struct {
-	Base      `json:",inline"`
-	Tenant    string      `json:"tenant"` // tenant name, empty means public
-	Image     string      `json:"image"`
-	Public    bool        `json:"public"`    // public framework to all tenants
-	Framework string      `json:"framework"` // framework name, e.g. tensorflow, pytorch, etc.
-	For       ImageFor    `json:"for"`       // image used for what, e.g. job, notebook, etc.
-	Config    ImageConfig `json:"config"`    // optional config for image
+	Base   `json:",inline"`
+	Tenant string      `json:"tenant"` // tenant name, empty means public
+	Image  string      `json:"image"`
+	Public bool        `json:"public"` // public framework to all tenants
+	Config ImageConfig `json:"config"` // optional config for image
 }
-
-type ImageFor JobKind
-
-const (
-	ImageForAll       ImageFor = ImageFor("")
-	ImageForModeling  ImageFor = ImageFor(JobKindModeling)
-	ImageForTraining  ImageFor = ImageFor(JobKindTraining)
-	ImageForInference ImageFor = ImageFor(JobKindInference)
-)
 
 type ImageAuth struct {
 	Username string `json:"username,omitempty"`
@@ -40,10 +30,9 @@ func (a ImageAuth) Base64BasicAuthString() string {
 }
 
 type ImageConfig struct {
-	Annotations map[string]string `json:"annotations,omitempty"`
-	ImageAuth   ImageAuth         `json:"auth,omitempty"`
-	Ports       []ImagePort       `json:"ports,omitempty"`
-	Tags        []string          `json:"tags,omitempty"`
+	ImageAuth ImageAuth   `json:"auth,omitempty"`
+	Ports     []ImagePort `json:"ports,omitempty"`
+	Tags      []string    `json:"tags,omitempty"`
 }
 
 type ImagePort struct {
@@ -52,24 +41,58 @@ type ImagePort struct {
 }
 
 type ListImagesOptions struct {
-	Public    bool
-	For       JobKind
-	Framework string
-	Selector  labels.Selector
+	Public   bool
+	Selector labels.Selector
+}
+
+type ImageSelector struct {
+	Name   string   `json:"name"`   // selector key
+	Values []string `json:"values"` // available values for this selector
+}
+
+func (m *CoreService) ListImageSelector(ctx context.Context,
+	tenant string, options ListImagesOptions,
+) ([]ImageSelector, error) {
+	conds := []storage.Condition{}
+	if tenant != "" {
+		conds = append(conds, CondEqual("tenant", tenant))
+	}
+	if options.Public {
+		conds = append(conds, CondEqual("public", true))
+	}
+	list := []Image{}
+	if err := m.s.On(conds...).List(ctx, &list,
+		storage.WithLabelSelector(options.Selector),
+		storage.WithFields("labels"),
+	); err != nil {
+		return nil, err
+	}
+	labels := map[string]map[string]struct{}{}
+	for _, image := range list {
+		for k, v := range image.Labels {
+			if _, ok := labels[k]; !ok {
+				labels[k] = map[string]struct{}{}
+			}
+			labels[k][v] = struct{}{}
+		}
+	}
+	selectors := make([]ImageSelector, 0, len(labels))
+	for k, v := range labels {
+		selectors = append(selectors, ImageSelector{
+			Name:   k,
+			Values: maps.Keys(v),
+		})
+	}
+	return selectors, nil
 }
 
 func (m *CoreService) ListImages(ctx context.Context, tenant string, options ListImagesOptions) ([]Image, error) {
 	conds := []storage.Condition{}
-	if options.Public {
-		conds = append(conds, CondEqual("public", true))
-	} else {
+	if tenant != "" {
 		conds = append(conds, CondEqual("tenant", tenant))
 	}
-	if options.For != "" {
-		conds = append(conds, CondIn("for", ImageForAll, string(options.For)))
-	}
-	if options.Framework != "" {
-		conds = append(conds, CondEqual("framework", options.Framework))
+	if options.Public {
+		conds = append(conds, CondEqual("public", true))
 	}
 	list := []Image{}
 	if err := m.s.On(conds...).List(ctx, &list, storage.WithLabelSelector(options.Selector)); err != nil {
@@ -80,9 +103,6 @@ func (m *CoreService) ListImages(ctx context.Context, tenant string, options Lis
 
 func (m *CoreService) ApplyImages(ctx context.Context, tenant string, framework *Image) error {
 	framework.Tenant = tenant
-	if framework.For == "" {
-		framework.For = ImageForAll
-	}
 	if framework.Public {
 		if framework.Config.ImageAuth.Password != "" {
 			return response.NewStatusErrorMessage(http.StatusBadRequest, "public image should not have auth info")

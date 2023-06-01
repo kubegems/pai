@@ -29,6 +29,41 @@ func NewStructHelper() *StructHelper {
 	}}
 }
 
+func (h *StructHelper) Fields(target any) []string {
+	return maps.Keys(h.fields(reflect.TypeOf(target)))
+}
+
+func (h *StructHelper) fields(t reflect.Type) map[string]struct{} {
+	for t.Kind() == reflect.Ptr ||
+		t.Kind() == reflect.Slice ||
+		t.Kind() == reflect.Array {
+		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct {
+		return nil
+	}
+	fields := map[string]struct{}{}
+	for i := 0; i < t.NumField(); i++ {
+		structfield := t.Field(i)
+		isEmbedded, isIgnore, filedName := structFieldInfo(structfield, reflect.Value{})
+		if isIgnore {
+			continue
+		}
+		if isEmbedded {
+			maps.Copy(fields, h.fields(structfield.Type))
+			continue
+		}
+		if h.NameFunc != nil {
+			filedName = h.NameFunc(filedName)
+		}
+		if filedName == "" {
+			continue
+		}
+		fields[filedName] = struct{}{}
+	}
+	return fields
+}
+
 func (h *StructHelper) ToDriverValueMap(target any, isupdate bool) map[string]any {
 	nowv := time.Now()
 	result := map[string]any{}
@@ -282,7 +317,7 @@ func structFieldInfo(structField reflect.StructField, value reflect.Value) (bool
 		for _, opt := range opts[1:] {
 			switch opt {
 			case "omitempty":
-				if !value.IsValid() || value.IsZero() {
+				if value.IsValid() && value.IsZero() {
 					isIgnored = true
 				}
 			case "inline":

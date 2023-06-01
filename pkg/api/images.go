@@ -10,48 +10,25 @@ import (
 	"kubegems.io/pai/pkg/service"
 )
 
-type Image = service.Image
+type (
+	Image         = service.Image
+	ImageSelector = service.ImageSelector
+)
 
-func (a *API) ListPublicImages(resp http.ResponseWriter, req *http.Request) {
-	list, err := a.service.ListImages(req.Context(), "",
-		service.ListImagesOptions{Public: true})
+func (a *API) ListImageSelectors(resp http.ResponseWriter, req *http.Request) {
+	ctx := req.Context()
+	tenant := request.Path(req, "tenant", "")
+	selectors, err := a.service.ListImageSelector(ctx, tenant, service.ListImagesOptions{
+		Public: tenant == "", // only public images allowed to be used by all tenants
+	})
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, list)
+	response.OK(resp, selectors)
 }
 
-func (a *API) ApplyPublicImages(resp http.ResponseWriter, req *http.Request) {
-	imagename := request.Path(req, "image", "")
-	framework := &Image{}
-	if err := request.Body(req, framework); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	if imagename != "" && framework.Name != imagename {
-		response.Error(resp, fmt.Errorf("image name in path [%s] not match with in body [%s]", imagename, framework.Name))
-		return
-	}
-	SetCreatorFromContext(req.Context(), framework)
-	framework.Public = true // force to true, since only admin allowed to create public image
-	if err := a.service.ApplyImages(req.Context(), "", framework); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, framework)
-}
-
-func (a *API) DeletePublicImages(resp http.ResponseWriter, req *http.Request) {
-	name := request.Path(req, "image", "")
-	if err := a.service.DeleteImages(req.Context(), "", name); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, "ok")
-}
-
-func (a *API) ListTenantImages(resp http.ResponseWriter, req *http.Request) {
+func (a *API) ListImages(resp http.ResponseWriter, req *http.Request) {
 	tenant := request.Path(req, "tenant", "")
 	labelSelector := request.Query(req, "label-selector", labels.Everything().String())
 	labelssel, err := labels.Parse(labelSelector)
@@ -60,9 +37,7 @@ func (a *API) ListTenantImages(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 	list, err := a.service.ListImages(req.Context(), tenant, service.ListImagesOptions{
-		For:       service.JobKind(request.Query(req, "for", "")),
-		Framework: request.Query(req, "framework", ""),
-		Selector:  labelssel,
+		Selector: labelssel,
 	})
 	if err != nil {
 		response.Error(resp, err)
@@ -94,7 +69,7 @@ func (a *API) ApplyImage(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 	SetCreatorFromContext(req.Context(), framework)
-	framework.Public = false // force to false, since tenant not allowed to create public image
+	framework.Public = tenant == "" // force to true, since only admin (no tenant) allowed to create public image
 	if err := a.service.ApplyImages(req.Context(), tenant, framework); err != nil {
 		response.Error(resp, err)
 		return

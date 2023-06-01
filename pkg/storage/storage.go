@@ -42,6 +42,7 @@ type ListOptions struct {
 	Order         string
 	Search        string
 	LabelSelector labels.Selector
+	Fields        []string // fields to select
 }
 
 type ListOption func(*ListOptions)
@@ -77,6 +78,12 @@ func RawListOptions(opt request.ListOptions) ListOption {
 func WithLabelSelector(selector labels.Selector) ListOption {
 	return func(o *ListOptions) {
 		o.LabelSelector = selector
+	}
+}
+
+func WithFields(fields ...string) ListOption {
+	return func(o *ListOptions) {
+		o.Fields = append(o.Fields, fields...)
 	}
 }
 

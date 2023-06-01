@@ -202,7 +202,13 @@ func (s *GormStorage) count(ctx context.Context, list any, count *int64, opts *L
 
 func (s *GormStorage) list(ctx context.Context, list any, opts *ListOptions) error {
 	resource := TableName(list)
-	rows, err := s.applyListOptions(s.prepare(ctx, resource), opts, true).Rows()
+	db := s.applyListOptions(s.prepare(ctx, resource), opts, true)
+	if len(opts.Fields) > 0 {
+		db = db.Select(s.quoteKeys(opts.Fields))
+	} else {
+		db = db.Select(s.quoteKeys(s.helper.Fields(list)))
+	}
+	rows, err := db.Rows()
 	if err != nil {
 		return mapGormError(err, resource, "")
 	}
@@ -285,6 +291,13 @@ func (s *GormStorage) prepare(ctx context.Context, tablename string) *gorm.DB {
 		}
 	}
 	return db.Table(tablename)
+}
+
+func (s *GormStorage) quoteKeys(key []string) []string {
+	for i, k := range key {
+		key[i] = s.quoteKey(k)
+	}
+	return key
 }
 
 func (s *GormStorage) quoteKey(key string) string {

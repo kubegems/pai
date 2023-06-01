@@ -121,12 +121,17 @@ func NewAPI(service *service.CoreService) *API {
 // nolint: funlen,maintidx
 func (a *API) RegisterRoute(r *route.Group) {
 	r.AddSubGroup(
+		route.NewGroup("/images-selectors").Tag("Public Image").AddRoutes(
+			route.GET("").Doc("list public image selectors").
+				To(a.ListImageSelectors).
+				Response([]ImageSelector{}),
+		),
 		route.NewGroup("/images").Tag("Public Image").AddRoutes(
 			route.GET("").Doc("list public images").
-				To(a.ListPublicImages).
+				To(a.ListImages).
 				Response([]Image{}),
 			route.POST("").Doc("create public image").
-				To(a.ApplyPublicImages).
+				To(a.ApplyImage).
 				Parameters(
 					route.BodyParameter("image", Image{})),
 			route.GET("/{image}").Doc("get public image").
@@ -135,12 +140,12 @@ func (a *API) RegisterRoute(r *route.Group) {
 					route.PathParameter("image", "image name")).
 				Response(Image{}),
 			route.PUT("/{image}").Doc("update public image").
-				To(a.ApplyPublicImages).
+				To(a.ApplyImage).
 				Parameters(
 					route.PathParameter("image", "image name"),
 					route.BodyParameter("image", Image{})),
 			route.DELETE("/{image}").Doc("delete public image").
-				To(a.DeletePublicImages).
+				To(a.DeleteImage).
 				Parameters(
 					route.PathParameter("image", "image name")),
 		),
@@ -510,13 +515,17 @@ func (a *API) RegisterRoute(r *route.Group) {
 			Parameters(
 				route.PathParameter("tenant", "tenant name")).
 			AddSubGroup(
+				route.NewGroup("/images-selectors").Tag("Tenant Images").
+					AddRoutes(
+						route.GET("").Doc("list image selectors").
+							To(a.ListImageSelectors).
+							Response([]ImageSelector{}),
+					),
 				route.NewGroup("/images").Tag("Tenant Images").
 					AddRoutes(
 						route.GET("").Doc("list images").
-							To(a.ListTenantImages).
+							To(a.ListImages).
 							Parameters(
-								route.QueryParameter("for", "image used to").In("training", "modeling").Optional(),
-								route.QueryParameter("framework", "image framework").Optional(),
 								route.QueryParameter("label-selector", "filter by label selector").Optional(),
 							).
 							Response([]Image{}),
