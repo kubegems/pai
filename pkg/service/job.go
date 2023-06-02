@@ -77,7 +77,8 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 						}
 						return ""
 					}(),
-					Annotations: map[string]string{RawSKUName: r.SKU},
+					Annotations: pai.MergeMap(r.Annotations, map[string]string{RawSKUName: r.SKU}),
+					Labels:      r.Labels,
 					SHMSize:     r.SHMSize,
 					Env:         r.Env,
 					Ports:       r.Ports,
@@ -127,6 +128,8 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 			Command:      r.Command,
 			Env:          r.Env,
 			WorkingDir:   r.WorkingDir,
+			Labels:       r.Labels,
+			Annotations:  r.Annotations,
 			SHMSize:      r.SHMSize,
 			Ports:        r.Ports,
 			NodeSelector: r.NodeSelector,
@@ -162,6 +165,8 @@ type JobStatus paiv1beta1.JobStatus
 
 type JobRole struct {
 	Name            string                   `json:"name"  validate:"required"`
+	Labels          map[string]string        `json:"labels"`
+	Annotations     map[string]string        `json:"annotations"`
 	Image           string                   `json:"image"  validate:"required"`
 	Replicas        int64                    `json:"replicas"  validate:"required"`
 	SKU             string                   `json:"sku"  validate:"required"`

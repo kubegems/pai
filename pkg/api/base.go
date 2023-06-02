@@ -34,7 +34,7 @@ var _ NameTimed = service.Base{}
 func PageBase[T NameTimed](r *http.Request, list []T) response.Page[T] {
 	options := request.GetListOptions(r)
 	if options.Sort == "" {
-		options.Sort = "name"
+		options.Sort = "time"
 	}
 	return response.PageFromListOptions(list, options,
 		func(t T) string { return t.GetName() },

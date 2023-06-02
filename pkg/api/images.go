@@ -38,6 +38,7 @@ func (a *API) ListImages(resp http.ResponseWriter, req *http.Request) {
 	}
 	list, err := a.service.ListImages(req.Context(), tenant, service.ListImagesOptions{
 		Selector: labelssel,
+		Public:   tenant == "", // only public images allowed to be used by all tenants
 	})
 	if err != nil {
 		response.Error(resp, err)

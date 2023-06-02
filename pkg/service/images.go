@@ -88,9 +88,7 @@ func (m *CoreService) ListImageSelector(ctx context.Context,
 
 func (m *CoreService) ListImages(ctx context.Context, tenant string, options ListImagesOptions) ([]Image, error) {
 	conds := []storage.Condition{}
-	if tenant != "" {
-		conds = append(conds, CondEqual("tenant", tenant))
-	}
+	conds = append(conds, CondEqual("tenant", tenant))
 	if options.Public {
 		conds = append(conds, CondEqual("public", true))
 	}
