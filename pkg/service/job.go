@@ -89,9 +89,9 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 								continue
 							}
 							mounts = append(mounts, paiv1beta1.StorageSetMount{
-								Name:     GenerateStorageSetName(string(v.Kind), j.Tenant, v.Name),
-								Path:     v.TargetPath,
-								Readonly: v.Kind == StorageSetKindCodeset,
+								Name: GenerateStorageSetName(string(v.Kind), j.Tenant, v.Name),
+								Path: v.TargetPath,
+								// Readonly: v.Kind == StorageSetKindCodeset, // it's codeset an empty dir
 							})
 						}
 						return mounts
