@@ -144,6 +144,10 @@ func (m *CoreService) CreateRegion(ctx context.Context, region *Region) error {
 	return applyStorage(ctx, m.s, region.Name, region)
 }
 
+func (m *CoreService) RemoveRegion(ctx context.Context, name string) error {
+	return m.s.Delete(ctx, name, &Region{})
+}
+
 func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) (*RegionDetail, error) {
 	cli, err := m.c.RawClientOf(clustername)
 	if err != nil {

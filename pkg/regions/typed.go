@@ -244,9 +244,19 @@ func (c TypedClient) request(ctx context.Context, method, contenttype string,
 
 	// err
 	if resp.StatusCode >= http.StatusBadRequest {
+		readcache := &bytes.Buffer{}
+		body := io.TeeReader(resp.Body, readcache)
 		status := &metav1.Status{}
-		if err := json.NewDecoder(resp.Body).Decode(status); err != nil {
-			return err
+		if err := json.NewDecoder(body).Decode(status); err != nil {
+			_, _ = io.Copy(readcache, resp.Body)
+			return &errors.StatusError{
+				ErrStatus: metav1.Status{
+					Code:    int32(resp.StatusCode),
+					Status:  "Failure",
+					Reason:  metav1.StatusReason(http.StatusText(resp.StatusCode)),
+					Message: readcache.String(),
+				},
+			}
 		}
 		return &errors.StatusError{ErrStatus: *status}
 	}

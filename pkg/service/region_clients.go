@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sync"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	pluginsv1beta1 "kubegems.io/kubegems/pkg/apis/plugins/v1beta1"
+	"kubegems.io/library/net/httpproxy"
 	"kubegems.io/library/rest/response"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/regions"
@@ -38,6 +40,7 @@ type RegionClients interface {
 	RawClientOf(clusterName string) (client.Client, error)
 	ListClusters(ctx context.Context) ([]string, error)
 	GetTenant(ctx context.Context, name string) (*Tenant, error)
+	Transport(region string) (http.RoundTripper, error)
 }
 
 var _ RegionClients = &KubegemsClients{}
@@ -45,13 +48,17 @@ var _ RegionClients = &KubegemsClients{}
 type KubegemsClients struct {
 	KubegemsAddr string
 	regionsStore storage.Storage
+
+	transportCache map[string]http.RoundTripper
+	mu             sync.Mutex
 }
 
 func NewKubegemsClients(addr string, store storage.Storage) *KubegemsClients {
 	baseaddr := addr
 	return &KubegemsClients{
-		KubegemsAddr: baseaddr,
-		regionsStore: store,
+		KubegemsAddr:   baseaddr,
+		regionsStore:   store,
+		transportCache: map[string]http.RoundTripper{},
 	}
 }
 
@@ -104,4 +111,37 @@ func (k *KubegemsClients) ListClusters(ctx context.Context) ([]string, error) {
 		return nil, fmt.Errorf("decode clusters response body: %w", err)
 	}
 	return clusters, err
+}
+
+func (k *KubegemsClients) Transport(region string) (http.RoundTripper, error) {
+	k.mu.Lock()
+	t, ok := k.transportCache[region]
+	k.mu.Unlock()
+
+	if ok {
+		return t, nil
+	}
+
+	k.mu.Lock()
+	defer k.mu.Unlock()
+
+	// double check
+	if t, ok = k.transportCache[region]; ok {
+		return t, nil
+	}
+
+	regiondata := &Region{}
+	if err := k.regionsStore.Get(context.Background(), region, regiondata); err != nil {
+		return nil, err
+	}
+	regionaddr := k.KubegemsAddr + "/internal/agents/" + regiondata.ClusterName
+	u, err := url.Parse(regionaddr)
+	if err != nil {
+		return nil, err
+	}
+	u.Path += "/internal/proxy"
+	ptp := &httpproxy.Client{Server: u}
+
+	k.transportCache[region] = ptp
+	return ptp, nil
 }

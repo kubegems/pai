@@ -99,6 +99,28 @@ func (a *API) DeleteWorkspace(resp http.ResponseWriter, req *http.Request) {
 	a.DeleteStorageSet(resp, req, service.StorageSetKindWorkspace)
 }
 
+type Output = service.StorageSet
+
+func (a *API) ListOutputs(resp http.ResponseWriter, req *http.Request) {
+	a.ListStorageSet(resp, req, service.StorageSetKindOutput)
+}
+
+func (a *API) CreateOutput(resp http.ResponseWriter, req *http.Request) {
+	a.ApplyStorageSet(resp, req, service.StorageSetKindOutput)
+}
+
+func (a *API) UpdateOutput(resp http.ResponseWriter, req *http.Request) {
+	a.ApplyStorageSet(resp, req, service.StorageSetKindOutput)
+}
+
+func (a *API) GetOutput(resp http.ResponseWriter, req *http.Request) {
+	a.GetStorageSet(resp, req, service.StorageSetKindOutput)
+}
+
+func (a *API) DeleteOutput(resp http.ResponseWriter, req *http.Request) {
+	a.DeleteStorageSet(resp, req, service.StorageSetKindOutput)
+}
+
 func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
 	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
 	labelSelector := request.Query(req, "label-selector", labels.Everything().String())

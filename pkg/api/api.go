@@ -165,6 +165,11 @@ func (a *API) RegisterRoute(r *route.Group) {
 					Parameters(
 						route.PathParameter("region", "region name"),
 					),
+				route.DELETE("/{region}").Doc("delete region").
+					To(a.RemvoeRegion).
+					Parameters(
+						route.PathParameter("region", "region name"),
+					),
 			),
 		route.NewGroup("/regions/{region}").
 			Parameters(route.PathParameter("region", "region name")).
@@ -375,6 +380,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Parameters(
 								route.PathParameter("modelset", "modelset name")),
 					),
+				// nolint: dupl
 				route.NewGroup("/workspaces").Tag("Tenant Workspace").AddRoutes(
 					route.GET("").Doc("list workspaces").
 						To(a.ListWorkspaces).
@@ -406,6 +412,39 @@ func (a *API) RegisterRoute(r *route.Group) {
 						Parameters(
 							route.PathParameter("workspace", "workspace name")),
 				),
+				// nolint: dupl
+				route.NewGroup("/outputs").Tag("Tenant Output").AddRoutes(
+					route.GET("").Doc("list outputs").
+						To(a.ListOutputs).
+						Paged().
+						Parameters(
+							route.QueryParameter("search", "search workspace by name").Optional(),
+							route.QueryParameter("label-selector", "filter by label selector").Optional(),
+						).
+						Response([]Output{}),
+					route.GET("/{output}").Doc("get output").
+						To(a.GetOutput).
+						Parameters(
+							route.PathParameter("output", "output name")).
+						Response(Output{}),
+					route.POST("").Doc("create output").
+						To(a.CreateOutput).
+						Parameters(
+							route.BodyParameter("output", Output{})).
+						Response(Output{}),
+					route.PUT("/{output}").Doc("update output").
+						To(a.UpdateOutput).
+						Parameters(
+							route.PathParameter("output", "output name"),
+							route.BodyParameter("output", Output{}),
+						).
+						Response(Output{}),
+					route.DELETE("/{output}").Doc("delete output").
+						To(a.DeleteOutput).
+						Parameters(
+							route.PathParameter("output", "output name")),
+				),
+
 				route.NewGroup("/jobs").Tag("Tenant Job").
 					AddRoutes(
 						route.GET("").Doc("list jobs").
