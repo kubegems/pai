@@ -33,8 +33,6 @@ create table if not exists images (
     tenant varchar(64) not null,
     public tinyint(1) not null default 0,
     image varchar(255) not null,
-    framework varchar(255),
-    for varchar(10) not null,
     config json, -- json config
     description varchar(255),
     creator varchar(64) not null,
@@ -44,7 +42,6 @@ create table if not exists images (
 );
 
 create index images_public on images (public);
-create index images_kind on images (kind);
 
 -- create audit_logs table
 create table if not exists audit_logs (

@@ -80,7 +80,7 @@ func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
 		}
 	}
 	s.SoldOut = paisku.Status.SoldOut
-	s.Config.Price = float32(paisku.Spec.Price / SKUPricePrecision)
+	s.Config.Price = float32(paisku.Spec.Price) / float32(SKUPricePrecision)
 }
 
 type SKUResources []SKUResource
