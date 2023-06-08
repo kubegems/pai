@@ -227,7 +227,7 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 			"nginx.ingress.kubernetes.io/use-regex":       "true",
 		})
 		consolePathRegexp := fmt.Sprintf(
-			`/((.*(login|logout|session|png)|(static|styles).*)|(api/v1/)?buckets/%s(/.*)?)`, ssname)
+			`/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|buckets/%s(/.*)?)`, ssname)
 		if ingress.Spec.IngressClassName == nil {
 			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
 		}
