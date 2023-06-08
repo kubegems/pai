@@ -23,19 +23,42 @@ type BetterReconciler[T client.Object] interface {
 }
 
 type BaseBetterReconciler[T client.Object] struct {
-	Finalizer string
-	Client    client.Client
+	Options BetterReconcilerOptions
+	Client  client.Client
 	BetterReconciler[T]
 
 	mu              sync.Mutex
 	reversionStatus map[string]int64
 }
 
+type BetterReconcilerOptions struct {
+	finalizer        string
+	injectFinalizers []string
+}
+
+func WithFinalizer(finalizer string) BetterReconcilerOption {
+	return func(o *BetterReconcilerOptions) {
+		o.finalizer = finalizer
+	}
+}
+
+func WithInjectFinalizers(finalizers ...string) BetterReconcilerOption {
+	return func(o *BetterReconcilerOptions) {
+		o.injectFinalizers = append(o.injectFinalizers, finalizers...)
+	}
+}
+
+type BetterReconcilerOption func(*BetterReconcilerOptions)
+
 func NewBetterReconciler[T client.Object](br BetterReconciler[T],
-	finalizer string, mgr ctrl.Manager,
+	mgr ctrl.Manager, options ...BetterReconcilerOption,
 ) reconcile.Reconciler {
+	opts := &BetterReconcilerOptions{}
+	for _, opt := range options {
+		opt(opts)
+	}
 	return &BaseBetterReconciler[T]{
-		Finalizer:        finalizer,
+		Options:          *opts,
 		BetterReconciler: br,
 		Client:           mgr.GetClient(),
 	}
@@ -85,25 +108,40 @@ func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Reques
 		_ = r.canPassRevCheck(req, obj)
 	}()
 
+	finalizer := r.Options.finalizer
 	if obj.GetDeletionTimestamp() != nil {
 		log.Info("is being deleted")
-		if r.Finalizer != "" && !controllerutil.ContainsFinalizer(obj, r.Finalizer) {
+		if finalizer != "" && !controllerutil.ContainsFinalizer(obj, finalizer) {
 			return ctrl.Result{}, nil
 		}
 		if err := r.BetterReconciler.Remove(ctx, obj); err != nil {
 			log.Error(err, "unable to remove")
 			return ctrl.Result{}, err
 		}
-		if r.Finalizer != "" {
-			controllerutil.RemoveFinalizer(obj, r.Finalizer)
+		if finalizer != "" {
+			controllerutil.RemoveFinalizer(obj, finalizer)
 		}
 		if err := r.Client.Update(ctx, obj); err != nil {
 			return ctrl.Result{}, err
 		}
 		return ctrl.Result{}, nil
 	}
-	if r.Finalizer != "" && !controllerutil.ContainsFinalizer(obj, r.Finalizer) {
-		controllerutil.AddFinalizer(obj, r.Finalizer)
+	if r.Options.injectFinalizers != nil {
+		changed := false
+		for _, finalizer := range r.Options.injectFinalizers {
+			if !controllerutil.ContainsFinalizer(obj, finalizer) {
+				controllerutil.AddFinalizer(obj, finalizer)
+				changed = true
+			}
+		}
+		if changed {
+			if err := r.Client.Update(ctx, obj); err != nil {
+				return ctrl.Result{}, err
+			}
+		}
+	}
+	if finalizer != "" && !controllerutil.ContainsFinalizer(obj, finalizer) {
+		controllerutil.AddFinalizer(obj, finalizer)
 		if err := r.Client.Update(ctx, obj); err != nil {
 			return ctrl.Result{}, err
 		}

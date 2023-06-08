@@ -20,7 +20,7 @@ func (r *QueueReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Queue{}).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.Queue](r, "", mgr),
+			NewBetterReconciler[*paiv1beta1.Queue](r, mgr),
 		)
 }
 

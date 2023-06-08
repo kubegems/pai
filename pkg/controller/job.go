@@ -53,7 +53,9 @@ func (r *JobReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&paiv1beta1.Job{}).
 		Watches(&source.Kind{Type: &corev1.Pod{}}, r.StartedEventHandler()).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.Job](r, JobFinalizer, mgr),
+			NewBetterReconciler[*paiv1beta1.Job](r, mgr,
+				WithFinalizer(JobFinalizer),
+			),
 		)
 }
 

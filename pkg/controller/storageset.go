@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/workqueue"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -37,7 +38,11 @@ func (r *StorageSetReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			builder.WithPredicates(r.UpdateByJobPodStatucChanges()),
 		).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.StorageSet](r, StorageSetFinalizer, mgr),
+			NewBetterReconciler[*paiv1beta1.StorageSet](r, mgr,
+				WithFinalizer(StorageSetFinalizer),
+				// forground delete, so that we can remove pvc before storage set
+				WithInjectFinalizers(metav1.FinalizerDeleteDependents),
+			),
 		)
 }
 

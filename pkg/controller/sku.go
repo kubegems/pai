@@ -30,7 +30,7 @@ func (r *SkuReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&paiv1beta1.StockKeepingUnit{}).
 		Watches(&source.Kind{Type: &corev1.Node{}}, r.TriggerByNodeAllocableChange()).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.StockKeepingUnit](r, "", mgr),
+			NewBetterReconciler[*paiv1beta1.StockKeepingUnit](r, mgr),
 		)
 }
 
