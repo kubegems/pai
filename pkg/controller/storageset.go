@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/util/workqueue"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -32,9 +32,9 @@ func (r *StorageSetReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&paiv1beta1.StorageSet{}).
 		Watches(&source.Kind{Type: &paiv1beta1.Tenant{}}, UpdateStorageSetOnTenantUpdate(mgr.GetClient())).
 		Watches(
-			&source.Kind{Type: &batchv1.Job{}},
+			&source.Kind{Type: &corev1.Pod{}},
 			&handler.EnqueueRequestForOwner{OwnerType: &paiv1beta1.StorageSet{}, IsController: true},
-			builder.WithPredicates(r.UpdateByJobStatucChanges()),
+			builder.WithPredicates(r.UpdateByJobPodStatucChanges()),
 		).
 		Complete(
 			NewBetterReconciler[*paiv1beta1.StorageSet](r, StorageSetFinalizer, mgr),

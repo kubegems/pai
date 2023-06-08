@@ -6,11 +6,9 @@ import (
 	"reflect"
 
 	"golang.org/x/exp/maps"
-	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/pointer"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -19,22 +17,19 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 )
 
-func (r *StorageSetReconciler) UpdateByJobStatucChanges() predicate.Predicate {
+func (r *StorageSetReconciler) UpdateByJobPodStatucChanges() predicate.Predicate {
 	return predicate.Funcs{
 		UpdateFunc: func(e event.UpdateEvent) bool {
-			cur, ok := e.ObjectNew.(*batchv1.Job)
+			pod, ok := e.ObjectNew.(*corev1.Pod)
 			if !ok {
 				return false
 			}
-			if cur.DeletionTimestamp != nil {
+			if pod.DeletionTimestamp != nil {
 				return false
 			}
 			// only care about the job reach a terminal state
 			// or cause (client cache not refreshed) storageset reconciler (re)create same job at a short time
-			if cur.Status.Succeeded > 0 || cur.Status.Failed > 0 || !cur.Status.CompletionTime.IsZero() {
-				return true
-			}
-			return false
+			return pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed
 		},
 	}
 }
@@ -71,56 +66,52 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 	downloader *paiv1beta1.StorageDownloader,
 	state *paiv1beta1.StorageDownloaderState,
 ) error {
-	jobName, jobNamespace := GenerateDownloaderJobName(storageSet.Name, downloader), storageSet.Namespace
+	jobName, jobNamespace := GenerateDownloaderPodName(storageSet.Name, downloader), storageSet.Namespace
 
-	job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: jobName, Namespace: jobNamespace}}
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: jobName, Namespace: jobNamespace}}
 	// job config changed, delete job and recreate
 	// nolint: nestif
 	if state.StartTimestamp.IsZero() || !reflect.DeepEqual(downloader.Config, state.Config) {
-		if err := r.Client.Get(ctx, client.ObjectKeyFromObject(job), job); err != nil {
+		if err := r.Client.Get(ctx, client.ObjectKeyFromObject(pod), pod); err != nil {
 			if !apierrors.IsNotFound(err) {
 				return err
 			}
 		} else {
-			// job is in deleting state, ignore
-			if job.DeletionTimestamp != nil {
+			// pod is in deleting state, ignore
+			if pod.DeletionTimestamp != nil {
 				return nil
 			}
-			return client.IgnoreNotFound(r.Client.Delete(ctx, job))
+			return client.IgnoreNotFound(r.Client.Delete(ctx, pod))
 		}
-		return r.CreateDownloaderJob(ctx, storageSet, downloader, job, state)
+		return r.CreateDownloaderPod(ctx, storageSet, downloader, pod, state)
 	}
 	// update state
-	if err := r.Client.Get(ctx, client.ObjectKeyFromObject(job), job); err != nil {
+	if err := r.Client.Get(ctx, client.ObjectKeyFromObject(pod), pod); err != nil {
 		if !apierrors.IsNotFound(err) {
 			return err
 		}
 		// job removed by other controller, recreate
 		if state.CompletionTimestamp == nil {
-			return r.CreateDownloaderJob(ctx, storageSet, downloader, job, state)
+			return r.CreateDownloaderPod(ctx, storageSet, downloader, pod, state)
 		}
 		// job not found, job already completed and cleaned up
 		return nil
 	}
-	if comtim := job.Status.CompletionTime; comtim != nil {
-		// delete job
-		if err := client.IgnoreNotFound(r.Client.Delete(ctx, job)); err != nil {
+	switch pod.Status.Phase {
+	case corev1.PodPending:
+		state.Message = "job is pending"
+	case corev1.PodRunning:
+		state.Message = "job is running"
+	case corev1.PodFailed:
+		state.Message = "job failed: " + pod.Status.Message
+	case corev1.PodSucceeded:
+		if err := client.IgnoreNotFound(r.Client.Delete(ctx, pod)); err != nil {
 			return err
 		}
 		state.CompletionTimestamp = nowPointer()
 		state.Message = "completed"
 		return nil
 	}
-	// job not completed, update state
-	if job.Status.Failed > 0 {
-		state.Message = fmt.Sprintf("job has %d failed pods", job.Status.Failed)
-		return nil
-	}
-	if job.Status.Active > 0 {
-		state.Message = fmt.Sprintf("job still running %d pods", job.Status.Active)
-		return nil
-	}
-	state.Message = "job is pending"
 	return nil
 }
 
@@ -129,58 +120,47 @@ func nowPointer() *metav1.Time {
 	return &now
 }
 
-func (r *StorageSetReconciler) CreateDownloaderJob(ctx context.Context,
+func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 	storageSet *paiv1beta1.StorageSet, downloader *paiv1beta1.StorageDownloader,
-	job *batchv1.Job, state *paiv1beta1.StorageDownloaderState,
+	pod *corev1.Pod, state *paiv1beta1.StorageDownloaderState,
 ) error {
 	// set owner reference
-	if err := ctrl.SetControllerReference(storageSet, job, r.Client.Scheme()); err != nil {
+	if err := ctrl.SetControllerReference(storageSet, pod, r.Client.Scheme()); err != nil {
 		return err
 	}
 	labels := map[string]string{
-		"app":                           job.Name,
+		"app":                           pod.Name,
 		"pai.kubegems.io/is-downloader": "true",
 	}
 	maps.Copy(labels, storageSet.Labels)
-
-	annotations := map[string]string{
-		// https://kubernetes.io/docs/concepts/workloads/controllers/job/#job-tracking-with-finalizers
-		"batch.kubernetes.io/job-tracking": "true",
-	}
-	pai.MergeLabelsAnnotations(job, labels, annotations)
+	pai.MergeLabelsAnnotations(pod, labels, nil)
 
 	image := tryKeysDef("busybox", downloader.Config, "image", "docker")
 	workDir := tryKeysDef("/data", downloader.Config, "pwd", "workdir", "cwd")
 	script := tryKeysDef("true", downloader.Config, "command", "script", "shell")
-	job.Spec = batchv1.JobSpec{
-		TTLSecondsAfterFinished: pointer.Int32Ptr(0),
-		Template: corev1.PodTemplateSpec{
-			ObjectMeta: metav1.ObjectMeta{Labels: labels},
-			Spec: corev1.PodSpec{
-				RestartPolicy: corev1.RestartPolicyOnFailure,
-				Containers: []corev1.Container{
-					{
-						Name:         "downloader",
-						Command:      []string{"sh", "-c", script},
-						Image:        image,
-						WorkingDir:   workDir,
-						VolumeMounts: []corev1.VolumeMount{{Name: "data", MountPath: workDir}},
-					},
-				},
-				Volumes: []corev1.Volume{
-					{
-						Name: "data",
-						VolumeSource: corev1.VolumeSource{
-							PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
-								ClaimName: storageSet.Name, // use storage set name as pvc name
-							},
-						},
+	pod.Spec = corev1.PodSpec{
+		RestartPolicy: corev1.RestartPolicyOnFailure,
+		Containers: []corev1.Container{
+			{
+				Name:         "downloader",
+				Command:      []string{"sh", "-c", script},
+				Image:        image,
+				WorkingDir:   workDir,
+				VolumeMounts: []corev1.VolumeMount{{Name: "data", MountPath: workDir}},
+			},
+		},
+		Volumes: []corev1.Volume{
+			{
+				Name: "data",
+				VolumeSource: corev1.VolumeSource{
+					PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
+						ClaimName: storageSet.Name, // use storage set name as pvc name
 					},
 				},
 			},
 		},
 	}
-	if err := client.IgnoreAlreadyExists(r.Client.Create(ctx, job)); err != nil {
+	if err := client.IgnoreAlreadyExists(r.Client.Create(ctx, pod)); err != nil {
 		return err
 	}
 	state.Name = downloader.Name
@@ -191,6 +171,6 @@ func (r *StorageSetReconciler) CreateDownloaderJob(ctx context.Context,
 	return nil
 }
 
-func GenerateDownloaderJobName(ssname string, downloader *paiv1beta1.StorageDownloader) string {
+func GenerateDownloaderPodName(ssname string, downloader *paiv1beta1.StorageDownloader) string {
 	return fmt.Sprintf("dl-%s-%s", ssname, downloader.Name)
 }

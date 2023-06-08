@@ -52,7 +52,12 @@ func (r *BaseBetterReconciler[T]) canPassRevCheck(req ctrl.Request, obj client.O
 	revkey := req.String()
 	reqrev, _ := strconv.ParseInt(obj.GetResourceVersion(), 10, 64)
 	if prerev, ok := r.reversionStatus[revkey]; ok {
-		return prerev < reqrev
+		if prerev <= reqrev {
+			r.reversionStatus[revkey] = reqrev
+			return true
+		} else {
+			return false
+		}
 	} else {
 		r.reversionStatus[revkey] = reqrev
 		return true
@@ -75,6 +80,10 @@ func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Reques
 		log.Info("skip reconcile, request is old")
 		return ctrl.Result{}, nil
 	}
+	defer func() {
+		// update rev after sync
+		_ = r.canPassRevCheck(req, obj)
+	}()
 
 	if obj.GetDeletionTimestamp() != nil {
 		log.Info("is being deleted")
@@ -110,7 +119,7 @@ func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Reques
 		log.Error(err, "unable to update status")
 		return ctrl.Result{}, err
 	}
-	return ctrl.Result{}, err
+	return ctrl.Result{}, nil
 }
 
 func (r *BaseBetterReconciler[T]) reflectSetMessage(obj any, msg string) {
