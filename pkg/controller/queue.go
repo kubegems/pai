@@ -28,6 +28,9 @@ func (r *QueueReconciler) Sync(ctx context.Context, obj *paiv1beta1.Queue) error
 	volcanoQueue := &schedulingv1beta1.Queue{ObjectMeta: metav1.ObjectMeta{Name: obj.Name}}
 
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, volcanoQueue, func() error {
+		if obj.Spec.Weight <= 0 {
+			obj.Spec.Weight = 1 // default weight
+		}
 		volcanoQueue.Spec.Weight = obj.Spec.Weight
 		volcanoQueue.Spec.Reclaimable = func() *bool {
 			if obj.Spec.ReclaimPolicy == nil {

@@ -7663,6 +7663,9 @@ spec:
                     type: string
                   phase:
                     type: string
+                  startTimestamp:
+                    format: date-time
+                    type: string
                 type: object
             type: object
         type: object

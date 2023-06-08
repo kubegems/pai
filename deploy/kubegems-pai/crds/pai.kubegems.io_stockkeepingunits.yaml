@@ -40,7 +40,7 @@ spec:
           spec:
             properties:
               price:
-                description: Price is the per hour price of the SKU 100 means 1.00
+                description: Price is the per hour price of the SKU 10000 means 1.00
                   CNY/hour
                 type: integer
               resources:

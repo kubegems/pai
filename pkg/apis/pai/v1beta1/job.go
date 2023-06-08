@@ -108,11 +108,13 @@ const (
 	JobPhaseRunning   JobPhase = "Running"
 	JobPhaseFailed    JobPhase = "Failed"
 	JobPhaseSucceeded JobPhase = "Succeeded"
+	JonPhaseOverdue   JobPhase = "Overdue" // job is not finished in ttl.
 )
 
 type JobStatusState struct {
-	LastTransitionTime metav1.Time `json:"lastTransitionTime,omitempty"`
-	Phase              JobPhase    `json:"phase,omitempty"`
+	LastTransitionTime metav1.Time  `json:"lastTransitionTime,omitempty"`
+	StartTimestamp     *metav1.Time `json:"startTimestamp,omitempty"`
+	Phase              JobPhase     `json:"phase,omitempty"`
 }
 
 type JobRoleStatus struct {

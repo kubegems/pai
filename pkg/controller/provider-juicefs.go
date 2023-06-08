@@ -143,12 +143,9 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 }
 
 func (p *JuiceFSStorageProvider) RemoveStorageSet(ctx context.Context, ss *paiv1beta1.StorageSet) error {
-	if pvcname := getMapString(ss.Status.State.Status, StorageSetStatusKeyPersistentVolumeClaim); pvcname != "" {
-		pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: pvcname, Namespace: ss.Namespace}}
-		if err := client.IgnoreNotFound(p.Cli.Delete(ctx, pvc)); err != nil {
-			return err
-		}
-	}
+	// pvc has owner reference, so it will be deleted automatically
+
+	// ingress not the same namespace with storage set, so we need to remove it manually
 	applyer := &StorageApplyer{namespace: p.Namespcae, client: p.Cli}
 	return applyer.removeStorageSetIngress(ctx, ss.Name)
 }

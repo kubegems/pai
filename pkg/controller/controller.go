@@ -93,7 +93,7 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 		&StorageSetReconciler{provider: juicestorageprovider, paiNamespace: options.Namespace, Client: cli},
 		&TenantReconciler{provider: juicestorageprovider, Client: cli},
 		volcannoProvider,
-		&JobReconciler{Client: cli, NetworkProvider: &IngressNetworkProvider{Client: cli}, JobProvider: volcannoProvider},
+		NewJobReconciler(cli, &IngressNetworkProvider{Client: cli}, volcannoProvider),
 		&QueueReconciler{Client: cli},
 		&SkuReconciler{Client: cli},
 	}

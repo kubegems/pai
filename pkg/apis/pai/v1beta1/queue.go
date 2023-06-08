@@ -14,6 +14,7 @@ type Queue struct {
 }
 
 type QueueSpec struct {
+	// +kubebuilder:validation:Minimum=1
 	Weight        int32          `json:"weight,omitempty"`
 	ReclaimPolicy *ReclaimPolicy `json:"reclaimPolicy,omitempty"`
 }

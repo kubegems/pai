@@ -13,6 +13,7 @@ api:
   # @hidden api.enabled=false
   oidc:
     # @title Issuer URL
+    # @schema type=null
     issuer: ""
   # @title 镜像配置
   # @hidden api.enabled=false

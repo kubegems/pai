@@ -102,10 +102,6 @@ func (r *VolcanoJobProvider) SyncJob(ctx context.Context, job *paiv1beta1.Job) e
 	// every time we edit the job, we will create a new volcano job
 	volcanojobname := job.Name
 	volcanoJob := &batchv1alpha1.Job{ObjectMeta: metav1.ObjectMeta{Name: volcanojobname, Namespace: job.Namespace}}
-	if job.Spec.Paused {
-		job.Status.State.Phase = paiv1beta1.JobPhasePaused
-		return client.IgnoreNotFound(r.Client.Delete(ctx, volcanoJob))
-	}
 
 	if err := r.Client.Get(ctx, client.ObjectKeyFromObject(volcanoJob), volcanoJob); err != nil {
 		if !apierrors.IsNotFound(err) {

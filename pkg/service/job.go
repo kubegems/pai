@@ -230,8 +230,11 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 	if err != nil {
 		return err
 	}
-	if err := m.applyJobOutPut(ctx, cli, region, tenant, job); err != nil {
-		return err
+	// only training job need output now
+	if job.Config.Kind == JobKindTraining {
+		if err := m.applyJobOutPut(ctx, cli, region, tenant, job); err != nil {
+			return err
+		}
 	}
 	paijob := &paiv1beta1.Job{
 		ObjectMeta: metav1.ObjectMeta{

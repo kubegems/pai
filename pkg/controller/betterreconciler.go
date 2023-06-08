@@ -3,6 +3,8 @@ package controller
 import (
 	"context"
 	"reflect"
+	"strconv"
+	"sync"
 
 	"github.com/go-logr/logr"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -24,6 +26,9 @@ type BaseBetterReconciler[T client.Object] struct {
 	Finalizer string
 	Client    client.Client
 	BetterReconciler[T]
+
+	mu              sync.Mutex
+	reversionStatus map[string]int64
 }
 
 func NewBetterReconciler[T client.Object](br BetterReconciler[T],
@@ -33,6 +38,24 @@ func NewBetterReconciler[T client.Object](br BetterReconciler[T],
 		Finalizer:        finalizer,
 		BetterReconciler: br,
 		Client:           mgr.GetClient(),
+	}
+}
+
+func (r *BaseBetterReconciler[T]) canPassRevCheck(req ctrl.Request, obj client.Object) bool {
+	// check reversion is old, when cache reconcile request which is not the latest version
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.reversionStatus == nil {
+		r.reversionStatus = map[string]int64{}
+	}
+	revkey := req.String()
+	reqrev, _ := strconv.ParseInt(obj.GetResourceVersion(), 10, 64)
+	if prerev, ok := r.reversionStatus[revkey]; ok {
+		return prerev < reqrev
+	} else {
+		r.reversionStatus[revkey] = reqrev
+		return true
 	}
 }
 
@@ -47,6 +70,12 @@ func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Reques
 		log.Error(err, "unable to fetch")
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
+
+	if !r.canPassRevCheck(req, obj) {
+		log.Info("skip reconcile, request is old")
+		return ctrl.Result{}, nil
+	}
+
 	if obj.GetDeletionTimestamp() != nil {
 		log.Info("is being deleted")
 		if r.Finalizer != "" && !controllerutil.ContainsFinalizer(obj, r.Finalizer) {

@@ -49,7 +49,10 @@
           "title": "OIDC 配置",
           "properties": {
             "issuer": {
-              "type": "string",
+              "type": [
+                "string",
+                "null"
+              ],
               "title": "Issuer URL",
               "form": true
             }

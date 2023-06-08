@@ -1,5 +1,10 @@
 {{- if .Values.storage.enabled -}}
 
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: juicefs-system
+---
 apiVersion: plugins.kubegems.io/v1beta1
 kind: Plugin
 metadata:
@@ -30,4 +35,5 @@ spec:
       csiProvisionerImage:
         # repository: quay.io/k8scsi/csi-provisioner
         {{ include "common.images.repository" ( dict "registry" "quay.io" "repository" "k8scsi/csi-provisioner" "context" .) }}
+
 {{- end -}}
