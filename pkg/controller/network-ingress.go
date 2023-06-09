@@ -28,7 +28,8 @@ const (
 var _ NetworkProvider = &IngressNetworkProvider{}
 
 type IngressNetworkProvider struct {
-	Client client.Client
+	Options *IngressOptions
+	Client  client.Client
 }
 
 func (p *IngressNetworkProvider) SyncJobNetwork(ctx context.Context, job *paiv1beta1.Job) error {
@@ -41,10 +42,7 @@ func (p *IngressNetworkProvider) RemoveJobNetwork(ctx context.Context, job *paiv
 
 // nolint: funlen,gocognit
 func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1beta1.Job) error {
-	baseoptions, err := GetBaseIngressSetting(ctx, p.Client)
-	if err != nil {
-		return err
-	}
+	baseoptions := GetBaseIngressSetting(p.Options)
 
 	var rolePortsStatus []paiv1beta1.JobRoleStatus
 	for _, role := range job.Spec.Roles {
@@ -105,6 +103,12 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 				ingresshost = rule0.Host
 			}
 			ingress.Spec.Rules[0].Host = ingresshost
+			if baseoptions.TLSSecretName != "" {
+				ingress.Spec.TLS = []networkingv1.IngressTLS{{
+					SecretName: baseoptions.TLSSecretName,
+					Hosts:      []string{ingresshost},
+				}}
+			}
 			ingress.Spec.Rules[0].IngressRuleValue = networkingv1.IngressRuleValue{HTTP: &networkingv1.HTTPIngressRuleValue{
 				Paths: func() []networkingv1.HTTPIngressPath {
 					paths := make([]networkingv1.HTTPIngressPath, len(role.Ports))
@@ -123,8 +127,8 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 							Name: port.Name,
 							Port: port.Port,
 							Access: &paiv1beta1.JobSpecPortAccess{
-								Type: paiv1beta1.JobAccessTypeHTTP,
-								Host: JoinHostPort(ingresshost, baseoptions.BasePort),
+								Type: paiv1beta1.JobAccessType(baseoptions.Schema()),
+								Host: baseoptions.URL(ingresshost),
 							},
 						})
 					}

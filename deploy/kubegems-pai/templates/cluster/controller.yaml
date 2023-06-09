@@ -76,6 +76,7 @@ spec:
           {{- else }}
           args:
             - controller
+            - --leaderelection
             - --probeaddr=:{{ .Values.controller.containerPorts.http }}
             {{- if and .Values.controller.metrics .Values.controller.metrics.enabled }}
             - --metricsaddr=:{{- .Values.controller.metrics.service.port }}
@@ -86,7 +87,13 @@ spec:
           {{- end }}
           env:
             - name: LOG_LEVEL
-              value: {{ .Values.controller.logLevel }}
+              value: {{ .Values.controller.logLevel }} 
+            - name: INGRESS_SECRETNAME
+              value: {{ include "kubegems-pai.controller.ingressSecretName" . }}
+            - name: INGRESS_CLASSNAME
+              value: {{ .Values.controller.ingress.className }}
+            - name: INGRESS_BASEHOST
+              value: {{ .Values.controller.ingress.baseHost }}
             {{- if .Values.controller.extraEnvVars }}
             {{- include "common.tplvalues.render" (dict "value" .Values.controller.extraEnvVars "context" $) | nindent 12 }}
             {{- end }}

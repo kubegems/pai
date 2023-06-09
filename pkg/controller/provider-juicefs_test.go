@@ -40,7 +40,7 @@ func Test_setKeyIfEmpty(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := setKeyIfEmpty(tt.args.into, tt.args.val, tt.args.path...)
+			got := setPathIfEmpty(tt.args.into, tt.args.val, tt.args.path...)
 			if got != tt.want {
 				t.Errorf("setKeyIfEmpty() = %v, want %v", got, tt.want)
 			}

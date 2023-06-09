@@ -3,6 +3,8 @@ package controller
 import (
 	"context"
 	"fmt"
+	"net"
+	"net/url"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -35,25 +37,26 @@ const (
 var _ StorageProvider = &JuiceFSStorageProvider{}
 
 type JuiceFSStorageProvider struct {
-	*StorageApplyer
-	Cli       client.Client
-	Namespcae string
+	StorageApplyer *StorageApplyer
+	Cli            client.Client
+	Namespcae      string
 }
 
-func NewJuiceFSStorageProvider(cli client.Client, namespace string) *JuiceFSStorageProvider {
-	if namespace == "" {
-		namespace = StorageJuiceFSNamespace
-	}
+func NewJuiceFSStorageProvider(cli client.Client, namespace string, ingree *IngressOptions) *JuiceFSStorageProvider {
 	return &JuiceFSStorageProvider{
-		Cli:            cli,
-		Namespcae:      namespace,
-		StorageApplyer: &StorageApplyer{namespace: namespace, client: cli},
+		Cli:       cli,
+		Namespcae: namespace,
+		StorageApplyer: &StorageApplyer{
+			namespace:      namespace,
+			client:         cli,
+			ingressOptions: ingree,
+		},
 	}
 }
 
 // SyncTenant syncs tenant to storage provider
 func (p *JuiceFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1beta1.Tenant) error {
-	s3, err := p.applyPerTenantStorage(ctx, tenant)
+	s3, err := p.StorageApplyer.applyPerTenantStorage(ctx, tenant)
 	if err != nil {
 		return err
 	}
@@ -66,7 +69,7 @@ func (p *JuiceFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1be
 }
 
 func (p *JuiceFSStorageProvider) RemoveTenant(ctx context.Context, tenant *paiv1beta1.Tenant) error {
-	return p.removePerTenantStorage(ctx, tenant.Name)
+	return p.StorageApplyer.removePerTenantStorage(ctx, tenant.Name)
 }
 
 func (p *JuiceFSStorageProvider) TenantStorageClassName(tenantname string) string {
@@ -128,15 +131,14 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 		}
 	}
 
-	applyer := &StorageApplyer{namespace: p.Namespcae, client: p.Cli}
-	meta, err := applyer.applyStorageSetIngress(ctx, sskind, tenantname, ss.Name)
+	meta, err := p.StorageApplyer.applyStorageSetIngress(ctx, sskind, tenantname, ss.Name)
 	if err != nil {
 		return err
 	}
 	ss.Status.State.Status[StorageSetStatusKeyS3Endpoint] = meta.S3Addr
-	ss.Status.State.Status[StorageSetStatusKeyS3AccessKey] = getMapString(
+	ss.Status.State.Status[StorageSetStatusKeyS3AccessKey] = tryKeys(
 		tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
-	ss.Status.State.Status[StorageSetStatusKeyS3SecretKey] = getMapString(
+	ss.Status.State.Status[StorageSetStatusKeyS3SecretKey] = tryKeys(
 		tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
 	ss.Status.State.Status[StorageSetStatusKeyS3Bucket] = pvc.Name
 	return nil
@@ -146,8 +148,7 @@ func (p *JuiceFSStorageProvider) RemoveStorageSet(ctx context.Context, ss *paiv1
 	// pvc has owner reference, so it will be deleted automatically
 
 	// ingress not the same namespace with storage set, so we need to remove it manually
-	applyer := &StorageApplyer{namespace: p.Namespcae, client: p.Cli}
-	return applyer.removeStorageSetIngress(ctx, ss.Name)
+	return p.StorageApplyer.removeStorageSetIngress(ctx, ss.Name)
 }
 
 const (
@@ -174,8 +175,9 @@ type BaseIngressOptions struct {
 }
 
 type StorageApplyer struct {
-	namespace string
-	client    client.Client
+	namespace      string
+	client         client.Client
+	ingressOptions *IngressOptions
 }
 
 type TenantStorageOptions struct {
@@ -211,13 +213,10 @@ var pt = networkingv1.PathTypeImplementationSpecific
 func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 	sskind IngressKind, tenantname, ssname string,
 ) (*TenantStorageOptions, error) {
-	basesetting, err := GetBaseIngressSetting(ctx, m.client)
-	if err != nil {
-		return nil, err
-	}
+	basesetting := GetBaseIngressSetting(m.ingressOptions)
 	ingresshostname := IngressHost(sskind, ssname, basesetting.BaseHost)
 	ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: ssname, Namespace: m.namespace}}
-	if _, err = controllerutil.CreateOrUpdate(ctx, m.client, ingress, func() error {
+	if _, err := controllerutil.CreateOrUpdate(ctx, m.client, ingress, func() error {
 		pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
 			"nginx.ingress.kubernetes.io/proxy-body-size": "0",
 			"nginx.ingress.kubernetes.io/app-root":        fmt.Sprintf("/buckets/%s/browse", ssname),
@@ -233,6 +232,12 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 		}
 		if existshost := ingress.Spec.Rules[0].Host; existshost != "" {
 			ingresshostname = existshost
+		}
+		if basesetting.TLSSecretName != "" {
+			ingress.Spec.TLS = []networkingv1.IngressTLS{{
+				SecretName: basesetting.TLSSecretName,
+				Hosts:      []string{ingresshostname},
+			}}
 		}
 		ingress.Spec.Rules[0].Host = ingresshostname
 		ingress.Spec.Rules[0].IngressRuleValue = networkingv1.IngressRuleValue{
@@ -265,7 +270,7 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 	}); err != nil {
 		return nil, err
 	}
-	return &TenantStorageOptions{S3Addr: JoinHostPort(ingresshostname, basesetting.BasePort)}, nil
+	return &TenantStorageOptions{S3Addr: basesetting.URL(ingresshostname)}, nil
 }
 
 func (m *StorageApplyer) removeStorageSetIngress(ctx context.Context, ssname string) error {
@@ -299,9 +304,9 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 		if tenantplugin.Spec.Values.Object == nil {
 			tenantplugin.Spec.Values.Object = map[string]any{}
 		}
-		setKeyIfEmpty(tenantplugin.Spec.Values.Object, TenantBucketName(tenantname), "s3", "bucket")
-		ak = setKeyIfEmpty(tenantplugin.Spec.Values.Object, ak, "gateway", "username")
-		sk = setKeyIfEmpty(tenantplugin.Spec.Values.Object, sk, "gateway", "password")
+		setPathIfEmpty(tenantplugin.Spec.Values.Object, TenantBucketName(tenantname), "s3", "bucket")
+		ak = setPathIfEmpty(tenantplugin.Spec.Values.Object, ak, "gateway", "username")
+		sk = setPathIfEmpty(tenantplugin.Spec.Values.Object, sk, "gateway", "password")
 		tenantplugin.Spec.ValuesFrom = []pluginv1beta1.ValuesFrom{
 			{
 				Kind: pluginv1beta1.ValuesFromKindSecret,
@@ -340,19 +345,39 @@ type IngressNetworkBaseSetting struct {
 	IngressClassName string
 	BaseHost         string
 	BasePort         string
+	TLSSecretName    string
 }
 
-func GetBaseIngressSetting(ctx context.Context, cli client.Client) (*IngressNetworkBaseSetting, error) {
-	basesetting, err := GetBaseStorageSettings(ctx, cli)
-	if err != nil {
-		return nil, err
+func (s IngressNetworkBaseSetting) Schema() string {
+	if s.TLSSecretName != "" {
+		return "https"
 	}
-	host, port := SplitHostPort(basesetting[BaseSettingIngressHost])
+	return "http"
+}
+
+func (s IngressNetworkBaseSetting) URL(hostnameoverride string) string {
+	schema, host, port := s.Schema(), s.BaseHost, s.BasePort
+	if hostnameoverride != "" {
+		host = hostnameoverride
+	}
+	if port != "" {
+		host = net.JoinHostPort(host, port)
+	}
+	u := url.URL{Scheme: schema, Host: host}
+	return u.String()
+}
+
+func GetBaseIngressSetting(opts *IngressOptions) *IngressNetworkBaseSetting {
+	host, port := opts.BaseHost, ""
+	if i := strings.LastIndex(opts.BaseHost, ":"); i != -1 {
+		host, port = opts.BaseHost[:i], opts.BaseHost[i+1:]
+	}
 	return &IngressNetworkBaseSetting{
-		IngressClassName: basesetting[BaseSettingIngressClassName],
+		IngressClassName: opts.ClassName,
 		BaseHost:         host,
 		BasePort:         port,
-	}, nil
+		TLSSecretName:    opts.SecretName,
+	}
 }
 
 func randS3SecretKey() string {

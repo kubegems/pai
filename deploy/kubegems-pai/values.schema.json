@@ -133,61 +133,59 @@
           "type": "boolean",
           "title": "启用",
           "default": false,
-          "form": true
-        }
-      },
-      "form": true
-    },
-    "node": {
-      "type": "object",
-      "title": "PAI Node Daemon 配置",
-      "properties": {
-        "enabled": {
-          "type": "boolean",
-          "title": "启用",
-          "default": false,
-          "form": true
-        }
-      },
-      "form": true
-    },
-    "storage": {
-      "type": "object",
-      "title": "PAI Storage 配置",
-      "properties": {
-        "enabled": {
-          "type": "boolean",
-          "title": "启用",
-          "default": false,
           "x-order": "0",
           "form": true
         },
-        "juicefs": {
+        "ingress": {
           "type": "object",
-          "title": "JuiceFS 配置",
+          "title": "Ingress 配置",
           "properties": {
-            "gatewayHost": {
+            "baseHost": {
               "type": "string",
               "title": "Gateway Base Host",
+              "default": "pai.kubegems.io",
               "form": true
             },
-            "ingressClassName": {
+            "className": {
               "type": "string",
               "title": "Ingress Class Name",
               "default": "nginx",
+              "form": true
+            },
+            "tls": {
+              "type": "object",
+              "title": "Ingress TLS",
+              "properties": {
+                "certData": {
+                  "type": "string",
+                  "title": "TLS Cert Data",
+                  "form": true,
+                  "render:": "textArea"
+                },
+                "keyData": {
+                  "type": "string",
+                  "title": "TLS Key Data",
+                  "form": true,
+                  "render:": "textArea"
+                }
+              },
               "form": true
             }
           },
           "form": true,
           "hidden": {
-            "path": "storage.enabled",
+            "path": "controller.enabled",
             "value": false
           }
         },
         "nodeSelector": {
           "type": "object",
           "title": "节点选择器",
-          "form": true
+          "form": true,
+          "hidden": {
+            "path": "controller.enabled",
+            "value": false
+          }
         },
         "s3": {
           "type": "object",
@@ -220,9 +218,22 @@
           },
           "form": true,
           "hidden": {
-            "path": "storage.enabled",
+            "path": "controller.enabled",
             "value": false
           }
+        }
+      },
+      "form": true
+    },
+    "node": {
+      "type": "object",
+      "title": "PAI Node Daemon 配置",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "启用",
+          "default": false,
+          "form": true
         }
       },
       "form": true

@@ -31,11 +31,18 @@ func GetScheme() *runtime.Scheme {
 }
 
 type Options struct {
-	MetricsAddr    string `json:"metricsAddr,omitempty" description:"The address the metric endpoint binds to."`
-	ProbeAddr      string `json:"probeAddr,omitempty" description:"The address the probe endpoint binds to."`
-	Namespace      string `json:"namespace,omitempty" description:"Current namespace."`
-	Concurrent     int    `json:"concurrent,omitempty" description:"The number of concurrent workers to run."`
-	LeaderElection bool   `json:"leaderElection,omitempty" description:"Enabled leader election"`
+	MetricsAddr    string          `json:"metricsAddr,omitempty" description:"The address the metric endpoint binds to."`
+	ProbeAddr      string          `json:"probeAddr,omitempty" description:"The address the probe endpoint binds to."`
+	Namespace      string          `json:"namespace,omitempty" description:"Current namespace."`
+	Concurrent     int             `json:"concurrent,omitempty" description:"The number of concurrent workers to run."`
+	LeaderElection bool            `json:"leaderElection,omitempty" description:"Enabled leader election"`
+	Ingress        *IngressOptions `json:"ingress,omitempty" description:"Ingress config"`
+}
+
+type IngressOptions struct {
+	SecretName string `json:"secretName,omitempty"`
+	ClassName  string `json:"className,omitempty"`
+	BaseHost   string `json:"baseHost,omitempty"`
 }
 
 func NewDefaultOptions() *Options {
@@ -44,6 +51,7 @@ func NewDefaultOptions() *Options {
 		ProbeAddr:   ":8081",
 		Namespace:   "kubegems-pai",
 		Concurrent:  ControllerConcurrency,
+		Ingress:     &IngressOptions{},
 	}
 }
 
@@ -86,14 +94,15 @@ func Run(ctx context.Context, options *Options) error {
 func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 	cli := mgr.GetClient()
 
-	juicestorageprovider := NewJuiceFSStorageProvider(cli, "")
+	juicestorageprovider := NewJuiceFSStorageProvider(cli, StorageJuiceFSNamespace, options.Ingress)
 	volcannoProvider := &VolcanoJobProvider{Client: cli}
+	networkProvider := &IngressNetworkProvider{Client: cli, Options: options.Ingress}
 
 	reconcilers := []SetupManager{
 		&StorageSetReconciler{provider: juicestorageprovider, paiNamespace: options.Namespace, Client: cli},
 		&TenantReconciler{provider: juicestorageprovider, Client: cli},
 		volcannoProvider,
-		NewJobReconciler(cli, &IngressNetworkProvider{Client: cli}, volcannoProvider),
+		NewJobReconciler(cli, networkProvider, volcannoProvider),
 		&QueueReconciler{Client: cli},
 		&SkuReconciler{Client: cli},
 	}

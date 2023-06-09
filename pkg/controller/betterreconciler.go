@@ -87,6 +87,7 @@ func (r *BaseBetterReconciler[T]) canPassRevCheck(req ctrl.Request, obj client.O
 	}
 }
 
+// nolint: funlen,gocognit
 func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	log := logr.FromContextOrDiscard(ctx)
 
@@ -99,6 +100,8 @@ func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Reques
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 
+	// a workaround for
+	// https://github.com/kubernetes-sigs/controller-runtime/issues/1622
 	if !r.canPassRevCheck(req, obj) {
 		log.Info("skip reconcile, request is old")
 		return ctrl.Result{}, nil
@@ -153,11 +156,11 @@ func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Reques
 	} else {
 		r.reflectSetMessage(obj, "")
 	}
-	if err := r.Client.Status().Update(ctx, obj); err != nil {
-		log.Error(err, "unable to update status")
-		return ctrl.Result{}, err
+	if updateerr := r.Client.Status().Update(ctx, obj); updateerr != nil {
+		log.Error(updateerr, "unable to update status")
+		return ctrl.Result{}, updateerr
 	}
-	return ctrl.Result{}, nil
+	return ctrl.Result{}, err
 }
 
 func (r *BaseBetterReconciler[T]) reflectSetMessage(obj any, msg string) {

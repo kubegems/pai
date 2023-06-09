@@ -1,0 +1,25 @@
+{{- if not .Values.controller.ingress.tls.existsSecretName -}}
+
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "kubegems-pai.controller.ingressSecretName" . }}
+  namespace: {{ .Release.Namespace | quote }}
+type: kubernetes.io/tls
+data:
+  ca.crt: {{ .Values.controller.ingress.tls.caData | b64enc | quote }}
+  tls.crt: {{ .Values.controller.ingress.tls.certData | b64enc | quote }}
+  tls.key: {{ .Values.controller.ingress.tls.keyData | b64enc | quote }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "kubegems-pai.controller.ingressSecretName" . }}
+  namespace: juicefs-system
+type: kubernetes.io/tls
+data:
+  ca.crt: {{ .Values.controller.ingress.tls.caData | b64enc | quote }}
+  tls.crt: {{ .Values.controller.ingress.tls.certData | b64enc | quote }}
+  tls.key: {{ .Values.controller.ingress.tls.keyData | b64enc | quote }}
+
+{{- end -}}

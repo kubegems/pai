@@ -301,7 +301,7 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 		}
 		switch ss.Spec.Kind {
 		case paiv1beta1.StorageProviderKindPersistentVolumeClaim:
-			pvcname := getMapString(ss.Status.State.Status, StorageSetStatusKeyPersistentVolumeClaim)
+			pvcname := tryKeys(ss.Status.State.Status, StorageSetStatusKeyPersistentVolumeClaim)
 			if pvcname == "" {
 				return fmt.Errorf("storage set %s has no pvc yet", ss.Name)
 			}

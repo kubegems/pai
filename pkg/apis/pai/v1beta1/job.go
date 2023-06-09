@@ -54,9 +54,10 @@ type JobSpecPort struct {
 type JobAccessType string
 
 const (
-	JobAccessTypeNone JobAccessType = ""
-	JobAccessTypeHTTP JobAccessType = "HTTP"
-	JobAccessTypeSSH  JobAccessType = "SSH"
+	JobAccessTypeNone  JobAccessType = ""
+	JobAccessTypeHTTP  JobAccessType = "HTTP"
+	JobAccessTypeHTTPS JobAccessType = "HTTPS"
+	JobAccessTypeSSH   JobAccessType = "SSH"
 )
 
 type JobSpecPortAccess struct {

@@ -162,35 +162,6 @@ externalDatabase:
   existingSecret: "mysql"
   existingSecretPasswordKey: "mysql-root-password"
 
-# @title PAI Storage 配置
-storage:
-  # @title 启用
-  # @order 0
-  enabled: false
-  # @hidden storage.enabled=false
-  # @title S3 配置
-  s3:
-    # @title 地址
-    # @order 1
-    addr: ""
-    # @title Access Key
-    # @order 2
-    accessKey: ""
-    # @title Secret Key
-    # @order 3
-    secretKey: ""
-    # @title 使用Path Style
-    pathStyle: false
-  # @title JuiceFS 配置
-  # @hidden storage.enabled=false
-  juicefs:
-    # @title Gateway Base Host
-    gatewayHost: "" # juicefs-gateway base host
-    # @title Ingress Class Name
-    ingressClassName: "nginx"
-  # @title 节点选择器
-  nodeSelector: {}
-
 # @title PAI Node Daemon 配置
 node:
   # @title 启用
@@ -209,6 +180,7 @@ node:
 # @title PAI Controller 配置
 controller:
   # @title 启用
+  # @order 0
   enabled: false
   replicas: 1
   image:
@@ -223,3 +195,38 @@ controller:
   containerPorts:
     http: 8080
   extraArgs: {}
+  # @title Ingress 配置
+  # @hidden controller.enabled=false
+  ingress:
+    # @title Gateway Base Host
+    baseHost: "pai.kubegems.io" # juicefs-gateway base host
+    # @title Ingress Class Name
+    className: "nginx"
+    # @title Ingress TLS
+    tls:
+      enabled: false
+      existsSecretName: ""
+      caData: ""
+      # @title TLS Cert Data
+      # @render: textArea
+      certData: ""
+      # @title TLS Key Data
+      # @render: textArea
+      keyData: ""
+  # @title S3 配置
+  # @hidden controller.enabled=false
+  s3:
+    # @title 地址
+    # @order 1
+    addr: ""
+    # @title Access Key
+    # @order 2
+    accessKey: ""
+    # @title Secret Key
+    # @order 3
+    secretKey: ""
+    # @title 使用Path Style
+    pathStyle: false
+  # @title 节点选择器
+  # @hidden controller.enabled=false
+  nodeSelector: {}

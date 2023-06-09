@@ -38,6 +38,14 @@ Return the proper image name
 {{- printf "%s-controller" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
+{{- define "kubegems-pai.controller.ingressSecretName" -}}
+{{- if .Values.controller.ingress.tls.existsSecretName -}}
+    {{- .Values.controller.ingress.tls.existsSecretName -}}
+{{- else -}}
+    {{- printf "%s-controller-ingress-tls" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "kubegems-pai.node.serviceAccountName" -}}
 {{- if .Values.node.serviceAccount.create -}}
     {{ default (include "kubegems-pai.node.fullname" .) .Values.node.serviceAccount.name }}

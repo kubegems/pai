@@ -2,7 +2,6 @@ package controller
 
 import (
 	"math/rand"
-	"strings"
 
 	"k8s.io/apimachinery/pkg/api/resource"
 )
@@ -10,44 +9,23 @@ import (
 // chars: 0-9a-z
 const letters = "0123456789abcdefghijklmnopqrstuvwxyz"
 
-// RandString returns a random host from the given size.
-func RandString(size int) string {
-	b := make([]byte, size)
-	for i := range b {
-		b[i] = letters[rand.Intn(len(letters))]
-	}
-	return string(b)
-}
-
 func IngressHost(kind IngressKind, name string, host string) string {
-	name = RandString(6)
+	name = randString(6)
 	return string(kind) + "-" + name + "." + host
 }
 
-func SplitHostPort(host string) (string, string) {
-	if i := strings.LastIndex(host, ":"); i != -1 {
-		return host[:i], host[i+1:]
-	}
-	return host, ""
-}
-
-func JoinHostPort(host, port string) string {
-	if port != "" {
-		host += ":" + port
-	}
-	return host
-}
-
 func tryKeysDef(def string, m map[string]string, keys ...string) string {
-	for _, key := range keys {
-		if val, ok := m[key]; ok {
-			return val
-		}
+	if try := tryKeys(m, keys...); try == "" {
+		return def
+	} else {
+		return try
 	}
-	return def
 }
 
 func tryKeys(m map[string]string, keys ...string) string {
+	if m == nil {
+		return ""
+	}
 	for _, key := range keys {
 		if val, ok := m[key]; ok {
 			return val
@@ -57,10 +35,9 @@ func tryKeys(m map[string]string, keys ...string) string {
 }
 
 func randString(n int) string {
-	letters := []rune("abcdefghijklmnopqrstuvwxyz0123456789")
-	b := make([]rune, n)
+	b := make([]byte, n)
 	for i := range b {
-		b[i] = letters[rand.Intn(len(letters))] //nolint:gosec
+		b[i] = letters[rand.Intn(len(letters))]
 	}
 	return string(b)
 }
@@ -80,16 +57,9 @@ func GetCapacityDef(m map[string]string, def resource.Quantity) resource.Quantit
 	return quantity
 }
 
-func getMapString(m map[string]string, key string) string {
-	if m == nil {
-		return ""
-	}
-	return m[key]
-}
-
-func getkey(kvs any, keys ...string) string {
+func getJsonPath(kvs any, pathes ...string) string {
 	ret := kvs
-	for _, k := range keys {
+	for _, k := range pathes {
 		kvs, ok := ret.(map[string]any)
 		if !ok {
 			return ""
@@ -105,7 +75,7 @@ func getkey(kvs any, keys ...string) string {
 	return str
 }
 
-func setKeyIfEmpty(into map[string]any, val string, path ...string) string {
+func setPathIfEmpty(into map[string]any, val string, path ...string) string {
 	for i, k := range path {
 		// last key
 		if i == len(path)-1 {
