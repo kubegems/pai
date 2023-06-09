@@ -174,7 +174,6 @@ func (a *API) RegisterRoute(r *route.Group) {
 		route.NewGroup("/regions/{region}").
 			Parameters(route.PathParameter("region", "region name")).
 			AddSubGroup(
-
 				route.NewGroup("/sku-resources").Tag("Region SKU").
 					AddRoutes(
 						route.GET("").Doc("list sku resources").
@@ -281,6 +280,39 @@ func (a *API) RegisterRoute(r *route.Group) {
 							).
 							Response(Priority{}),
 					),
+
+				// region shared storage
+				route.NewGroup("/datasets").Tag("Region Public Dataset").
+					AddRoutes(
+						route.GET("").Doc("list datasets").To(a.ListPublicDataSets).
+							Paged().
+							Response([]DataSet{}).
+							Parameters(
+								route.QueryParameter("search", "search dataset by name").Optional(),
+								route.QueryParameter("label-selector", "filter by label selector").Optional(),
+							),
+						route.GET("/{dataset}").Doc("get dataset").
+							To(a.GetRegionTenantDataSet).
+							Response(DataSet{}).
+							Parameters(
+								route.PathParameter("dataset", "dataset name"),
+							),
+					),
+				route.NewGroup("/modelsets").Tag("Region Public Modelset").AddRoutes(
+					route.GET("").Doc("list modelsets").To(a.ListPublicModelSets).
+						Paged().
+						Response([]ModelSet{}).
+						Parameters(
+							route.QueryParameter("search", "search modelset by name").Optional(),
+							route.QueryParameter("label-selector", "filter by label selector").Optional(),
+						),
+					route.GET("/{modelset}").Doc("get modelset").
+						To(a.GetPublicModelSet).
+						Response(ModelSet{}).
+						Parameters(
+							route.PathParameter("modelset", "modelset name"),
+						),
+				),
 			),
 		route.NewGroup("/tenants/{tenant}/regions/{region}").
 			Parameters(
@@ -525,31 +557,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 					Parameters(
 						route.PathParameter("tenant", "tenant name")),
 			),
-		route.NewGroup("/datasets").Tag("Tenant Dataset").
-			AddRoutes(
-				route.GET("").Doc("list datasets").To(a.ListRegionTenantDataSets).
-					Paged().
-					Response([]DataSet{}).
-					Parameters(
-						route.QueryParameter("search", "search dataset by name").Optional(),
-						route.QueryParameter("label-selector", "filter by label selector").Optional(),
-					),
-				route.GET("/{dataset}").Doc("get dataset").To(a.GetRegionTenantDataSet).Response(DataSet{}).Parameters(
-					route.PathParameter("dataset", "dataset name"),
-				),
-			),
-		route.NewGroup("/modelsets").Tag("Tenant Modelset").AddRoutes(
-			route.GET("").Doc("list modelsets").To(a.ListRegionTenantModelSets).
-				Paged().
-				Response([]ModelSet{}).
-				Parameters(
-					route.QueryParameter("search", "search modelset by name").Optional(),
-					route.QueryParameter("label-selector", "filter by label selector").Optional(),
-				),
-			route.GET("/{modelset}").Doc("get modelset").To(a.GetRegionTenantModelSet).Response(ModelSet{}).Parameters(
-				route.PathParameter("modelset", "modelset name"),
-			),
-		),
+
 		route.NewGroup("/tenants/{tenant}").
 			Parameters(
 				route.PathParameter("tenant", "tenant name")).

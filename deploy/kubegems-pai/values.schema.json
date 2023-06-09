@@ -160,13 +160,13 @@
                   "type": "string",
                   "title": "TLS Cert Data",
                   "form": true,
-                  "render:": "textArea"
+                  "render": "textArea"
                 },
                 "keyData": {
                   "type": "string",
                   "title": "TLS Key Data",
                   "form": true,
-                  "render:": "textArea"
+                  "render": "textArea"
                 }
               },
               "form": true

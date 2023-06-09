@@ -4,14 +4,35 @@ import (
 	"math/rand"
 
 	"k8s.io/apimachinery/pkg/api/resource"
+	"kubegems.io/pai/pkg/apis/pai"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+const TRUE = "true"
+
+func IsShared(obj client.Object) bool {
+	labels := obj.GetLabels()
+	return labels != nil && labels[pai.LabelShared] == TRUE
+}
+
+func SetShared(obj client.Object) {
+	labels := obj.GetLabels()
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	labels[pai.LabelShared] = TRUE
+	obj.SetLabels(labels)
+}
 
 // chars: 0-9a-z
 const letters = "0123456789abcdefghijklmnopqrstuvwxyz"
 
-func IngressHost(kind IngressKind, name string, host string) string {
-	name = randString(6)
-	return string(kind) + "-" + name + "." + host
+func IngressHost(prefix, _, host string) string {
+	name := randString(6)
+	if prefix == "" {
+		return name + "." + host
+	}
+	return string(prefix) + "-" + name + "." + host
 }
 
 func tryKeysDef(def string, m map[string]string, keys ...string) string {
@@ -75,11 +96,15 @@ func getJsonPath(kvs any, pathes ...string) string {
 	return str
 }
 
-func setPathIfEmpty(into map[string]any, val string, path ...string) string {
+func setPath(into map[string]any, val string, path ...string) string {
+	return setPathOverride(into, val, true, path...)
+}
+
+func setPathOverride(into map[string]any, val string, override bool, path ...string) string {
 	for i, k := range path {
 		// last key
 		if i == len(path)-1 {
-			if exists, ok := into[k]; !ok || exists == "" {
+			if exists, ok := into[k]; !ok || exists == "" || override {
 				into[k] = val
 				return val
 			} else {
@@ -97,4 +122,8 @@ func setPathIfEmpty(into map[string]any, val string, path ...string) string {
 		into = exists
 	}
 	return ""
+}
+
+func setPathIfEmpty(into map[string]any, val string, path ...string) string {
+	return setPathOverride(into, val, false, path...)
 }

@@ -88,11 +88,11 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 							if v.Name == "" || v.TargetPath == "" {
 								continue
 							}
-							mounts = append(mounts, paiv1beta1.StorageSetMount{
-								Name: GenerateStorageSetName(string(v.Kind), j.Tenant, v.Name),
-								Path: v.TargetPath,
-								// Readonly: v.Kind == StorageSetKindCodeset, // it's codeset an empty dir
-							})
+							name := v.Name
+							if !v.Public {
+								name = GenerateStorageSetName(string(v.Kind), j.Tenant, v.Name)
+							}
+							mounts = append(mounts, paiv1beta1.StorageSetMount{Name: name, Path: v.TargetPath})
 						}
 						return mounts
 					}(),
@@ -184,6 +184,7 @@ type VolumeMountSet struct {
 	Kind       StorageSetKind `json:"kind" validate:"required,oneof='codeset dataset modelset workspace'"`
 	Name       string         `json:"name" validate:"required,gt=3,lt=20"`    // 数据卷名字
 	TargetPath string         `json:"targetPath" validate:"required,dirpath"` // 挂载路径
+	Public     bool           `json:"public"`                                 // 是否公开数据卷
 }
 
 func (v *VolumeMountSet) From(mount paiv1beta1.StorageSetMount, tenant string) {

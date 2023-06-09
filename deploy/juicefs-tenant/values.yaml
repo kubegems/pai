@@ -73,6 +73,10 @@ mountPod:
   #   requests:
   #     cpu: 100m
   #     memory: 128Mi
+publicGateway:
+  enabled: false # set to true if you want to expose the gateway to the public
+  username: anonymous
+  password: anonymous
 gateway:
   image:
     repository: kubegems/juicefs-gateway

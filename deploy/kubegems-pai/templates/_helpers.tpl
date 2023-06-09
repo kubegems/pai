@@ -42,7 +42,9 @@ Return the proper image name
 {{- if .Values.controller.ingress.tls.existsSecretName -}}
     {{- .Values.controller.ingress.tls.existsSecretName -}}
 {{- else -}}
+    {{- if .Values.controller.ingress.tls.certData -}}
     {{- printf "%s-controller-ingress-tls" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" -}}
+    {{- end -}}
 {{- end -}}
 {{- end -}}
 

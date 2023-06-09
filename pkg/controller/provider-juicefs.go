@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -26,6 +27,9 @@ const (
 	StorageSetStatusKeyS3AccessKey           = "s3.accessKey"
 	StorageSetStatusKeyS3SecretKey           = "s3.secretKey"
 	StorageSetStatusKeyS3Bucket              = "s3.bucket"
+
+	StorageSetStatusKeyPublicS3AccessKey = "s3-public.accessKey"
+	StorageSetStatusKeyPublicS3SecretKey = "s3-public.secretKey"
 )
 
 var DefaultStorageCapacity = resource.MustParse("10Gi")
@@ -65,6 +69,8 @@ func (p *JuiceFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1be
 	}
 	tenant.Status.State.Staus[StorageSetStatusKeyS3AccessKey] = s3.AccessKey
 	tenant.Status.State.Staus[StorageSetStatusKeyS3SecretKey] = s3.SecretKey
+	tenant.Status.State.Staus[StorageSetStatusKeyPublicS3AccessKey] = s3.PublicAccessKey
+	tenant.Status.State.Staus[StorageSetStatusKeyPublicS3SecretKey] = s3.PublicSecretKey
 	return nil
 }
 
@@ -99,6 +105,16 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 		return err
 	}
 
+	isPublic := IsShared(ss)
+	if isPublic {
+		if !IsShared(tenant) {
+			SetShared(tenant)
+			if err := p.Cli.Update(ctx, tenant); err != nil {
+				return err
+			}
+		}
+	}
+
 	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: ss.Name, Namespace: ss.Namespace}}
 	if _, err := controllerutil.CreateOrUpdate(ctx, p.Cli, pvc, func() error {
 		// set owner reference
@@ -118,29 +134,24 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 		ss.Status.State.Status = map[string]string{}
 	}
 	ss.Status.State.Status[StorageSetStatusKeyPersistentVolumeClaim] = pvc.Name
-
-	sskind := IngressKindDataSet
-	if labels := ss.Labels; labels != nil {
-		switch labels[pai.LabelStorageSetKind] {
-		case "dataset":
-			sskind = IngressKindDataSet
-		case "modelset":
-			sskind = IngressKindModelSet
-		case "output":
-			sskind = IngressKindOutput
-		}
-	}
-
-	meta, err := p.StorageApplyer.applyStorageSetIngress(ctx, sskind, tenantname, ss.Name)
+	meta, err := p.StorageApplyer.applyStorageSetIngress(ctx, ingressPrefix(ss), tenantname, ss.Name, isPublic)
 	if err != nil {
 		return err
 	}
 	ss.Status.State.Status[StorageSetStatusKeyS3Endpoint] = meta.S3Addr
-	ss.Status.State.Status[StorageSetStatusKeyS3AccessKey] = tryKeys(
-		tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
-	ss.Status.State.Status[StorageSetStatusKeyS3SecretKey] = tryKeys(
-		tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
 	ss.Status.State.Status[StorageSetStatusKeyS3Bucket] = pvc.Name
+
+	if isPublic {
+		ss.Status.State.Status[StorageSetStatusKeyS3AccessKey] = tryKeys(
+			tenant.Status.State.Staus, StorageSetStatusKeyPublicS3AccessKey)
+		ss.Status.State.Status[StorageSetStatusKeyS3SecretKey] = tryKeys(
+			tenant.Status.State.Staus, StorageSetStatusKeyPublicS3SecretKey)
+	} else {
+		ss.Status.State.Status[StorageSetStatusKeyS3AccessKey] = tryKeys(
+			tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
+		ss.Status.State.Status[StorageSetStatusKeyS3SecretKey] = tryKeys(
+			tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
+	}
 	return nil
 }
 
@@ -185,8 +196,10 @@ type TenantStorageOptions struct {
 }
 
 type S3Meta struct {
-	AccessKey string `json:"accessKey,omitempty"`
-	SecretKey string `json:"secretKey,omitempty"`
+	AccessKey       string `json:"accessKey,omitempty"`
+	SecretKey       string `json:"secretKey,omitempty"`
+	PublicAccessKey string `json:"publicAccessKey,omitempty"`
+	PublicSecretKey string `json:"publicSecretKey,omitempty"`
 }
 
 func (m *StorageApplyer) applyPerTenantStorage(ctx context.Context, tenant *paiv1beta1.Tenant) (*S3Meta, error) {
@@ -211,10 +224,14 @@ func (m *StorageApplyer) removePerTenantStorage(ctx context.Context, tenatname s
 var pt = networkingv1.PathTypeImplementationSpecific
 
 func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
-	sskind IngressKind, tenantname, ssname string,
+	ingressprefix, tenantname, ssname string, isPublic bool,
 ) (*TenantStorageOptions, error) {
 	basesetting := GetBaseIngressSetting(m.ingressOptions)
-	ingresshostname := IngressHost(sskind, ssname, basesetting.BaseHost)
+	destsvc := TenantGateWayName(tenantname)
+	if isPublic {
+		destsvc += "-public"
+	}
+	ingresshostname := IngressHost(ingressprefix, ssname, basesetting.BaseHost)
 	ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: ssname, Namespace: m.namespace}}
 	if _, err := controllerutil.CreateOrUpdate(ctx, m.client, ingress, func() error {
 		pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
@@ -224,7 +241,7 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 		})
 		consolePathRegexp := fmt.Sprintf(
 			`/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|buckets/%s(/.*)?)`, ssname)
-		if ingress.Spec.IngressClassName == nil {
+		if ingress.Spec.IngressClassName == nil && basesetting.IngressClassName != "" {
 			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
 		}
 		if len(ingress.Spec.Rules) == 0 {
@@ -244,24 +261,17 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 			HTTP: &networkingv1.HTTPIngressRuleValue{
 				Paths: []networkingv1.HTTPIngressPath{
 					{
-						Path:     consolePathRegexp,
-						PathType: &pt,
-						Backend: networkingv1.IngressBackend{
-							Service: &networkingv1.IngressServiceBackend{
-								Name: TenantGateWayName(tenantname),
-								Port: networkingv1.ServiceBackendPort{Name: "console"},
-							},
-						},
+						Path: consolePathRegexp, PathType: &pt,
+						Backend: networkingv1.IngressBackend{Service: &networkingv1.IngressServiceBackend{
+							Name: destsvc, Port: networkingv1.ServiceBackendPort{Name: "console"},
+						}},
 					},
 					{
-						Path:     "/" + ssname,
-						PathType: &pt,
-						Backend: networkingv1.IngressBackend{
-							Service: &networkingv1.IngressServiceBackend{
-								Name: TenantGateWayName(tenantname),
-								Port: networkingv1.ServiceBackendPort{Name: "http"},
-							},
-						},
+						Path: "/" + ssname, PathType: &pt,
+						Backend: networkingv1.IngressBackend{Service: &networkingv1.IngressServiceBackend{
+							Name: destsvc,
+							Port: networkingv1.ServiceBackendPort{Name: "http"},
+						}},
 					},
 				},
 			},
@@ -294,6 +304,8 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 	tenantplugin := &pluginv1beta1.Plugin{
 		ObjectMeta: metav1.ObjectMeta{Name: TenantStorageClassName(tenantname), Namespace: m.namespace},
 	}
+	shared := IsShared(paitenant)
+	pubak, pubsk := "anonymous", "anonymous"
 	_, err := controllerutil.CreateOrPatch(ctx, m.client, tenantplugin, func() error {
 		pai.MergeLabelsAnnotations(tenantplugin, map[string]string{pai.LabelTenant: tenantname}, nil)
 
@@ -301,12 +313,18 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 		tenantplugin.Spec.Chart = "juicefs-tenant"
 		tenantplugin.Spec.URL = "https://charts.kubegems.io/kubegems-pai"
 		tenantplugin.Spec.Version = "1.0.0"
+		tenantplugin.Spec.Values.Raw = nil // clear raw values to use object values
 		if tenantplugin.Spec.Values.Object == nil {
 			tenantplugin.Spec.Values.Object = map[string]any{}
 		}
 		setPathIfEmpty(tenantplugin.Spec.Values.Object, TenantBucketName(tenantname), "s3", "bucket")
 		ak = setPathIfEmpty(tenantplugin.Spec.Values.Object, ak, "gateway", "username")
 		sk = setPathIfEmpty(tenantplugin.Spec.Values.Object, sk, "gateway", "password")
+
+		setPath(tenantplugin.Spec.Values.Object, strconv.FormatBool(shared), "publicGateway", "enabled")
+		pubak = setPathIfEmpty(tenantplugin.Spec.Values.Object, pubak, "publicGateway", "username")
+		pubsk = setPathIfEmpty(tenantplugin.Spec.Values.Object, pubsk, "publicGateway", "password")
+
 		tenantplugin.Spec.ValuesFrom = []pluginv1beta1.ValuesFrom{
 			{
 				Kind: pluginv1beta1.ValuesFromKindSecret,
@@ -318,7 +336,7 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 	if err != nil {
 		return nil, err
 	}
-	return &S3Meta{AccessKey: ak, SecretKey: sk}, nil
+	return &S3Meta{AccessKey: ak, SecretKey: sk, PublicAccessKey: pubak, PublicSecretKey: pubsk}, nil
 }
 
 const (

@@ -208,10 +208,10 @@ controller:
       existsSecretName: ""
       caData: ""
       # @title TLS Cert Data
-      # @render: textArea
+      # @render textArea
       certData: ""
       # @title TLS Key Data
-      # @render: textArea
+      # @render textArea
       keyData: ""
   # @title S3 配置
   # @hidden controller.enabled=false

@@ -1,0 +1,121 @@
+{{- if .Values.publicGateway.enabled -}}
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "juicefs-tenant.name" . }}-gateway-public
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  replicas: {{ .Values.gateway.replicas }}
+  selector:
+    matchLabels:
+      {{- include "juicefs-tenant.labels" . | nindent 6 }}
+      app.kubernetes.io/component: gateway
+  template:
+    metadata:
+      labels:
+        {{- include "juicefs-tenant.labels" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
+    spec:
+      {{- if .Values.imagePullSecrets -}}
+      imagePullSecrets:
+      {{- .Values.imagePullSecrets | toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: format
+          image: {{ include "juicefs-tenant.images.image" ( dict "imageRoot" .Values.image "global" .Values.global "root" $) }}
+          {{- if .Values.image.pullPolicy }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- end }}
+          command:
+            - sh
+            - -c
+            - juicefs format ${metaurl} ${name} --storage=${storage} --bucket=${bucket} {{ .Values.s3.formatOptions }}
+          envFrom:
+            - secretRef:
+                name: {{ include "juicefs-tenant.secret.name" . }}
+          env:
+            - name: JFS_NO_CHECK_OBJECT_STORAGE
+              value: "true"
+            - name: ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "juicefs-tenant.secret.name" . }}
+                  key: access-key
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "juicefs-tenant.secret.name" . }}
+                  key: secret-key
+      containers:
+        - name: gateway
+          image: {{ include "juicefs-tenant.images.image" ( dict "imageRoot" .Values.gateway.image "global" .Values.global "root" $) }}
+          {{- if .Values.gateway.image.pullPolicy }}
+          imagePullPolicy: {{ .Values.gateway.image.pullPolicy }}
+          {{- end }}
+          args:
+            - gateway
+            - juicefs
+            - --console-address=:{{ .Values.gateway.ports.console }}
+            - --address=:{{ .Values.gateway.ports.http }}
+            - --metrics=:{{ .Values.gateway.ports.metrics }}
+            {{- if .Values.gateway.extraArgs }}
+            {{-  .Values.gateway.extraArgs | toYaml | nindent 12 }}
+            {{- end }}
+            - $(METAURL)
+          env:
+            - name: METAURL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "juicefs-tenant.secret.name" . }}
+                  key: metaurl
+            - name: MINIO_ROOT_USER
+              value: {{ .Values.publicGateway.username }}
+            - name: MINIO_ROOT_PASSWORD
+              value: {{ .Values.publicGateway.password }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.gateway.ports.http }}
+            - name: metrics
+              containerPort: {{ .Values.gateway.ports.metrics }}
+            - name: console
+              containerPort: {{ .Values.gateway.ports.console }}
+          {{- if .Values.gateway.resources }}
+          resources:
+            {{- toYaml .Values.gateway.resources | nindent 12 }}
+          {{- end }}
+      nodeSelector: {{ include "juicefs-tenant.node-selector" . | nindent 8 }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "juicefs-tenant.name" . }}-gateway-public
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "juicefs-tenant.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  type: {{ .Values.gateway.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.gateway.ports.http }}
+      targetPort: http
+    - name: metrics
+      port: {{ .Values.gateway.ports.metrics }}
+      targetPort: metrics
+    - name: console
+      port: {{ .Values.gateway.ports.console }}
+      targetPort: console
+  selector:
+    {{- include "juicefs-tenant.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+
+{{- end -}}

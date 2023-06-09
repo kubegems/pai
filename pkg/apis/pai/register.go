@@ -32,6 +32,7 @@ const (
 	LabelJobName        = "pai.kubegems.io/job-name"
 	LabelRoleName       = "pai.kubegems.io/role-name"
 	LabelGeneration     = "pai.kubegems.io/generation"
+	LabelShared         = "pai.kubegems.io/shared"
 
 	AnnotationCreator      = "pai.kubegems.io/creator"
 	AnnotationSKUName      = "pai.kubegems.io/sku-name" // sku name

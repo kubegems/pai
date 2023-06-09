@@ -13,6 +13,14 @@ import (
 
 type CodeSet = service.StorageSet
 
+func (a *API) ListPublicCodeSets(resp http.ResponseWriter, req *http.Request) {
+	a.ListPublicStorageSet(resp, req, service.StorageSetKindCodeset)
+}
+
+func (a *API) GetPublicCodeSet(resp http.ResponseWriter, req *http.Request) {
+	a.GetPublicStorageSet(resp, req, service.StorageSetKindCodeset)
+}
+
 func (a *API) ListReginTenantCodeSets(resp http.ResponseWriter, req *http.Request) {
 	a.ListStorageSet(resp, req, service.StorageSetKindCodeset)
 }
@@ -35,6 +43,14 @@ func (a *API) DeleteRegionTenantCodeSet(resp http.ResponseWriter, req *http.Requ
 
 type DataSet = service.StorageSet
 
+func (a *API) ListPublicDataSets(resp http.ResponseWriter, req *http.Request) {
+	a.ListPublicStorageSet(resp, req, service.StorageSetKindDataset)
+}
+
+func (a *API) GetPublicDataSet(resp http.ResponseWriter, req *http.Request) {
+	a.GetPublicStorageSet(resp, req, service.StorageSetKindDataset)
+}
+
 func (a *API) ListRegionTenantDataSets(resp http.ResponseWriter, req *http.Request) {
 	a.ListStorageSet(resp, req, service.StorageSetKindDataset)
 }
@@ -56,6 +72,14 @@ func (a *API) DeleteRegionTenantDataSet(resp http.ResponseWriter, req *http.Requ
 }
 
 type ModelSet = service.StorageSet
+
+func (a *API) ListPublicModelSets(resp http.ResponseWriter, req *http.Request) {
+	a.ListPublicStorageSet(resp, req, service.StorageSetKindModelset)
+}
+
+func (a *API) GetPublicModelSet(resp http.ResponseWriter, req *http.Request) {
+	a.GetPublicStorageSet(resp, req, service.StorageSetKindModelset)
+}
 
 func (a *API) ListRegionTenantModelSets(resp http.ResponseWriter, req *http.Request) {
 	a.ListStorageSet(resp, req, service.StorageSetKindModelset)
@@ -119,6 +143,41 @@ func (a *API) GetOutput(resp http.ResponseWriter, req *http.Request) {
 
 func (a *API) DeleteOutput(resp http.ResponseWriter, req *http.Request) {
 	a.DeleteStorageSet(resp, req, service.StorageSetKindOutput)
+}
+
+// storageset is tenant related, when shared, it will become region related
+// so storageset's "name" is not unique, it's unique in tenant
+// make sure the name is unique before share.
+
+func (a *API) ListPublicStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
+	region := request.Path(req, "region", "")
+	labelSelector := request.Query(req, "label-selector", labels.Everything().String())
+	labelssel, err := labels.Parse(labelSelector)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	list, err := a.service.ListStorageSet(req.Context(), region, "", kind,
+		service.ListOptions{Selector: labelssel, Shared: true})
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	paged := response.PageFromRequest(req, list,
+		func(item service.StorageSet) string { return item.Name },
+		func(item service.StorageSet) time.Time { return item.UpdatedAt })
+	response.OK(resp, paged)
+}
+
+func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
+	region, fullname := request.Path(req, "region", ""), request.Path(req, string(kind), "")
+	_, _ = region, fullname
+	ss := &service.StorageSet{FullName: fullname}
+	if err := a.service.GetStorageSet(req.Context(), ss); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, ss)
 }
 
 func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {

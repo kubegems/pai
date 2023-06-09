@@ -32,12 +32,13 @@ const (
 // StorageSet 本身不会被创建，只是作为其他对象的"基类"存在
 // 可以通过StorageSet的方法为其他对象启动文件浏览器和数据初始化job
 type StorageSet struct {
-	Base `json:",inline"`
-	// FullName string              `json:"fullName"` // full name is pai storage set name
+	Base        `json:",inline"`
+	FullName    string           `json:"fullName"` // full name is pai storage set name
 	Kind        StorageSetKind   `json:"kind"`
 	Region      string           `json:"region" validate:"required"`
 	Tenant      string           `json:"tenant" validate:"required"`
 	Config      StorageSetConfig `json:"config"`
+	Public      bool             `json:"public"` // public storage set can be accessed by all users
 	Downloaders Downloders       `json:"downloaders"`
 	Status      StorageSetStatus `json:"status"`
 }
@@ -78,6 +79,9 @@ func (d *Downloders) From(paiss *paiv1beta1.StorageSet) {
 }
 
 func (s StorageSet) ObjectName() string {
+	if s.Tenant == "" {
+		return s.FullName
+	}
 	return GenerateStorageSetName(string(s.Kind), s.Tenant, s.Name)
 }
 
@@ -105,21 +109,30 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 	}
 	paiss.Spec.Config = paiv1beta1.StorageProviderConfig(s.Config)
 	paiss.Spec.Downloaders = s.Downloaders.ToDownloadersSpec()
-	pai.MergeLabelsAnnotations(paiss, map[string]string{
+	addlabels := map[string]string{
 		pai.LabelTenant:         s.Tenant,
 		pai.LabelStorageSetKind: string(s.Kind),
-	}, nil)
+	}
+	if s.Public {
+		addlabels[pai.LabelShared] = "true"
+	} else {
+		delete(paiss.Labels, pai.LabelShared)
+	}
+	pai.MergeLabelsAnnotations(paiss, addlabels, nil)
 }
 
 func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 	s.Base.From(paiss)
-	s.Kind = StorageSetKind(paiss.Labels[pai.LabelStorageSetKind])
-	s.Tenant = paiss.Labels[pai.LabelTenant]
+	if labels := paiss.Labels; labels != nil {
+		s.Tenant = paiss.Labels[pai.LabelTenant]
+		s.Kind = StorageSetKind(paiss.Labels[pai.LabelStorageSetKind])
+	}
 	s.Name = SplitStorageSetName(string(s.Kind), s.Tenant, paiss.Name)
 	s.Labels = paiss.Labels
 	s.Annotations = paiss.Annotations
 	s.Config = StorageSetConfig(paiss.Spec.Config)
 	s.Downloaders.From(paiss)
+	s.FullName = paiss.Name
 
 	s.Status.Host = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Endpoint)
 	s.Status.Username = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3AccessKey)
@@ -145,6 +158,7 @@ type StorageSetConfig map[string]string
 
 type ListOptions struct {
 	Selector labels.Selector
+	Shared   bool
 }
 
 func (m *CoreService) ListStorageSet(
@@ -157,10 +171,17 @@ func (m *CoreService) ListStorageSet(
 	if kind == "" {
 		return nil, fmt.Errorf("storageSet kind is required")
 	}
-	selector, err := addToSelector(options.Selector, map[string]string{
-		pai.LabelStorageSetKind: string(kind),
-		pai.LabelTenant:         tenant,
-	})
+	addedLabels := map[string]string{}
+	if kind != "" {
+		addedLabels[pai.LabelStorageSetKind] = string(kind)
+	}
+	if options.Shared {
+		addedLabels[pai.LabelShared] = "true"
+	}
+	if tenant != "" {
+		addedLabels[pai.LabelTenant] = tenant
+	}
+	selector, err := addToSelector(options.Selector, addedLabels)
 	if err != nil {
 		return nil, err
 	}

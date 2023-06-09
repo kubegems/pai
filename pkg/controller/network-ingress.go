@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"strings"
 
 	"golang.org/x/exp/maps"
 	corev1 "k8s.io/api/core/v1"
@@ -15,15 +16,22 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
-type IngressKind string
-
-const (
-	IngressKindWorkspace IngressKind = "pdw"
-	IngressKindDataSet   IngressKind = "ds"
-	IngressKindModelSet  IngressKind = "ms"
-	IngressKindOutput    IngressKind = "out"
-	IngressKindJob       IngressKind = "im" // interactive modeling
-)
+func ingressPrefix(ss *paiv1beta1.StorageSet) string {
+	prefix := ""
+	if labels := ss.Labels; labels != nil {
+		switch labels[pai.LabelStorageSetKind] {
+		case "dataset":
+			prefix = "ds"
+		case "modelset":
+			prefix = "ms"
+		case "output":
+			prefix = "out"
+		case "workspace":
+			prefix = "pdw"
+		}
+	}
+	return string(prefix)
+}
 
 var _ NetworkProvider = &IngressNetworkProvider{}
 
@@ -82,7 +90,7 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 			return err
 		}
 		// ingress
-		ingresshost := IngressHost(IngressKindJob, job.Name, baseoptions.BaseHost)
+		ingresshost := IngressHost("im", job.Name, baseoptions.BaseHost)
 		ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: roleitemname, Namespace: job.Namespace}}
 		if _, err = controllerutil.CreateOrUpdate(ctx, p.Client, ingress, func() error {
 			pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
@@ -127,7 +135,7 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 							Name: port.Name,
 							Port: port.Port,
 							Access: &paiv1beta1.JobSpecPortAccess{
-								Type: paiv1beta1.JobAccessType(baseoptions.Schema()),
+								Type: paiv1beta1.JobAccessType(strings.ToUpper(baseoptions.Schema())),
 								Host: baseoptions.URL(ingresshost),
 							},
 						})
