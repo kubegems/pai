@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"strconv"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -240,7 +239,7 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 			"nginx.ingress.kubernetes.io/use-regex":       "true",
 		})
 		consolePathRegexp := fmt.Sprintf(
-			`/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|buckets/%s(/.*)?)`, ssname)
+			`/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|\w+\.json|users|buckets(/%s(/.*)?)?)$`, ssname)
 		if ingress.Spec.IngressClassName == nil && basesetting.IngressClassName != "" {
 			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
 		}
@@ -320,8 +319,7 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 		setPathIfEmpty(tenantplugin.Spec.Values.Object, TenantBucketName(tenantname), "s3", "bucket")
 		ak = setPathIfEmpty(tenantplugin.Spec.Values.Object, ak, "gateway", "username")
 		sk = setPathIfEmpty(tenantplugin.Spec.Values.Object, sk, "gateway", "password")
-
-		setPath(tenantplugin.Spec.Values.Object, strconv.FormatBool(shared), "publicGateway", "enabled")
+		setPath(tenantplugin.Spec.Values.Object, shared, "publicGateway", "enabled")
 		pubak = setPathIfEmpty(tenantplugin.Spec.Values.Object, pubak, "publicGateway", "username")
 		pubsk = setPathIfEmpty(tenantplugin.Spec.Values.Object, pubsk, "publicGateway", "password")
 

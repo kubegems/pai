@@ -96,19 +96,20 @@ func getJsonPath(kvs any, pathes ...string) string {
 	return str
 }
 
-func setPath(into map[string]any, val string, path ...string) string {
+func setPath[T comparable](into map[string]any, val T, path ...string) T {
 	return setPathOverride(into, val, true, path...)
 }
 
-func setPathOverride(into map[string]any, val string, override bool, path ...string) string {
+func setPathOverride[T comparable](into map[string]any, val T, override bool, path ...string) T {
+	emptyval := *new(T)
 	for i, k := range path {
 		// last key
 		if i == len(path)-1 {
-			if exists, ok := into[k]; !ok || exists == "" || override {
+			if exists, ok := into[k]; !ok || exists == emptyval || override {
 				into[k] = val
 				return val
 			} else {
-				str, _ := exists.(string)
+				str, _ := exists.(T)
 				return str
 			}
 		}
@@ -117,13 +118,13 @@ func setPathOverride(into map[string]any, val string, override bool, path ...str
 		}
 		exists, ok := into[k].(map[string]any)
 		if !ok {
-			return ""
+			return emptyval
 		}
 		into = exists
 	}
-	return ""
+	return emptyval
 }
 
-func setPathIfEmpty(into map[string]any, val string, path ...string) string {
+func setPathIfEmpty[T comparable](into map[string]any, val T, path ...string) T {
 	return setPathOverride(into, val, false, path...)
 }

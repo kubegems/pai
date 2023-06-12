@@ -10,12 +10,12 @@ spec:
   selector:
     matchLabels:
       {{- include "juicefs-tenant.labels" . | nindent 6 }}
-      app.kubernetes.io/component: gateway
+      app.kubernetes.io/component: gateway-public
   template:
     metadata:
       labels:
         {{- include "juicefs-tenant.labels" . | nindent 8 }}
-        app.kubernetes.io/component: gateway
+        app.kubernetes.io/component: gateway-public
     spec:
       {{- if .Values.imagePullSecrets -}}
       imagePullSecrets:
@@ -101,7 +101,7 @@ metadata:
   namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "juicefs-tenant.labels" . | nindent 4 }}
-    app.kubernetes.io/component: gateway
+    app.kubernetes.io/component: gateway-public
 spec:
   type: {{ .Values.gateway.service.type }}
   ports:
@@ -116,6 +116,6 @@ spec:
       targetPort: console
   selector:
     {{- include "juicefs-tenant.labels" . | nindent 4 }}
-    app.kubernetes.io/component: gateway
+    app.kubernetes.io/component: gateway-public
 
 {{- end -}}
