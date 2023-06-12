@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"k8s.io/apimachinery/pkg/labels"
@@ -150,23 +151,7 @@ func (a *API) DeleteOutput(resp http.ResponseWriter, req *http.Request) {
 // make sure the name is unique before share.
 
 func (a *API) ListPublicStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
-	region := request.Path(req, "region", "")
-	labelSelector := request.Query(req, "label-selector", labels.Everything().String())
-	labelssel, err := labels.Parse(labelSelector)
-	if err != nil {
-		response.Error(resp, err)
-		return
-	}
-	list, err := a.service.ListStorageSet(req.Context(), region, "", kind,
-		service.ListOptions{Selector: labelssel, Shared: true})
-	if err != nil {
-		response.Error(resp, err)
-		return
-	}
-	paged := response.PageFromRequest(req, list,
-		func(item service.StorageSet) string { return item.Name },
-		func(item service.StorageSet) time.Time { return item.UpdatedAt })
-	response.OK(resp, paged)
+	a.ListStorageSet(resp, req, kind)
 }
 
 func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
@@ -183,20 +168,34 @@ func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request, k
 func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
 	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
 	labelSelector := request.Query(req, "label-selector", labels.Everything().String())
+	creator := request.Query(req, "creator", "")
 	labelssel, err := labels.Parse(labelSelector)
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
 	list, err := a.service.ListStorageSet(req.Context(), region, tenant, kind,
-		service.ListOptions{Selector: labelssel})
+		service.ListOptions{
+			Selector: labelssel,
+			Shared:   tenant == "",
+		})
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	paged := response.PageFromRequest(req, list,
-		func(item service.StorageSet) string { return item.Name },
-		func(item service.StorageSet) time.Time { return item.UpdatedAt })
+	listopts := request.GetListOptions(req)
+	namefunc, timefunc := func(item service.StorageSet) string { return item.Name },
+		func(item service.StorageSet) time.Time { return item.UpdatedAt }
+	pickfunc := func(item service.StorageSet) bool {
+		if creator != "" && item.Creator != creator {
+			return false
+		}
+		return listopts.Search == "" || strings.Contains(item.Name, listopts.Search)
+	}
+	paged := response.PageFrom(list, listopts.Page, listopts.Size,
+		pickfunc,
+		response.SortByFunc(listopts.Sort, namefunc, timefunc))
+
 	response.OK(resp, paged)
 }
 

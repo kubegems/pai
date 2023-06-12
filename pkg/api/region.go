@@ -47,7 +47,7 @@ func (a *API) GetRegion(resp http.ResponseWriter, req *http.Request) {
 	response.OK(resp, region)
 }
 
-func (a *API)RemvoeRegion(resp http.ResponseWriter, req *http.Request) {
+func (a *API) RemoveRegion(resp http.ResponseWriter, req *http.Request) {
 	name := request.Path(req, "region", "")
 	if err := a.service.RemoveRegion(req.Context(), name); err != nil {
 		response.Error(resp, err)

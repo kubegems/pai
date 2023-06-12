@@ -166,7 +166,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.PathParameter("region", "region name"),
 					),
 				route.DELETE("/{region}").Doc("delete region").
-					To(a.RemvoeRegion).
+					To(a.RemoveRegion).
 					Parameters(
 						route.PathParameter("region", "region name"),
 					),
@@ -289,6 +289,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Response([]DataSet{}).
 							Parameters(
 								route.QueryParameter("search", "search dataset by name").Optional(),
+								route.QueryParameter("creator", "search dataset by creator").Optional(),
 								route.QueryParameter("label-selector", "filter by label selector").Optional(),
 							),
 						route.GET("/{dataset}").Doc("get dataset").

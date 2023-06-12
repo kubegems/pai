@@ -3,10 +3,12 @@ package service
 import (
 	"context"
 
+	"golang.org/x/exp/slices"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	nodeutil "k8s.io/component-helpers/node/util"
 	"kubegems.io/pai/pkg/apis/pai"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 const (
@@ -49,11 +51,7 @@ const (
 type (
 	NodeStatusKind string
 
-	Status struct {
-		// Values is a slice of string
-		// e.g.["34.5"]  ["50%"] ["1/2"], ["Ready"], ["GeForce GTX 1080 Ti", "GeForce GTX 3080"]
-		Values []string `json:"values"`
-	}
+	Status any
 
 	ResourceStatus struct {
 		Name        corev1.ResourceName `json:"name,omitempty"`
@@ -65,7 +63,7 @@ type (
 	}
 )
 
-func GetCPUStatus(node *corev1.Node) *ResourceStatus {
+func GetCPUStatus(node *NodeResource) *ResourceStatus {
 	instance := GetDeviceInstance(node, LabelCPUModelName, "", corev1.ResourceCPU)
 	if instance == nil {
 		return nil
@@ -78,20 +76,16 @@ func GetCPUStatus(node *corev1.Node) *ResourceStatus {
 	return instance
 }
 
-func GetDeviceInstance(node *corev1.Node,
+func GetDeviceInstance(node *NodeResource,
 	productlabel string, productname string, resourcename corev1.ResourceName,
 ) *ResourceStatus {
-	total := node.Status.Capacity.Name(resourcename, resource.DecimalSI)
+	total := node.Capacity.Name(resourcename, resource.DecimalSI)
 	if total.IsZero() {
 		return nil
 	}
-	used := node.Status.Allocatable.Name(resourcename, resource.DecimalSI)
-	instance := &ResourceStatus{
-		Name:  resourcename,
-		Total: *total,
-		Used:  *used,
-	}
-	if labels := node.GetLabels(); labels != nil && productlabel != "" {
+	used := node.Limits.Name(resourcename, resource.DecimalSI)
+	instance := &ResourceStatus{Name: resourcename, Total: *total, Used: *used}
+	if labels := node.Labels; labels != nil && productlabel != "" {
 		if product, ok := labels[productlabel]; ok {
 			instance.ProductName = product
 			instance.Selector = map[string]string{productlabel: product}
@@ -153,29 +147,18 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 	if err != nil {
 		return nil, err
 	}
-	nodes := &corev1.NodeList{}
-	if err := cli.List(ctx, nodes); err != nil {
+	nodes, err := m.getClusterNodeDetail(ctx, cli)
+	if err != nil {
 		return nil, err
 	}
-	regionnodes := make([]Node, len(nodes.Items))
-	for i, node := range nodes.Items {
-		regionnodes[i] = Node{
+	regionnodes := make([]Node, 0, len(nodes))
+	for _, node := range nodes {
+		regionnode := Node{
 			Name:        node.Name,
-			Labels:      node.GetLabels(),
-			Annotations: node.GetAnnotations(),
+			Labels:      node.Labels,
+			Annotations: node.Annotations,
 			Status: map[NodeStatusKind]Status{
-				NodeStatusKindPhase: {Values: []string{
-					func() string {
-						readyIdx, nodeReady := nodeutil.GetNodeCondition(&node.Status, corev1.NodeReady)
-						if readyIdx == -1 || nodeReady == nil || nodeReady.Status == corev1.ConditionFalse {
-							return "NotReady"
-						}
-						if nodeReady.Status == corev1.ConditionTrue {
-							return "Ready"
-						}
-						return "Unknown"
-					}(),
-				}},
+				NodeStatusKindPhase: node.Ready,
 			},
 			Resources: func() map[string]ResourceStatus {
 				resources := map[string]ResourceStatus{}
@@ -191,7 +174,12 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 				return resources
 			}(),
 		}
+		regionnodes = append(regionnodes, regionnode)
 	}
+	// sort
+	slices.SortFunc(regionnodes, func(i, j Node) bool {
+		return i.Name < j.Name
+	})
 	return &RegionDetail{Nodes: regionnodes}, nil
 }
 
@@ -205,4 +193,100 @@ func GetMapVal(kvs map[string]string, key string) string {
 func (m *CoreService) DeleteRegion(ctx context.Context, name string) error {
 	region := &Region{}
 	return m.s.Delete(ctx, name, region)
+}
+
+type NodeResources map[string]NodeResource
+
+type NodeResource struct {
+	Name        string
+	Labels      map[string]string
+	Annotations map[string]string
+	Phase       corev1.NodePhase
+	Ready       string
+	Capacity    corev1.ResourceList
+	Limits      corev1.ResourceList
+	Requests    corev1.ResourceList
+}
+
+// nolint: gocognit
+func (m *CoreService) getClusterNodeDetail(ctx context.Context, cli client.Client) (NodeResources, error) {
+	pods := &corev1.PodList{}
+	if err := cli.List(ctx, pods); err != nil {
+		return nil, err
+	}
+	resources := NodeResources{}
+	nodes := &corev1.NodeList{}
+	if err := cli.List(ctx, nodes); err != nil {
+		return nil, err
+	}
+	for _, node := range nodes.Items {
+		resources[node.Name] = NodeResource{
+			Name:        node.Name,
+			Labels:      node.GetLabels(),
+			Annotations: node.GetAnnotations(),
+			Capacity:    node.Status.Capacity,
+			Limits:      corev1.ResourceList{},
+			Requests:    corev1.ResourceList{},
+			Phase:       node.Status.Phase,
+			Ready: func() string {
+				readyIdx, nodeReady := nodeutil.GetNodeCondition(&node.Status, corev1.NodeReady)
+				if readyIdx == -1 || nodeReady == nil || nodeReady.Status == corev1.ConditionFalse {
+					return "NotReady"
+				}
+				if nodeReady.Status == corev1.ConditionTrue {
+					return "Ready"
+				}
+				return "Unknown"
+			}(),
+		}
+	}
+	for _, pod := range pods.Items {
+		if pod.Spec.NodeName == "" || pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
+			continue
+		}
+		for _, container := range pod.Spec.Containers {
+			if state := getContainerSate(pod, container.Name); state == nil || state.Running == nil {
+				continue
+			}
+			resource, ok := resources[pod.Spec.NodeName]
+			if !ok {
+				continue
+			}
+			AddResourceList(resource.Requests, container.Resources.Requests)
+			AddResourceList(resource.Limits, container.Resources.Limits)
+		}
+	}
+	return resources, nil
+}
+
+func getContainerSate(pod corev1.Pod, containerName string) *corev1.ContainerState {
+	for _, container := range pod.Status.ContainerStatuses {
+		if container.Name == containerName {
+			return &container.State
+		}
+	}
+	return nil
+}
+
+func AddResourceList(total corev1.ResourceList, add corev1.ResourceList) {
+	ResourceListCollect(total, add, func(_ corev1.ResourceName, into *resource.Quantity, val resource.Quantity) {
+		into.Add(val)
+	})
+}
+
+func SubResourceList(total corev1.ResourceList, sub corev1.ResourceList) {
+	ResourceListCollect(total, sub, func(_ corev1.ResourceName, into *resource.Quantity, val resource.Quantity) {
+		into.Sub(val)
+	})
+}
+
+type ResourceListCollectFunc func(corev1.ResourceName, *resource.Quantity, resource.Quantity)
+
+func ResourceListCollect(into, vals corev1.ResourceList, collect ResourceListCollectFunc) corev1.ResourceList {
+	for resourceName, quantity := range vals {
+		lastQuantity := into[resourceName].DeepCopy()
+		collect(resourceName, &lastQuantity, quantity)
+		into[resourceName] = lastQuantity
+	}
+	return into
 }
