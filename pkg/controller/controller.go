@@ -93,16 +93,13 @@ func Run(ctx context.Context, options *Options) error {
 
 func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 	cli := mgr.GetClient()
-
 	juicestorageprovider := NewJuiceFSStorageProvider(cli, StorageJuiceFSNamespace, options.Ingress)
-	volcannoProvider := &VolcanoJobProvider{Client: cli}
-	networkProvider := &IngressNetworkProvider{Client: cli, Options: options.Ingress}
-
 	reconcilers := []SetupManager{
 		&StorageSetReconciler{provider: juicestorageprovider, paiNamespace: options.Namespace, Client: cli},
 		&TenantReconciler{provider: juicestorageprovider, Client: cli},
-		volcannoProvider,
-		NewJobReconciler(cli, networkProvider, volcannoProvider),
+		NewJobReconciler(cli,
+			&IngressNetworkProvider{Client: cli, Options: options.Ingress},
+			&VolcanoJobProvider{Client: cli}),
 		&QueueReconciler{Client: cli},
 		&SkuReconciler{Client: cli},
 	}

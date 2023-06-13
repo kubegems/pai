@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -25,24 +24,20 @@ type jobttlstate struct {
 }
 
 func (r *JobReconciler) CheckOverdue(ctx context.Context, job *paiv1beta1.Job) (bool, error) {
-	if job.Status.State.Phase == paiv1beta1.JonPhaseOverdue {
-		return true, nil
-	}
-	if job.Spec.TTL == nil || job.Spec.TTL.Duration == 0 {
+	if job.Spec.TTL == nil ||
+		job.Spec.TTL.Duration == 0 ||
+		job.Status.State.RunningTimestamp == nil ||
+		time.Since(job.Status.State.RunningTimestamp.Time) < job.Spec.TTL.Duration {
 		return false, nil
 	}
-	if job.Status.State.StartTimestamp == nil {
-		return false, nil
-	}
-	if time.Since(job.Status.State.StartTimestamp.Time) < job.Spec.TTL.Duration {
-		return false, nil
-	}
-	job.Status.State.StartTimestamp = nil // reset start time
+	// is reached ttl
 	if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
 		return false, err
 	}
 	job.Status.State.Phase = paiv1beta1.JonPhaseOverdue
-	return true, fmt.Errorf("job reach time to live %s", job.Spec.TTL.Duration.String())
+	job.Status.State.Reason = "Reach time to live"
+	job.Status.State.FinishTimestamp = &metav1.Time{Time: time.Now()}
+	return true, nil
 }
 
 func (r *JobReconciler) StartedEventHandler() handler.EventHandler {
@@ -71,13 +66,16 @@ func (r *JobReconciler) StartedEventHandler() handler.EventHandler {
 				client.ObjectKey{Name: jobname, Namespace: jobnamespace}, paijob); err != nil {
 				return
 			}
-			if paijob.Status.State.StartTimestamp != nil {
+			if paijob.Status.State.RunningTimestamp != nil {
 				return
 			}
 			req := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(paijob)}
 			// notifiy job that start running
 			rli.Add(req)
 			// notifiy job after ttl
+			if paijob.Spec.TTL == nil || paijob.Spec.TTL.Duration == 0 {
+				return
+			}
 			rli.AddAfter(req, paijob.Spec.TTL.Duration)
 			return
 		},
@@ -94,19 +92,22 @@ func (r *JobReconciler) isPodStarted(ctx context.Context, pod corev1.Pod) bool {
 	return false
 }
 
-func (r *JobReconciler) CheckJobTTL(ctx context.Context, job *paiv1beta1.Job) (bool, error) {
+func (r *JobReconciler) checkTTL(ctx context.Context, job *paiv1beta1.Job) error {
+	if job.Spec.Paused || isFinalPhase(job.Status.State.Phase) {
+		return nil
+	}
 	if continu, err := r.CheckOverdue(ctx, job); err != nil || continu {
-		return continu, err
+		return err
 	}
 	if hasStart, err := r.CheckJobStart(ctx, job); err != nil || hasStart {
-		return hasStart, err
+		return err
 	}
-	return false, nil
+	return nil
 }
 
 func (r *JobReconciler) CheckJobStart(ctx context.Context, job *paiv1beta1.Job) (bool, error) {
 	// job already started
-	if job.Status.State.StartTimestamp != nil {
+	if job.Status.State.RunningTimestamp != nil {
 		return false, nil
 	}
 	pods := &corev1.PodList{}
@@ -117,7 +118,7 @@ func (r *JobReconciler) CheckJobStart(ctx context.Context, job *paiv1beta1.Job) 
 	}
 	for _, pod := range pods.Items {
 		if r.isPodStarted(ctx, pod) {
-			job.Status.State.StartTimestamp = &metav1.Time{Time: time.Now()}
+			job.Status.State.RunningTimestamp = &metav1.Time{Time: time.Now()}
 			return true, nil
 		}
 	}

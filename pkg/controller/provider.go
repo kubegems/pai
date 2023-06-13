@@ -21,5 +21,6 @@ type NetworkProvider interface {
 
 type JobProvider interface {
 	SyncJob(ctx context.Context, job *paiv1beta1.Job) error
+	CheckJob(ctx context.Context, job *paiv1beta1.Job) error
 	RemoveJob(ctx context.Context, job *paiv1beta1.Job) error
 }

@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/containers/image/v5/docker/reference"
 	corev1 "k8s.io/api/core/v1"
@@ -10,9 +11,13 @@ import (
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/source"
+	batchv1alpha1 "volcano.sh/apis/pkg/apis/batch/v1alpha1"
+	schedulingv1beta1 "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
 )
 
 const (
@@ -52,31 +57,100 @@ func (r *JobReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Job{}).
 		Watches(&source.Kind{Type: &corev1.Pod{}}, r.StartedEventHandler()).
+		Owns(&batchv1alpha1.Job{}, builder.WithPredicates(r.volcanoJobPhaseChanges())).
+
+		// we enqueue the volcano job name/namespace when the podgroup phase changes
+		// it is just ok when pai job name is same as volcano job name
+		Watches(&source.Kind{Type: &schedulingv1beta1.PodGroup{}},
+			&handler.EnqueueRequestForOwner{OwnerType: &batchv1alpha1.Job{}, IsController: true},
+			builder.WithPredicates(r.volcanoPodGroupPhaseChanges())).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.Job](r, mgr,
-				WithFinalizer(JobFinalizer),
-			),
+			NewBetterReconciler[*paiv1beta1.Job](r, mgr, WithFinalizer(JobFinalizer)),
 		)
 }
 
+func isFinalPhase(phase paiv1beta1.JobPhase) bool {
+	return phase == paiv1beta1.JobPhaseCompleted ||
+		phase == paiv1beta1.JobPhaseFailed ||
+		phase == paiv1beta1.JobPhasePaused ||
+		phase == paiv1beta1.JonPhaseOverdue
+}
+
 func (r *JobReconciler) Sync(ctx context.Context, job *paiv1beta1.Job) error {
-	// job image pull secret
-	if err := r.syncJobPullSecret(ctx, job); err != nil {
+	if err := r.checkPause(ctx, job); err != nil {
 		return err
 	}
+	// is start
+	// nolint complexity
+	if !job.Spec.Paused && isFinalPhase(job.Status.State.Phase) {
+		// job image pull secret
+		if err := r.syncJobPullSecret(ctx, job); err != nil {
+			return err
+		}
+		if err := r.recordHistory(ctx, job); err != nil {
+			return err
+		}
+		if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
+			return err
+		}
+		if err := r.JobProvider.SyncJob(ctx, job); err != nil {
+			return err
+		}
+		if err := r.NetworkProvider.SyncJobNetwork(ctx, job); err != nil {
+			return err
+		}
+		job.Status.Message = ""
+		job.Status.State = paiv1beta1.JobStatusState{
+			Phase:          paiv1beta1.JobPhasePending,
+			StartTimestamp: &metav1.Time{Time: time.Now()},
+		}
+	}
+	if err := r.checkTTL(ctx, job); err != nil {
+		return err
+	}
+	if err := r.JobProvider.CheckJob(ctx, job); err != nil {
+		return err
+	}
+	if job.Status.State.Reason != "" {
+		job.Status.Message = job.Status.State.Reason
+	}
+	if job.Status.State.FinishTimestamp != nil && !job.Spec.Paused {
+		if err := r.Client.Status().Update(ctx, job); err != nil {
+			return err
+		}
+		job.Spec.Paused = true
+		if err := r.Client.Update(ctx, job); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *JobReconciler) checkPause(ctx context.Context, job *paiv1beta1.Job) error {
 	if job.Spec.Paused {
-		job.Status.State.Phase = paiv1beta1.JobPhasePaused
-		job.Status.State.StartTimestamp = nil // reset start time
-		return r.JobProvider.RemoveJob(ctx, job)
+		if !isFinalPhase(job.Status.State.Phase) {
+			job.Status.State.Phase = paiv1beta1.JobPhasePaused
+			job.Status.State.Reason = "Paused"
+			job.Status.State.FinishTimestamp = &metav1.Time{Time: time.Now()}
+			// remve job when initiative paused
+			if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
+				return err
+			}
+		}
 	}
-	if isReached, err := r.CheckJobTTL(ctx, job); err != nil || isReached {
-		return err
+	return nil
+}
+
+func (r *JobReconciler) recordHistory(ctx context.Context, job *paiv1beta1.Job) error {
+	prehistory := job.Status.State.DeepCopy()
+	// record a history of job status
+	job.Status.History = append(job.Status.History, *prehistory)
+	// remove the old history
+	if job.Spec.HistoryLimit <= 0 {
+		job.Spec.HistoryLimit = DefaultHistoryLimit
 	}
-	if err := r.JobProvider.SyncJob(ctx, job); err != nil {
-		return err
-	}
-	if err := r.NetworkProvider.SyncJobNetwork(ctx, job); err != nil {
-		return err
+	if len(job.Status.History) > job.Spec.HistoryLimit {
+		job.Status.History = job.Status.History[len(job.Status.History)-job.Spec.HistoryLimit:]
 	}
 	return nil
 }

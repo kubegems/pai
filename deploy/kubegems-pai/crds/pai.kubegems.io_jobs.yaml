@@ -38,6 +38,8 @@ spec:
             type: object
           spec:
             properties:
+              historyLimit:
+                type: integer
               paused:
                 type: boolean
               priorityName:
@@ -7625,6 +7627,27 @@ spec:
                       type: string
                   type: object
                 type: array
+              history:
+                items:
+                  properties:
+                    finishTimestamp:
+                      format: date-time
+                      type: string
+                    lastTransitionTime:
+                      format: date-time
+                      type: string
+                    phase:
+                      type: string
+                    reason:
+                      type: string
+                    runningTimestamp:
+                      format: date-time
+                      type: string
+                    startTimestamp:
+                      format: date-time
+                      type: string
+                  type: object
+                type: array
               message:
                 type: string
               observedGeneration:
@@ -7658,10 +7681,18 @@ spec:
                 type: array
               state:
                 properties:
+                  finishTimestamp:
+                    format: date-time
+                    type: string
                   lastTransitionTime:
                     format: date-time
                     type: string
                   phase:
+                    type: string
+                  reason:
+                    type: string
+                  runningTimestamp:
+                    format: date-time
                     type: string
                   startTimestamp:
                     format: date-time

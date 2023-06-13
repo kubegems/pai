@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/go-logr/logr"
 	"golang.org/x/exp/maps"
@@ -12,14 +13,19 @@ import (
 	schedulingv1 "k8s.io/api/scheduling/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	batchv1alpha1 "volcano.sh/apis/pkg/apis/batch/v1alpha1"
 	schedulingv1beta1 "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
 )
+
+const DefaultHistoryLimit = 10
 
 var _ JobProvider = &VolcanoJobProvider{}
 
@@ -27,11 +33,42 @@ type VolcanoJobProvider struct {
 	Client client.Client
 }
 
-func (r *VolcanoJobProvider) SetupWithManager(mgr ctrl.Manager) error {
-	return ctrl.NewControllerManagedBy(mgr).
-		For(&batchv1alpha1.Job{}).
-		Owns(&schedulingv1beta1.PodGroup{}).
-		Complete(r)
+func (r *JobReconciler) volcanoPodGroupPhaseChanges() predicate.Predicate {
+	return &predicate.Funcs{
+		UpdateFunc: func(ue event.UpdateEvent) bool {
+			newPodGroup, ok := ue.ObjectNew.(*schedulingv1beta1.PodGroup)
+			if !ok {
+				return false
+			}
+			oldPodGroup, ok := ue.ObjectOld.(*schedulingv1beta1.PodGroup)
+			if !ok {
+				return false
+			}
+			if newPodGroup.Status.Phase == oldPodGroup.Status.Phase {
+				return false
+			}
+			return true
+		},
+	}
+}
+
+func (r *JobReconciler) volcanoJobPhaseChanges() predicate.Predicate {
+	return &predicate.Funcs{
+		UpdateFunc: func(ue event.UpdateEvent) bool {
+			newJob, ok := ue.ObjectNew.(*batchv1alpha1.Job)
+			if !ok {
+				return false
+			}
+			oldJob, ok := ue.ObjectOld.(*batchv1alpha1.Job)
+			if !ok {
+				return false
+			}
+			if newJob.Status.State.Phase == oldJob.Status.State.Phase {
+				return false
+			}
+			return true
+		},
+	}
 }
 
 // VolcanoJobProvider update the job status from volcano job status changes
@@ -50,11 +87,22 @@ func (r *VolcanoJobProvider) Reconcile(ctx context.Context, req ctrl.Request) (c
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 	originaljob := job.DeepCopy()
-	err := r.updateJobStatus(ctx, job, volcanoJob)
+	if err := r.updateJobStatus(ctx, job, volcanoJob); err != nil {
+		return ctrl.Result{}, err
+	}
 	if err := r.Client.Status().Patch(ctx, job, client.MergeFrom(originaljob)); err != nil {
 		log.Error(err, "failed to update job status")
 	}
-	return ctrl.Result{}, err
+	if !originaljob.Spec.Paused && isFinalPhase(job.Status.State.Phase) {
+		// job is completed, set paused to true
+		pre := job.DeepCopy()
+		job.Spec.Paused = true
+		if err := r.Client.Patch(ctx, job, client.MergeFrom(pre)); err != nil {
+			log.Error(err, "failed to set job paused")
+			return ctrl.Result{}, err
+		}
+	}
+	return ctrl.Result{}, nil
 }
 
 func (r *VolcanoJobProvider) updateJobStatus(ctx context.Context,
@@ -73,6 +121,7 @@ func (r *VolcanoJobProvider) updateJobStatus(ctx context.Context,
 	switch podgroup.Status.Phase {
 	case schedulingv1beta1.PodGroupPending:
 		job.Status.State.Phase = paiv1beta1.JobPhasePending
+		job.Status.Message = ""
 		// fill reason and message
 		for _, cond := range podgroup.Status.Conditions {
 			if cond.Status == corev1.ConditionTrue && cond.Type == schedulingv1beta1.PodGroupUnschedulableType {
@@ -82,8 +131,10 @@ func (r *VolcanoJobProvider) updateJobStatus(ctx context.Context,
 		}
 	case schedulingv1beta1.PodGroupInqueue:
 		job.Status.State.Phase = paiv1beta1.JobPhaseQueued
+		job.Status.Message = ""
 	case schedulingv1beta1.PodGroupCompleted:
-		job.Status.State.Phase = paiv1beta1.JobPhaseSucceeded
+		job.Status.State.Phase = paiv1beta1.JobPhaseCompleted
+		job.Status.Message = ""
 	case schedulingv1beta1.PodGroupRunning:
 		// pogroup is running, check job status
 		return r.updateJobStatusFromJob(ctx, job, volcanoJob)
@@ -95,6 +146,21 @@ func (r *VolcanoJobProvider) updateJobStatusFromJob(
 	ctx context.Context, job *paiv1beta1.Job, volcanoJob *batchv1alpha1.Job,
 ) error {
 	job.Status.State.Phase = paiv1beta1.JobPhase(volcanoJob.Status.State.Phase)
+	switch volcanoJob.Status.State.Phase {
+	case batchv1alpha1.Failed, batchv1alpha1.Terminated, batchv1alpha1.Aborted:
+		job.Status.State.Phase = paiv1beta1.JobPhaseFailed
+		job.Status.State.FinishTimestamp = volcanoJob.Status.State.LastTransitionTime.DeepCopy()
+	case batchv1alpha1.Completed:
+		job.Status.State.FinishTimestamp = volcanoJob.Status.State.LastTransitionTime.DeepCopy()
+		job.Status.State.Phase = paiv1beta1.JobPhaseCompleted
+	case batchv1alpha1.Running:
+		job.Status.State.Phase = paiv1beta1.JobPhaseRunning
+		job.Status.Message = ""
+	case "":
+		// unknown phase ignore
+	default:
+		job.Status.State.Phase = paiv1beta1.JobPhase(volcanoJob.Status.State.Phase)
+	}
 	return nil
 }
 
@@ -125,9 +191,31 @@ func (r *VolcanoJobProvider) SyncJob(ctx context.Context, job *paiv1beta1.Job) e
 	return nil
 }
 
+func (r *VolcanoJobProvider) CheckJob(ctx context.Context, job *paiv1beta1.Job) error {
+	volcanoJob := &batchv1alpha1.Job{ObjectMeta: metav1.ObjectMeta{Name: job.Name, Namespace: job.Namespace}}
+	if err := r.Client.Get(ctx, client.ObjectKeyFromObject(volcanoJob), volcanoJob); err != nil {
+		if !apierrors.IsNotFound(err) {
+			return err
+		}
+		return nil
+	}
+	return r.updateJobStatus(ctx, job, volcanoJob)
+}
+
 func (r *VolcanoJobProvider) RemoveJob(ctx context.Context, job *paiv1beta1.Job) error {
 	vjob := &batchv1alpha1.Job{ObjectMeta: metav1.ObjectMeta{Name: job.Name, Namespace: job.Namespace}}
-	return client.IgnoreNotFound(r.Client.Delete(ctx, vjob))
+	if err := client.IgnoreNotFound(r.Client.Delete(ctx, vjob)); err != nil {
+		return err
+	}
+	return wait.PollImmediateUntil(time.Second, func() (bool, error) {
+		if err := r.Client.Get(ctx, client.ObjectKeyFromObject(vjob), vjob); err != nil {
+			if apierrors.IsNotFound(err) {
+				return true, nil
+			}
+			return false, err
+		}
+		return false, nil
+	}, ctx.Done())
 }
 
 // nolint: funlen

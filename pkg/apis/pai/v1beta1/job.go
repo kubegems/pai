@@ -24,6 +24,7 @@ type JobSpec struct {
 	PriorityName string           `json:"priorityName,omitempty"`
 	QueueName    string           `json:"queueName,omitempty"`
 	Roles        []JobRole        `json:"roles,omitempty"`
+	HistoryLimit int              `json:"historyLimit,omitempty"`
 }
 
 type JobRole struct {
@@ -77,6 +78,7 @@ type JobStatus struct {
 	Conditions         []JobStatusCondition `json:"conditions,omitempty"`
 	Roles              []JobRoleStatus      `json:"roles,omitempty"`
 	State              JobStatusState       `json:"state,omitempty"`
+	History            []JobStatusState     `json:"history,omitempty"`
 	Message            string               `json:"message,omitempty"`
 	ObservedGeneration int64                `json:"observedGeneration,omitempty"`
 }
@@ -108,14 +110,17 @@ const (
 	JobPhaseScheduled JobPhase = "Scheduled"
 	JobPhaseRunning   JobPhase = "Running"
 	JobPhaseFailed    JobPhase = "Failed"
-	JobPhaseSucceeded JobPhase = "Succeeded"
+	JobPhaseCompleted JobPhase = "Completed"
 	JonPhaseOverdue   JobPhase = "Overdue" // job is not finished in ttl.
 )
 
 type JobStatusState struct {
 	LastTransitionTime metav1.Time  `json:"lastTransitionTime,omitempty"`
 	StartTimestamp     *metav1.Time `json:"startTimestamp,omitempty"`
+	RunningTimestamp   *metav1.Time `json:"runningTimestamp,omitempty"` // job is come into running state
+	FinishTimestamp    *metav1.Time `json:"finishTimestamp,omitempty"`
 	Phase              JobPhase     `json:"phase,omitempty"`
+	Reason             string       `json:"reason,omitempty"`
 }
 
 type JobRoleStatus struct {
