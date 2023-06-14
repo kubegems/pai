@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 
 	"golang.org/x/exp/maps"
 	corev1 "k8s.io/api/core/v1"
@@ -66,9 +67,9 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 	downloader *paiv1beta1.StorageDownloader,
 	state *paiv1beta1.StorageDownloaderState,
 ) error {
-	jobName, jobNamespace := GenerateDownloaderPodName(storageSet.Name, downloader), storageSet.Namespace
+	podName, podNamespace := GenerateDownloaderPodName(storageSet.Name, downloader), storageSet.Namespace
 
-	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: jobName, Namespace: jobNamespace}}
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: podName, Namespace: podNamespace}}
 	// job config changed, delete job and recreate
 	// nolint: nestif
 	if state.StartTimestamp.IsZero() || !reflect.DeepEqual(downloader.Config, state.Config) {
@@ -135,20 +136,34 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 	maps.Copy(labels, storageSet.Labels)
 	pai.MergeLabelsAnnotations(pod, labels, nil)
 
-	image := tryKeysDef("busybox", downloader.Config, "image", "docker")
+	image := tryKeysDef(r.images.Base, downloader.Config, "image", "docker")
 	workDir := tryKeysDef("/data", downloader.Config, "pwd", "workdir", "cwd")
-	script := tryKeysDef("true", downloader.Config, "command", "script", "shell")
+
+	c := corev1.Container{
+		Name:         "downloader",
+		Command:      []string{"sh", "-c"},
+		Image:        image,
+		WorkingDir:   workDir,
+		VolumeMounts: []corev1.VolumeMount{{Name: "data", MountPath: workDir}},
+	}
+
+	switch downloader.Kind {
+	case paiv1beta1.StorageDownloaderKindDefault:
+		c.Args = []string{tryKeysDef("true", downloader.Config, "command", "script", "shell")}
+	case paiv1beta1.StorageDownloaderKindURI:
+		c.Args = []string{fmt.Sprintf(`wget -P %s %s`, workDir, tryKeysDef("", downloader.Config, "url", "uri", "urls"))}
+	case paiv1beta1.StorageDownloaderKindHuggingFace:
+		c.Image = tryKeysDef(r.images.HuggingFace, downloader.Config, "image", "docker")
+		repoType := tryKeysDef("dataset", downloader.Config, "type", "repo-type")
+		name := tryKeysDef("", downloader.Config, "name")
+		c.Command = nil
+		c.Args = []string{"-t", repoType, name}
+	default:
+		return fmt.Errorf("unknown downloader kind: %s", downloader.Kind)
+	}
 	pod.Spec = corev1.PodSpec{
 		RestartPolicy: corev1.RestartPolicyOnFailure,
-		Containers: []corev1.Container{
-			{
-				Name:         "downloader",
-				Command:      []string{"sh", "-c", script},
-				Image:        image,
-				WorkingDir:   workDir,
-				VolumeMounts: []corev1.VolumeMount{{Name: "data", MountPath: workDir}},
-			},
-		},
+		Containers:    []corev1.Container{c},
 		Volumes: []corev1.Volume{
 			{
 				Name: "data",
@@ -172,5 +187,11 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 }
 
 func GenerateDownloaderPodName(ssname string, downloader *paiv1beta1.StorageDownloader) string {
-	return fmt.Sprintf("dl-%s-%s", ssname, downloader.Name)
+	kind := strings.ToLower(string(downloader.Kind))
+	return fmt.Sprintf("dl-%s-%s-%s", ssname, kind, downloader.Name)
+}
+
+func (r *StorageSetReconciler) ScriptDownloader(ctx context.Context,
+	downloader *paiv1beta1.StorageDownloader, c *corev1.Container,
+) {
 }

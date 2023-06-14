@@ -45,13 +45,24 @@ type StorageSet struct {
 
 type Downloders []paiv1beta1.StorageDownloaderState
 
-func (d Downloders) ToDownloadersSpec() []paiv1beta1.StorageDownloader {
+func (d Downloders) ToDownloadersSpec(kind StorageSetKind) []paiv1beta1.StorageDownloader {
 	downloaders := make([]paiv1beta1.StorageDownloader, len(d))
 	for i, downloader := range d {
+		cfg := downloader.Config.DeepCopy()
+		if downloader.Kind == paiv1beta1.StorageDownloaderKindHuggingFace {
+			switch kind {
+			case StorageSetKindDataset:
+				cfg["type"] = "dataset"
+			case StorageSetKindModelset:
+				cfg["type"] = "model"
+			case StorageSetKindWorkspace:
+				cfg["type"] = "space" // huggingface workspace is called space
+			}
+		}
 		downloaders[i] = paiv1beta1.StorageDownloader{
 			Name:   downloader.Name,
 			Kind:   downloader.Kind,
-			Config: paiv1beta1.StorageDownloaderConfig(downloader.Config.DeepCopy()),
+			Config: paiv1beta1.StorageDownloaderConfig(cfg),
 		}
 	}
 	return downloaders
@@ -108,7 +119,7 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 		}
 	}
 	paiss.Spec.Config = paiv1beta1.StorageProviderConfig(s.Config)
-	paiss.Spec.Downloaders = s.Downloaders.ToDownloadersSpec()
+	paiss.Spec.Downloaders = s.Downloaders.ToDownloadersSpec(s.Kind)
 	addlabels := map[string]string{
 		pai.LabelTenant:         s.Tenant,
 		pai.LabelStorageSetKind: string(s.Kind),

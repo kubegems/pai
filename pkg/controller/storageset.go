@@ -24,6 +24,7 @@ const (
 
 type StorageSetReconciler struct {
 	provider     StorageProvider
+	images       *ImagesOptions
 	paiNamespace string
 	Client       client.Client
 }

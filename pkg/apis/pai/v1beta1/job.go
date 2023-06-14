@@ -69,9 +69,10 @@ type JobSpecPortAccess struct {
 }
 
 type StorageSetMount struct {
-	Name     string `json:"name,omitempty"`
-	Path     string `json:"path,omitempty"`
-	Readonly bool   `json:"readonly,omitempty"`
+	Annotations map[string]string `json:"annotations,omitempty"`
+	Name        string            `json:"name,omitempty"`
+	Path        string            `json:"path,omitempty"`
+	Readonly    bool              `json:"readonly,omitempty"`
 }
 
 type JobStatus struct {

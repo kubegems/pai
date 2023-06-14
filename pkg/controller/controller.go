@@ -37,6 +37,12 @@ type Options struct {
 	Concurrent     int             `json:"concurrent,omitempty" description:"The number of concurrent workers to run."`
 	LeaderElection bool            `json:"leaderElection,omitempty" description:"Enabled leader election"`
 	Ingress        *IngressOptions `json:"ingress,omitempty" description:"Ingress config"`
+	Images         *ImagesOptions  `json:"images,omitempty" description:"Images config"`
+}
+
+type ImagesOptions struct {
+	HuggingFace string `json:"huggingFace,omitempty"`
+	Base        string `json:"base,omitempty"`
 }
 
 type IngressOptions struct {
@@ -52,6 +58,10 @@ func NewDefaultOptions() *Options {
 		Namespace:   "kubegems-pai",
 		Concurrent:  ControllerConcurrency,
 		Ingress:     &IngressOptions{},
+		Images: &ImagesOptions{
+			Base:        "library/busybox:latest",
+			HuggingFace: "kubegems/huggingface-downloader:latest",
+		},
 	}
 }
 
@@ -95,7 +105,12 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 	cli := mgr.GetClient()
 	juicestorageprovider := NewJuiceFSStorageProvider(cli, StorageJuiceFSNamespace, options.Ingress)
 	reconcilers := []SetupManager{
-		&StorageSetReconciler{provider: juicestorageprovider, paiNamespace: options.Namespace, Client: cli},
+		&StorageSetReconciler{
+			provider:     juicestorageprovider,
+			paiNamespace: options.Namespace,
+			Client:       cli,
+			images:       options.Images,
+		},
 		&TenantReconciler{provider: juicestorageprovider, Client: cli},
 		NewJobReconciler(cli,
 			&IngressNetworkProvider{Client: cli, Options: options.Ingress},

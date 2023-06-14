@@ -200,6 +200,10 @@ spec:
                     mounts:
                       items:
                         properties:
+                          annotations:
+                            additionalProperties:
+                              type: string
+                            type: object
                           name:
                             type: string
                           path:

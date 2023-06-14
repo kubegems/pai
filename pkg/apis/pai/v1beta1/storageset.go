@@ -59,7 +59,11 @@ type StorageDownloader struct {
 type StorageDownloaderKind string
 
 const (
-	StorageDownloaderKindDefault StorageDownloaderKind = "Default"
+	StorageDownloaderKindDefault     StorageDownloaderKind = "Default"
+	StorageDownloaderKindGit         StorageDownloaderKind = "Git"
+	StorageDownloaderKindURI         StorageDownloaderKind = "URI"
+	StorageDownloaderKindHDFS        StorageDownloaderKind = "HDFS"
+	StorageDownloaderKindHuggingFace StorageDownloaderKind = "HuggingFace"
 )
 
 type StorageDownloaderConfig map[string]string

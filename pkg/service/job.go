@@ -17,6 +17,7 @@ import (
 
 const (
 	LabelJobKind             = "pai.kubegems.io/job-kind"
+	LabelMountSource         = "pai.kubegems.io/mount-source"
 	JobKindModeling  JobKind = "modeling" // modeling
 	JobKindTraining  JobKind = "training" // job
 	JobKindInference JobKind = "inference"
@@ -40,6 +41,7 @@ func (j Job) ObjectName() string {
 	return fmt.Sprintf("%s-%s", j.Tenant, j.Name)
 }
 
+// nolint funlen
 func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 	j.Base.To(paijob)
 	paijob.Name = j.ObjectName()
@@ -88,11 +90,14 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 							if v.Name == "" || v.TargetPath == "" {
 								continue
 							}
-							name := v.Name
-							if !v.Public {
-								name = GenerateStorageSetName(string(v.Kind), j.Tenant, v.Name)
+							if v.Source == "" {
+								v.Source = j.Tenant
 							}
-							mounts = append(mounts, paiv1beta1.StorageSetMount{Name: name, Path: v.TargetPath})
+							mounts = append(mounts, paiv1beta1.StorageSetMount{
+								Annotations: map[string]string{LabelMountSource: string(v.Source)},
+								Name:        GenerateStorageSetName(string(v.Kind), v.Source, v.Name),
+								Path:        v.TargetPath,
+							})
 						}
 						return mounts
 					}(),
@@ -183,17 +188,24 @@ type VolumeMountSet struct {
 	// 数据卷类型 codeset dataset modeset
 	Kind       StorageSetKind `json:"kind" validate:"required,oneof='codeset dataset modelset workspace'"`
 	Name       string         `json:"name" validate:"required,gt=3,lt=20"`    // 数据卷名字
+	Source     string         `json:"source"`                                 // 数据卷来源
 	TargetPath string         `json:"targetPath" validate:"required,dirpath"` // 挂载路径
-	Public     bool           `json:"public"`                                 // 是否公开数据卷
 }
 
 func (v *VolumeMountSet) From(mount paiv1beta1.StorageSetMount, tenant string) {
 	name, kind := mount.Name, ""
+	source := tenant
+	if ano := mount.Annotations; ano != nil {
+		if s := ano[LabelMountSource]; s != "" {
+			source = s
+		}
+	}
 	if i := strings.IndexRune(mount.Name, '-'); i != -1 {
 		kind = mount.Name[:i]
-		name = SplitStorageSetName(kind, tenant, name)
+		name = SplitStorageSetName(kind, source, name)
 	}
 	v.Name = name
+	v.Source = source
 	v.Kind = StorageSetKind(kind)
 	v.TargetPath = mount.Path
 }
