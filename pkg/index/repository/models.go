@@ -14,39 +14,56 @@ import (
 	"kubegems.io/kubegems/pkg/utils/httputil/response"
 )
 
-const AnnotationRequieToken = "modelx.kubegems.io/token-required"
+const (
+	AnnotationRequieToken = "modelx.kubegems.io/token-required"
+	KindModel             = "models"
+	KindDataset           = "datasets"
+)
 
 type ModelsRepository struct {
-	Collection *mongo.Collection
+	// Collection  *mongo.Collection
+	Collections map[string]*mongo.Collection
 }
 
 func NewModelsRepository(db *mongo.Database) *ModelsRepository {
-	collection := db.Collection("models")
-	return &ModelsRepository{Collection: collection}
+	return &ModelsRepository{Collections: map[string]*mongo.Collection{
+		KindModel:   db.Collection(KindModel),
+		KindDataset: db.Collection(KindDataset),
+	}}
+}
+
+func (m *ModelsRepository) CollectionOf(source string) *mongo.Collection {
+	return m.Collections[source]
 }
 
 func (m *ModelsRepository) InitSchema(ctx context.Context) error {
-	names, err := m.Collection.Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys: bson.D{
-				{Key: "source", Value: 1},
-				{Key: "kind", Value: 1},
-				{Key: "name", Value: 1},
-			},
-			Options: &options.IndexOptions{
-				Unique: pointer.Bool(true),
-			},
-		},
-		// we used this unio index at list models page
-		{Keys: bson.D{
-			{Key: "recomment", Value: -1},
-			{Key: "downloads", Value: -1},
-			{Key: "name", Value: 1},
-			{Key: "task", Value: 1},
-		}},
-	})
-	_ = names
-	return err
+	return func(collections ...*mongo.Collection) error {
+		for _, c := range collections {
+
+			if _, err := c.Indexes().CreateMany(ctx, []mongo.IndexModel{
+				{
+					Keys: bson.D{
+						{Key: "source", Value: 1},
+						{Key: "kind", Value: 1},
+						{Key: "name", Value: 1},
+					},
+					Options: &options.IndexOptions{
+						Unique: pointer.Bool(true),
+					},
+				},
+				// we used this unio index at list models page
+				{Keys: bson.D{
+					{Key: "recomment", Value: -1},
+					{Key: "downloads", Value: -1},
+					{Key: "name", Value: 1},
+					{Key: "task", Value: 1},
+				}},
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(m.CollectionOf(KindModel), m.CollectionOf(KindDataset))
 }
 
 type ModelListOptions struct {
@@ -131,7 +148,7 @@ func (m *ModelsRepository) Get(ctx context.Context, source, kind, name string,
 	}
 
 	ret := ModelWithAddtional{}
-	if err := m.Collection.FindOne(ctx, cond).Decode(&ret); err != nil {
+	if err := m.CollectionOf(kind).FindOne(ctx, cond).Decode(&ret); err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
 			return ret, response.NewStatusErrorMessage(http.StatusNotFound, fmt.Sprintf("model %s not found", name))
 		}
@@ -142,7 +159,7 @@ func (m *ModelsRepository) Get(ctx context.Context, source, kind, name string,
 
 func (m *ModelsRepository) Count(ctx context.Context, opts ModelListOptions) (int64, error) {
 	cond, _ := opts.ToConditionAndFindOptions()
-	return m.Collection.CountDocuments(ctx, cond)
+	return m.CollectionOf(opts.Kind).CountDocuments(ctx, cond)
 }
 
 // nolint: funlen
@@ -213,7 +230,7 @@ func (m *ModelsRepository) List(ctx context.Context, kind string, opts ModelList
 	}
 
 	pipline = append(pipline, bson.M{"$project": showfields})
-	cursor, err := m.Collection.Aggregate(ctx, pipline)
+	cursor, err := m.CollectionOf(kind).Aggregate(ctx, pipline)
 	if err != nil {
 		return nil, err
 	}
@@ -225,12 +242,12 @@ func (m *ModelsRepository) List(ctx context.Context, kind string, opts ModelList
 }
 
 func (m *ModelsRepository) Create(ctx context.Context, model Model) error {
-	_, err := m.Collection.InsertOne(ctx, model)
+	_, err := m.CollectionOf(model.Kind).InsertOne(ctx, model)
 	return err
 }
 
 func (m *ModelsRepository) Update(ctx context.Context, model *Model) error {
-	result := m.Collection.FindOneAndUpdate(ctx,
+	result := m.CollectionOf(model.Kind).FindOneAndUpdate(ctx,
 		bson.M{
 			"source": model.Source,
 			"kind":   model.Kind,
@@ -254,7 +271,7 @@ func (m *ModelsRepository) Update(ctx context.Context, model *Model) error {
 }
 
 func (m *ModelsRepository) CreateOrUpdateFromSync(ctx context.Context, model *Model) error {
-	result := m.Collection.FindOneAndUpdate(ctx,
+	result := m.CollectionOf(model.Kind).FindOneAndUpdate(ctx,
 		bson.M{"source": model.Source, "name": model.Name},
 		bson.M{
 			"$set": bson.M{
@@ -283,7 +300,7 @@ func (m *ModelsRepository) CreateOrUpdateFromSync(ctx context.Context, model *Mo
 }
 
 func (m *ModelsRepository) Delete(ctx context.Context, source, kind, name string) error {
-	_, err := m.Collection.DeleteOne(ctx, bson.M{"source": source, "name": name})
+	_, err := m.CollectionOf(kind).DeleteOne(ctx, bson.M{"source": source, "name": name})
 	return err
 }
 
@@ -299,10 +316,11 @@ func (m *ModelsRepository) ListSelectors(
 ) (*Selectors, error) {
 	listopts.Kind = kind
 	cond, _ := listopts.ToConditionAndFindOptions()
-	distincttags, _ := m.Collection.Distinct(ctx, "tags", cond)
-	distinctframeworks, _ := m.Collection.Distinct(ctx, "framework", cond)
-	distinctlicenses, _ := m.Collection.Distinct(ctx, "license", cond)
-	distincttasks, _ := m.Collection.Distinct(ctx, "task", cond)
+	collection := m.CollectionOf(kind)
+	distincttags, _ := collection.Distinct(ctx, "tags", cond)
+	distinctframeworks, _ := collection.Distinct(ctx, "framework", cond)
+	distinctlicenses, _ := collection.Distinct(ctx, "license", cond)
+	distincttasks, _ := collection.Distinct(ctx, "task", cond)
 
 	tostrings := func(data []interface{}) []string {
 		ret := make([]string, 0, len(data))
@@ -332,7 +350,7 @@ func (r *ModelsRepository) ListVersions(ctx context.Context, source, kind, model
 		Projection: bson.M{"versions": 1}, // only return versions
 	}
 	modelWithVersion := &Model{}
-	if err := r.Collection.FindOne(ctx, cond, opts).Decode(modelWithVersion); err != nil {
+	if err := r.CollectionOf(kind).FindOne(ctx, cond, opts).Decode(modelWithVersion); err != nil {
 		if err == mongo.ErrNoDocuments {
 			return nil, fmt.Errorf("model %s/%s not found", source, model)
 		}
