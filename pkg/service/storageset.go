@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -137,6 +138,7 @@ func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 	if labels := paiss.Labels; labels != nil {
 		s.Tenant = paiss.Labels[pai.LabelTenant]
 		s.Kind = StorageSetKind(paiss.Labels[pai.LabelStorageSetKind])
+		s.Public, _ = strconv.ParseBool(paiss.Labels[pai.LabelShared])
 	}
 	s.Name = SplitStorageSetName(string(s.Kind), s.Tenant, paiss.Name)
 	s.Labels = paiss.Labels
@@ -254,6 +256,9 @@ func (m *CoreService) ApplyStorageSet(ctx context.Context, ss *StorageSet) error
 	if err := staticCheckStorageSet(ss); err != nil {
 		return err
 	}
+	if err := makeSureVirtualTenant(ctx, m, ss.Region, ss.Tenant); err != nil {
+		return err
+	}
 	return applyPaiStorageSet(ctx, m, ss)
 }
 
@@ -324,4 +329,17 @@ func GenerateStorageSetName(kind, tenant, name string) string {
 
 func SplitStorageSetName(kind, tenant, fullname string) string {
 	return strings.TrimPrefix(fullname, fmt.Sprintf("%s-%s-", kind, tenant))
+}
+
+// make sure virtual tenant exists on region,we need tenant cr to set up storage gateway
+func makeSureVirtualTenant(ctx context.Context, m *CoreService, region, tenant string) error {
+	for _, vt := range []string{
+		"huggingface",
+		"modelx",
+	} {
+		if vt == tenant {
+			return m.CheckSyncTenantRegion(ctx, region, tenant)
+		}
+	}
+	return nil
 }

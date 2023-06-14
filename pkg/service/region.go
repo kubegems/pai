@@ -51,7 +51,7 @@ const (
 type (
 	NodeStatusKind string
 
-	Status any
+	Status []string
 
 	ResourceStatus struct {
 		Name        corev1.ResourceName `json:"name,omitempty"`
@@ -158,7 +158,7 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 			Labels:      node.Labels,
 			Annotations: node.Annotations,
 			Status: map[NodeStatusKind]Status{
-				NodeStatusKindPhase: node.Ready,
+				NodeStatusKindPhase: []string{node.Ready},
 			},
 			Resources: func() map[string]ResourceStatus {
 				resources := map[string]ResourceStatus{}
