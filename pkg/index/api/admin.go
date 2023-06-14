@@ -1,23 +1,6 @@
-// Copyright 2022 The kubegems.io Authors
-//
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-//     http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
 package api
 
 import (
-	"context"
-	"fmt"
-	"io"
 	"net/http"
 
 	route "kubegems.io/library/rest/api"
@@ -39,63 +22,6 @@ func (m ModelsAPI) AdminListSources(resp http.ResponseWriter, req *http.Request)
 	response.OK(resp, list)
 }
 
-func (m ModelsAPI) AdminCheckSource(resp http.ResponseWriter, req *http.Request) {
-	source := &repository.Source{}
-	if err := request.Body(req, source); err != nil {
-		response.BadRequest(resp, err.Error())
-		return
-	}
-	if err := checkSource(req.Context(), source); err != nil {
-		response.BadRequest(resp, err.Error())
-		return
-	}
-	response.OK(resp, source)
-}
-
-func checkSource(ctx context.Context, source *repository.Source) error {
-	if source.Kind == repository.SourceKindModelx {
-		// check modelx source
-		return checkModelxConnection(ctx, source.Address, source.Auth.Token)
-	}
-	return nil
-}
-
-func checkModelxConnection(ctx context.Context, addr string, token string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode != http.StatusOK {
-		// nolint: gomnd
-		bosystr, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("unexpected status code %d,body: %s", resp.StatusCode, string(bosystr))
-	}
-	return nil
-}
-
-func (m ModelsAPI) AdminCreateSource(resp http.ResponseWriter, req *http.Request) {
-	source := &repository.Source{}
-	if err := request.Body(req, source); err != nil {
-		response.BadRequest(resp, err.Error())
-		return
-	}
-	// check
-	if err := checkSource(req.Context(), source); err != nil {
-		response.BadRequest(resp, err.Error())
-		return
-	}
-	if err := m.SourcesRepository.Create(req.Context(), source); err != nil {
-		response.BadRequest(resp, err.Error())
-		return
-	}
-	response.OK(resp, source)
-}
-
 func (m ModelsAPI) AdminGetSource(resp http.ResponseWriter, req *http.Request) {
 	name := request.Path(req, "source", "")
 	getsourceopt := repository.GetSourceOptions{
@@ -108,31 +34,6 @@ func (m ModelsAPI) AdminGetSource(resp http.ResponseWriter, req *http.Request) {
 	} else {
 		response.OK(resp, source)
 	}
-}
-
-func (m ModelsAPI) AdminDeleteSource(resp http.ResponseWriter, req *http.Request) {
-	source := &repository.Source{
-		Name: request.Path(req, "source", ""),
-	}
-	if err := m.SourcesRepository.Delete(req.Context(), source); err != nil {
-		response.BadRequest(resp, err.Error())
-		return
-	}
-	response.OK(resp, source)
-}
-
-func (m ModelsAPI) AdminUpdateSource(resp http.ResponseWriter, req *http.Request) {
-	source := &repository.Source{}
-	if err := request.Body(req, source); err != nil {
-		response.BadRequest(resp, err.Error())
-		return
-	}
-	source.Name = request.Path(req, "source", "")
-	if err := m.SourcesRepository.Update(req.Context(), source); err != nil {
-		response.BadRequest(resp, err.Error())
-		return
-	}
-	response.OK(resp, source)
 }
 
 type SimpleModel struct {
@@ -156,7 +57,7 @@ func (m ModelsAPI) AdminListModel(resp http.ResponseWriter, req *http.Request) {
 		Task:              request.Query(req, "task", ""),
 		WithDisabled:      true,
 	}
-	list, err := m.ModelRepository.List(ctx, listOptions)
+	list, err := m.ModelRepository.List(ctx, GetKind(req), listOptions)
 	if err != nil {
 		response.BadRequest(resp, err.Error())
 		return
@@ -178,7 +79,7 @@ func (m ModelsAPI) AdminUpdateModel(resp http.ResponseWriter, req *http.Request)
 		response.BadRequest(resp, err.Error())
 		return
 	}
-	model.Source, model.Name = DecodeSourceModelName(req)
+	model.Source, model.Kind, model.Name = DecodeSourceModelName(req)
 	if err := m.ModelRepository.Update(req.Context(), model); err != nil {
 		response.BadRequest(resp, err.Error())
 		return
@@ -186,28 +87,9 @@ func (m ModelsAPI) AdminUpdateModel(resp http.ResponseWriter, req *http.Request)
 	response.OK(resp, model)
 }
 
-func (m *ModelsAPI) AdminListSelector(resp http.ResponseWriter, req *http.Request) {
-	ctx := req.Context()
-	listOptions := repository.ModelListOptions{
-		CommonListOptions: ParseCommonListOptions(req),
-		Tags:              request.Query(req, "tags", []string{}),
-		Framework:         request.Query(req, "framework", ""),
-		Source:            request.Path(req, "source", ""),
-		License:           request.Query(req, "license", ""),
-		Task:              request.Query(req, "task", ""),
-		WithDisabled:      true,
-	}
-	selector, err := m.ModelRepository.ListSelectors(ctx, listOptions)
-	if err != nil {
-		response.BadRequest(resp, err.Error())
-		return
-	}
-	response.OK(resp, selector)
-}
-
 func (m *ModelsAPI) AdminDeleteModel(resp http.ResponseWriter, req *http.Request) {
-	source, name := DecodeSourceModelName(req)
-	if err := m.ModelRepository.Delete(req.Context(), source, name); err != nil {
+	source, kind, name := DecodeSourceModelName(req)
+	if err := m.ModelRepository.Delete(req.Context(), source, kind, name); err != nil {
 		response.BadRequest(resp, err.Error())
 		return
 	}
@@ -221,7 +103,7 @@ func (m *ModelsAPI) registerAdminRoute() *route.Group {
 		AddSubGroup(
 			// source
 			route.NewGroup("/sources").AddRoutes(
-				route.POST("check").To(m.AdminCheckSource).Doc("check source").
+				route.POST("check").To(m.CheckSource).Doc("check source").
 					Parameters(
 						route.BodyParameter("source", repository.Source{}),
 					),
@@ -230,17 +112,17 @@ func (m *ModelsAPI) registerAdminRoute() *route.Group {
 				route.GET("/{source}").To(m.AdminGetSource).Doc("get source").
 					Parameters(route.PathParameter("source", "source name")).
 					Response(repository.SourceWithAddtional{}),
-				route.POST("").To(m.AdminCreateSource).Doc("add source").
+				route.POST("").To(m.CreateSource).Doc("add source").
 					Parameters(
 						route.BodyParameter("source", repository.Source{}),
 					),
-				route.PUT("/{source}").To(m.AdminUpdateSource).Doc("update source").
+				route.PUT("/{source}").To(m.UpdateSource).Doc("update source").
 					Parameters(
 						route.PathParameter("source", "source name"),
 						route.BodyParameter("source", repository.Source{}),
 					).
 					Response(repository.Source{}),
-				route.DELETE("/{source}").To(m.AdminDeleteSource).Doc("delete source").
+				route.DELETE("/{source}").To(m.DeleteSource).Doc("delete source").
 					Parameters(route.PathParameter("source", "source name")).
 					Response(repository.Source{}),
 			),
@@ -248,20 +130,26 @@ func (m *ModelsAPI) registerAdminRoute() *route.Group {
 			route.NewGroup("/sources/{source}/selector").
 				Parameters(route.PathParameter("source", "source name")).
 				AddRoutes(
-					route.GET("").To(m.AdminListSelector).Doc("list selector"),
+					route.GET("").To(m.ListSelectors).Doc("list selector"),
+					route.GET("/{kind}").To(m.ListSelectors).Doc("list selector").Parameters(
+						route.PathParameter("kind", "kind"),
+					),
 				),
 			// source model
 			route.
-				NewGroup("/sources/{source}/models").
-				Parameters(route.PathParameter("source", "source name")).
+				NewGroup("/sources/{source}/{kind}").
+				Parameters(
+					route.PathParameter("source", "source name"),
+					route.PathParameter("kind", "kind of resource").In("models", "datasets"),
+				).
 				AddRoutes(
 					route.GET("").To(m.AdminListModel).Doc("list models").
 						Parameters(
-							route.QueryParameter("tags", "tags"),
-							route.QueryParameter("framework", "framework"),
-							route.QueryParameter("license", "license"),
-							route.QueryParameter("task", "task"),
-							route.QueryParameter("search", "search keyword"),
+							route.QueryParameter("tags", "tags").Optional(),
+							route.QueryParameter("framework", "framework").Optional(),
+							route.QueryParameter("license", "license").Optional(),
+							route.QueryParameter("task", "task").Optional(),
+							route.QueryParameter("search", "search keyword").Optional(),
 						).
 						Paged().Response([]SimpleModel{}),
 					route.PUT("/{model}").To(m.AdminUpdateModel).Doc("update model").Parameters(

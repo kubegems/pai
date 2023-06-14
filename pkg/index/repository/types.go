@@ -2,6 +2,16 @@ package repository
 
 import "time"
 
+type CommonListOptions struct {
+	Page   int64  `json:"page,omitempty"`
+	Size   int64  `json:"size,omitempty"`
+	Search string `json:"search,omitempty"`
+
+	// sort string, eg: "-name,-creationtime", "name,-creationtime"
+	// the '-' prefix means descending,otherwise ascending
+	Sort string `json:"sort,omitempty"`
+}
+
 type Comment struct {
 	// nolint: tagliatelle
 	ID       string `json:"id,omitempty" bson:"_id,omitempty"` // id
@@ -31,6 +41,7 @@ type ReplyTo struct {
 type Model struct {
 	ID               string            `json:"id,omitempty" bson:"_id,omitempty"`
 	Source           string            `json:"source"` // source of model (huggingface, ...)
+	Kind             string            `json:"kind"`   // kind of model (model, dataset, space, ...)
 	Name             string            `json:"name"`
 	Tags             []string          `json:"tags"`
 	Author           string            `json:"author"`
@@ -59,7 +70,6 @@ type ModelFile struct {
 
 const (
 	SourceKindHuggingface = "huggingface"
-	SourceKindOpenMMLab   = "openmmlab"
 	SourceKindModelx      = "modelx"
 )
 

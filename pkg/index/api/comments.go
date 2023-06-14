@@ -3,7 +3,6 @@ package api
 import (
 	"net/http"
 
-	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/auth"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
@@ -107,37 +106,6 @@ func (m *ModelsAPI) GetRating(resp http.ResponseWriter, req *http.Request) {
 	response.OK(resp, rating[0])
 }
 
-func postidof(source, name string) string {
-	return source + "/" + name
-}
-
-func (m *ModelsAPI) registerCommentsRoute() *route.Group {
-	return route.
-		NewGroup("/comments").Tag("comments").
-		AddRoutes(
-			route.GET("").To(m.ListComments).
-				Doc("list comments").
-				Response([]repository.Comment{}).
-				Paged().
-				Parameters(
-					route.QueryParameter("reply", "reply id,list comments reply to the id").Optional(),
-					route.QueryParameter("withReplies", "with replies in list result").Optional().DataType("boolean"),
-					route.QueryParameter("withRepliesCount", "with replies count in list result").Optional().DataType("boolean"),
-				),
-			route.POST("").To(m.CreateComment).Doc("create comment").Parameters(
-				route.BodyParameter("comment", repository.Comment{}).Desc(
-					"To add a comment,keep field 'replyTo' empty;"+
-						"To add a reply comment,set field 'replyTo.rootID' to the comment id;"+
-						"To add a reply to reply,set field 'replyTo.rootID'"+
-						" to the top comment id and field 'replyTo.id' to the reply id.",
-				),
-			),
-			route.PUT("/{comment}").To(m.UpdateComment).Doc("update comment").Parameters(
-				route.PathParameter("comment", "comment id"),
-				route.BodyParameter("comment", repository.Comment{}),
-			),
-			route.DELETE("/{comment}").To(m.DeleteComment).Doc("delete comment").Parameters(
-				route.PathParameter("comment", "comment id"),
-			),
-		)
+func postidof(source, kind, name string) string {
+	return source + "/" + kind + "/" + name
 }

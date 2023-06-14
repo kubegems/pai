@@ -54,56 +54,104 @@ func ParseCommonListOptions(r *http.Request) repository.CommonListOptions {
 	}
 }
 
+// nolint funlen
 func (m *ModelsAPI) RegisterRoute(rg *route.Group) {
 	rg.AddSubGroup(
-		// admin
 		m.registerAdminRoute(),
 		route.NewGroup("/sources").Tag("sources").
 			AddRoutes(
 				route.GET("").To(m.ListSources).Doc("List sources").Response([]repository.Source{}),
+				route.POST("check").To(m.CheckSource).Doc("check source").
+					Parameters(route.BodyParameter("source", repository.Source{})),
+				route.POST("").To(m.CreateSource).Doc("add source").
+					Parameters(route.BodyParameter("source", repository.Source{})),
 				route.GET("/{source}").To(m.GetSource).Doc("Get source").
 					Parameters(route.PathParameter("source", "Source name")).Response(SourceWithSyncStatus{}),
-				route.GET("/{source}/selectors").To(m.ListSelectors).Doc("List selectors").Response([]repository.Selectors{}),
+				route.PUT("/{source}").To(m.UpdateSource).Doc("update source").
+					Parameters(
+						route.PathParameter("source", "source name"),
+						route.BodyParameter("source", repository.Source{}),
+					).
+					Response(repository.Source{}),
+				route.DELETE("/{source}").To(m.DeleteSource).Doc("delete source").
+					Parameters(route.PathParameter("source", "source name")).
+					Response(repository.Source{}),
 			),
 		// source models
 		route.NewGroup("/sources/{source}").Parameters(route.PathParameter("source", "model source name")).AddSubGroup(
-			route.NewGroup("/models").Tag("models").AddRoutes(
-				route.PUT("").To(m.ApplyModel).
-					Parameters(route.BodyParameter("body", repository.Model{})).
-					Doc("create or update model info"),
-				route.GET("").
-					To(m.ListModels).
-					Paged().Doc("list models").
-					Parameters(
-						route.QueryParameter("framework", "framework name").Optional(),
-						route.QueryParameter("license", "license name").Optional(),
-						route.QueryParameter("search", "search name").Optional(),
-						route.QueryParameter("tags", "filter models contains all tags").Optional(),
-						route.QueryParameter("task", "task").Optional(),
-						route.QueryParameter("framework", "framework").Optional(),
-						route.QueryParameter("sort",
-							`sort string, eg: "-name,-creationtime",
-									 "name,-creationtime"the '-' prefix means descending,otherwise ascending"`,
-						).Optional(),
-					).
-					Response([]repository.Model{}),
-				route.GET("/{model}").To(m.GetModel).Doc("get model").
-					Parameters(route.PathParameter("model", "model name, base64 encoded name string")).
-					Response(repository.Model{}),
-				// models ratings
-				route.GET("/{model}/rating").To(m.GetRating).Doc("get model rating").
-					Parameters(route.PathParameter("model", "model name, base64 encoded name string")).
-					Response(repository.Rating{}),
-			).AddSubGroup(
-				route.NewGroup("/{model}").
-					Parameters(route.PathParameter("model", "model name, base64 encoded name string")).AddRoutes(
-					// model versions
-					route.GET("/versions").To(m.ListVersions).Doc("list versions").Response([]repository.ModelVersion{}),
-					route.GET("/versions/{version}").To(m.GetVersion).Doc("get version").Response(repository.ModelVersion{}),
-				).AddSubGroup(
-					// models comments
-					m.registerCommentsRoute()),
+			route.NewGroup("/selectors").AddRoutes(
+				route.GET("").To(m.ListSelectors).Doc("List selectors").
+					Response(repository.Selectors{}),
+				route.GET("/{kind}").To(m.ListSelectors).Doc("Get selector of kind").
+					Response(repository.Selectors{}),
 			),
+			route.NewGroup("/{kind}").Tag("models").
+				Parameters(route.PathParameter("kind", "kind of resource").In("models", "datasets")).
+				AddRoutes(
+					route.PUT("").To(m.ApplyModel).
+						Parameters(route.BodyParameter("body", repository.Model{})).
+						Doc("create or update model info"),
+					route.GET("").
+						To(m.ListModels).
+						Paged().Doc("list models").
+						Parameters(
+							route.QueryParameter("framework", "framework name").Optional(),
+							route.QueryParameter("license", "license name").Optional(),
+							route.QueryParameter("search", "search name").Optional(),
+							route.QueryParameter("tags", "filter models contains all tags").Optional(),
+							route.QueryParameter("task", "task").Optional(),
+							route.QueryParameter("framework", "framework").Optional(),
+							route.QueryParameter("sort",
+								`sort string, eg: "-name,-creationtime",
+									 "name,-creationtime"the '-' prefix means descending,otherwise ascending"`,
+							).Optional(),
+						).
+						Response([]repository.Model{}),
+					route.GET("/{model}").To(m.GetModel).Doc("get model").
+						Parameters(route.PathParameter("model", "model name, base64 encoded name string")).
+						Response(repository.Model{}),
+				).
+				AddSubGroup(
+					route.NewGroup("/{model}").
+						Parameters(route.PathParameter("model", "model name, base64 encoded name string")).AddSubGroup(
+						// model ratings
+						route.NewGroup("/rating").AddRoutes(
+							route.GET("").To(m.GetRating).Doc("get model rating").Response(repository.Rating{}),
+						),
+						// model versions
+						route.NewGroup("/versions").AddRoutes(
+							route.GET("").To(m.ListVersions).Doc("list versions").Response([]repository.ModelVersion{}),
+							route.GET("/{version}").To(m.GetVersion).Doc("get version").Response(repository.ModelVersion{}),
+						),
+						// models comments
+						route.NewGroup("/comments").AddRoutes(
+							route.GET("").To(m.ListComments).
+								Doc("list comments").
+								Response([]repository.Comment{}).
+								Paged().
+								Parameters(
+									route.QueryParameter("reply", "reply id,list comments reply to the id").Optional(),
+									route.QueryParameter("withReplies", "with replies in list result").Optional().DataType("boolean"),
+									route.QueryParameter("withRepliesCount", "with replies count in list result").Optional().DataType("boolean"),
+								),
+							route.POST("").To(m.CreateComment).Doc("create comment").Parameters(
+								route.BodyParameter("comment", repository.Comment{}).Desc(
+									"To add a comment,keep field 'replyTo' empty;"+
+										"To add a reply comment,set field 'replyTo.rootID' to the comment id;"+
+										"To add a reply to reply,set field 'replyTo.rootID'"+
+										" to the top comment id and field 'replyTo.id' to the reply id.",
+								),
+							),
+							route.PUT("/{comment}").To(m.UpdateComment).Doc("update comment").Parameters(
+								route.PathParameter("comment", "comment id"),
+								route.BodyParameter("comment", repository.Comment{}),
+							),
+							route.DELETE("/{comment}").To(m.DeleteComment).Doc("delete comment").Parameters(
+								route.PathParameter("comment", "comment id"),
+							),
+						),
+					),
+				),
 		),
 	)
 }

@@ -10,19 +10,28 @@ import (
 	"kubegems.io/pai/pkg/index/repository"
 )
 
-func DecodeSourceModelName(req *http.Request) (string, string) {
+func GetKind(req *http.Request) string {
+	kind := request.Path(req, "kind", "")
+	switch kind {
+	case "models":
+		kind = "model"
+	case "datasets":
+		kind = "dataset"
+	}
+	return kind
+}
+
+func DecodeSourceModelName(req *http.Request) (string, string, string) {
 	source := request.Path(req, "source", "")
 	name := request.Path(req, "model", "")
-
 	// model name may contains '/' so we b64encode model name at frontend
 	if decoded, err := base64.StdEncoding.DecodeString(name); err == nil {
 		name = string(decoded)
 	}
-
 	if decodedname, _ := url.PathUnescape(name); decodedname != "" {
 		name = decodedname
 	}
-	return source, name
+	return source, GetKind(req), name
 }
 
 type ModelResponse struct {
@@ -42,8 +51,7 @@ func (m *ModelsAPI) ListModels(resp http.ResponseWriter, req *http.Request) {
 		License:           request.Query(req, "license", ""),
 		Task:              request.Query(req, "task", ""),
 	}
-
-	list, err := m.ModelRepository.List(ctx, listOptions)
+	list, err := m.ModelRepository.List(ctx, GetKind(req), listOptions)
 	if err != nil {
 		response.BadRequest(resp, err.Error())
 		return
@@ -59,8 +67,8 @@ func (m *ModelsAPI) ListModels(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (m *ModelsAPI) GetModel(resp http.ResponseWriter, req *http.Request) {
-	source, name := DecodeSourceModelName(req)
-	model, err := m.ModelRepository.Get(req.Context(), source, name, false)
+	source, kind, name := DecodeSourceModelName(req)
+	model, err := m.ModelRepository.Get(req.Context(), source, kind, name, false)
 	if err != nil {
 		response.BadRequest(resp, err.Error())
 		return
@@ -69,8 +77,8 @@ func (m *ModelsAPI) GetModel(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (m *ModelsAPI) DeleteModel(resp http.ResponseWriter, req *http.Request) {
-	source, name := DecodeSourceModelName(req)
-	if err := m.ModelRepository.Delete(req.Context(), source, name); err != nil {
+	source, kind, name := DecodeSourceModelName(req)
+	if err := m.ModelRepository.Delete(req.Context(), source, kind, name); err != nil {
 		response.BadRequest(resp, err.Error())
 		return
 	}
@@ -78,8 +86,8 @@ func (m *ModelsAPI) DeleteModel(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (m *ModelsAPI) ListVersions(resp http.ResponseWriter, req *http.Request) {
-	source, name := DecodeSourceModelName(req)
-	versions, err := m.ModelRepository.ListVersions(req.Context(), source, name)
+	source, kind, name := DecodeSourceModelName(req)
+	versions, err := m.ModelRepository.ListVersions(req.Context(), source, kind, name)
 	if err != nil {
 		response.BadRequest(resp, err.Error())
 		return
@@ -88,9 +96,9 @@ func (m *ModelsAPI) ListVersions(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (m *ModelsAPI) GetVersion(resp http.ResponseWriter, req *http.Request) {
-	source, name := DecodeSourceModelName(req)
+	source, kind, name := DecodeSourceModelName(req)
 	version := request.Path(req, "version", "")
-	model, err := m.ModelRepository.GetVersion(req.Context(), source, name, version)
+	model, err := m.ModelRepository.GetVersion(req.Context(), source, kind, name, version)
 	if err != nil {
 		response.BadRequest(resp, err.Error())
 		return

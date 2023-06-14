@@ -28,14 +28,21 @@ func NewModelsRepository(db *mongo.Database) *ModelsRepository {
 func (m *ModelsRepository) InitSchema(ctx context.Context) error {
 	names, err := m.Collection.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{
-			Keys:    bson.D{{Key: "source", Value: 1}, {Key: "name", Value: 1}, {Key: "task", Value: 1}},
-			Options: &options.IndexOptions{Unique: pointer.Bool(true)},
+			Keys: bson.D{
+				{Key: "source", Value: 1},
+				{Key: "kind", Value: 1},
+				{Key: "name", Value: 1},
+			},
+			Options: &options.IndexOptions{
+				Unique: pointer.Bool(true),
+			},
 		},
 		// we used this unio index at list models page
 		{Keys: bson.D{
 			{Key: "recomment", Value: -1},
 			{Key: "downloads", Value: -1},
 			{Key: "name", Value: 1},
+			{Key: "task", Value: 1},
 		}},
 	})
 	_ = names
@@ -44,6 +51,7 @@ func (m *ModelsRepository) InitSchema(ctx context.Context) error {
 
 type ModelListOptions struct {
 	CommonListOptions
+	Kind         string
 	Source       string
 	Tags         []string
 	License      string
@@ -77,7 +85,9 @@ func (o *ModelListOptions) ToConditionAndFindOptions() (interface{}, *options.Fi
 	if !o.WithDisabled {
 		cond["enabled"] = true
 	}
-
+	if o.Kind != "" {
+		cond["kind"] = o.Kind
+	}
 	sort := bson.D{}
 
 	if o.Sort != "" {
@@ -112,7 +122,7 @@ type ModelWithAddtional struct {
 	Rating *Rating `bson:"rating" json:"rating"`
 }
 
-func (m *ModelsRepository) Get(ctx context.Context, source, name string,
+func (m *ModelsRepository) Get(ctx context.Context, source, kind, name string,
 	includedisabled bool,
 ) (ModelWithAddtional, error) {
 	cond := bson.M{"source": source, "name": name}
@@ -136,7 +146,8 @@ func (m *ModelsRepository) Count(ctx context.Context, opts ModelListOptions) (in
 }
 
 // nolint: funlen
-func (m *ModelsRepository) List(ctx context.Context, opts ModelListOptions) ([]ModelWithAddtional, error) {
+func (m *ModelsRepository) List(ctx context.Context, kind string, opts ModelListOptions) ([]ModelWithAddtional, error) {
+	opts.Kind = kind
 	cond, findoptions := opts.ToConditionAndFindOptions()
 	showfields := bson.M{
 		"_id":              0,
@@ -220,7 +231,11 @@ func (m *ModelsRepository) Create(ctx context.Context, model Model) error {
 
 func (m *ModelsRepository) Update(ctx context.Context, model *Model) error {
 	result := m.Collection.FindOneAndUpdate(ctx,
-		bson.M{"source": model.Source, "name": model.Name},
+		bson.M{
+			"source": model.Source,
+			"kind":   model.Kind,
+			"name":   model.Name,
+		},
 		bson.M{
 			"$set": bson.M{
 				"recomment":        model.Recomment,
@@ -267,7 +282,7 @@ func (m *ModelsRepository) CreateOrUpdateFromSync(ctx context.Context, model *Mo
 	return nil
 }
 
-func (m *ModelsRepository) Delete(ctx context.Context, source, name string) error {
+func (m *ModelsRepository) Delete(ctx context.Context, source, kind, name string) error {
 	_, err := m.Collection.DeleteOne(ctx, bson.M{"source": source, "name": name})
 	return err
 }
@@ -279,7 +294,10 @@ type Selectors struct {
 	Tasks      []string `json:"tasks"`
 }
 
-func (m *ModelsRepository) ListSelectors(ctx context.Context, listopts ModelListOptions) (*Selectors, error) {
+func (m *ModelsRepository) ListSelectors(
+	ctx context.Context, kind string, listopts ModelListOptions,
+) (*Selectors, error) {
+	listopts.Kind = kind
 	cond, _ := listopts.ToConditionAndFindOptions()
 	distincttags, _ := m.Collection.Distinct(ctx, "tags", cond)
 	distinctframeworks, _ := m.Collection.Distinct(ctx, "framework", cond)
@@ -304,14 +322,14 @@ func (m *ModelsRepository) ListSelectors(ctx context.Context, listopts ModelList
 	return selectors, nil
 }
 
-func (r *ModelsRepository) ListVersions(ctx context.Context, source, model string) ([]ModelVersion, error) {
+func (r *ModelsRepository) ListVersions(ctx context.Context, source, kind, model string) ([]ModelVersion, error) {
 	cond := bson.M{
 		"source": source,
+		"kind":   kind,
 		"name":   model,
 	}
 	opts := &options.FindOneOptions{
 		Projection: bson.M{"versions": 1}, // only return versions
-
 	}
 	modelWithVersion := &Model{}
 	if err := r.Collection.FindOne(ctx, cond, opts).Decode(modelWithVersion); err != nil {
@@ -323,8 +341,8 @@ func (r *ModelsRepository) ListVersions(ctx context.Context, source, model strin
 	return modelWithVersion.Versions, nil
 }
 
-func (r *ModelsRepository) GetVersion(ctx context.Context, source, model, version string) (ModelVersion, error) {
-	versions, err := r.ListVersions(ctx, source, model)
+func (r *ModelsRepository) GetVersion(ctx context.Context, source, kind, model, version string) (ModelVersion, error) {
+	versions, err := r.ListVersions(ctx, source, kind, model)
 	if err != nil {
 		return ModelVersion{}, err
 	}

@@ -20,16 +20,6 @@ var InitSources = []any{
 		Kind:    SourceKindHuggingface,
 		Images:  []string{},
 	},
-	Source{
-		Name:    SourceKindOpenMMLab,
-		BuiltIn: true,
-		Online:  true,
-		Enabled: true,
-		Kind:    SourceKindOpenMMLab,
-		Images: []string{
-			"kubegems/mlserver-mmlab",
-		},
-	},
 }
 
 type SourcesRepository struct {
