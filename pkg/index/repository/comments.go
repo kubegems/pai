@@ -114,6 +114,14 @@ type CommentWithAddtional struct {
 	Replies      []CommentWithAddtional `json:"replies,omitempty"`
 }
 
+func PostIDOf(source, kind, name string) string {
+	return source + "/" + kind + "/" + name
+}
+
+func PostIDConcat(kind string) bson.M {
+	return bson.M{"$concat": []string{"$source", "/" + kind + "/", "$name"}}
+}
+
 func (c *CommentsRepository) List(ctx context.Context, listoptions ListCommentOptions) ([]CommentWithAddtional, error) {
 	cond, findopts := listoptions.ToConditionAndFindOptions()
 

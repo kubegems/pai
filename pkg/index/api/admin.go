@@ -48,6 +48,7 @@ type SimpleModel struct {
 
 func (m ModelsAPI) AdminListModel(resp http.ResponseWriter, req *http.Request) {
 	ctx := req.Context()
+	kind := GetKind(req)
 	listOptions := repository.ModelListOptions{
 		CommonListOptions: ParseCommonListOptions(req),
 		Tags:              request.Query(req, "tags", []string{}),
@@ -57,13 +58,13 @@ func (m ModelsAPI) AdminListModel(resp http.ResponseWriter, req *http.Request) {
 		Task:              request.Query(req, "task", ""),
 		WithDisabled:      true,
 	}
-	list, err := m.ModelRepository.List(ctx, GetKind(req), listOptions)
+	list, err := m.ModelRepository.List(ctx, kind, listOptions)
 	if err != nil {
 		response.BadRequest(resp, err.Error())
 		return
 	}
 	// ignore total count error
-	total, _ := m.ModelRepository.Count(ctx, listOptions)
+	total, _ := m.ModelRepository.Count(ctx, kind, listOptions)
 	response.OK(resp, response.Page[repository.ModelWithAddtional]{
 		List:  list,
 		Total: total,

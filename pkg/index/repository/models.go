@@ -21,54 +21,58 @@ const (
 )
 
 type ModelsRepository struct {
-	// Collection  *mongo.Collection
+	db          *mongo.Database
 	Collections map[string]*mongo.Collection
 }
 
 func NewModelsRepository(db *mongo.Database) *ModelsRepository {
-	return &ModelsRepository{Collections: map[string]*mongo.Collection{
-		KindModel:   db.Collection(KindModel),
-		KindDataset: db.Collection(KindDataset),
-	}}
+	return &ModelsRepository{
+		db: db,
+		Collections: map[string]*mongo.Collection{
+			KindModel:   db.Collection(KindModel),
+			KindDataset: db.Collection(KindDataset),
+		},
+	}
 }
 
 func (m *ModelsRepository) CollectionOf(source string) *mongo.Collection {
-	return m.Collections[source]
+	if col, ok := m.Collections[source]; !ok {
+		newCol := m.db.Collection(source)
+		m.Collections[source] = newCol
+		return newCol
+	} else {
+		return col
+	}
 }
 
 func (m *ModelsRepository) InitSchema(ctx context.Context) error {
-	return func(collections ...*mongo.Collection) error {
-		for _, c := range collections {
-
-			if _, err := c.Indexes().CreateMany(ctx, []mongo.IndexModel{
-				{
-					Keys: bson.D{
-						{Key: "source", Value: 1},
-						{Key: "kind", Value: 1},
-						{Key: "name", Value: 1},
-					},
-					Options: &options.IndexOptions{
-						Unique: pointer.Bool(true),
-					},
-				},
-				// we used this unio index at list models page
-				{Keys: bson.D{
-					{Key: "recomment", Value: -1},
-					{Key: "downloads", Value: -1},
+	for _, c := range m.Collections {
+		if _, err := c.Indexes().CreateMany(ctx, []mongo.IndexModel{
+			{
+				Keys: bson.D{
+					{Key: "source", Value: 1},
 					{Key: "name", Value: 1},
-					{Key: "task", Value: 1},
-				}},
-			}); err != nil {
-				return err
-			}
+				},
+				Options: &options.IndexOptions{
+					Unique: pointer.Bool(true),
+				},
+			},
+			// we used this uniq index at list models page
+			{Keys: bson.D{
+				{Key: "recomment", Value: -1},
+				{Key: "downloads", Value: -1},
+				{Key: "name", Value: 1},
+				{Key: "task", Value: 1},
+			}},
+		}); err != nil {
+			return err
 		}
-		return nil
-	}(m.CollectionOf(KindModel), m.CollectionOf(KindDataset))
+	}
+	return nil
 }
 
 type ModelListOptions struct {
 	CommonListOptions
-	Kind         string
 	Source       string
 	Tags         []string
 	License      string
@@ -101,9 +105,6 @@ func (o *ModelListOptions) ToConditionAndFindOptions() (interface{}, *options.Fi
 	}
 	if !o.WithDisabled {
 		cond["enabled"] = true
-	}
-	if o.Kind != "" {
-		cond["kind"] = o.Kind
 	}
 	sort := bson.D{}
 
@@ -157,14 +158,13 @@ func (m *ModelsRepository) Get(ctx context.Context, source, kind, name string,
 	return ret, nil
 }
 
-func (m *ModelsRepository) Count(ctx context.Context, opts ModelListOptions) (int64, error) {
+func (m *ModelsRepository) Count(ctx context.Context, kind string, opts ModelListOptions) (int64, error) {
 	cond, _ := opts.ToConditionAndFindOptions()
-	return m.CollectionOf(opts.Kind).CountDocuments(ctx, cond)
+	return m.CollectionOf(kind).CountDocuments(ctx, cond)
 }
 
 // nolint: funlen
 func (m *ModelsRepository) List(ctx context.Context, kind string, opts ModelListOptions) ([]ModelWithAddtional, error) {
-	opts.Kind = kind
 	cond, findoptions := opts.ToConditionAndFindOptions()
 	showfields := bson.M{
 		"_id":              0,
@@ -196,7 +196,7 @@ func (m *ModelsRepository) List(ctx context.Context, kind string, opts ModelList
 			bson.M{
 				"$lookup": bson.M{
 					"from": "comments",
-					"let":  bson.M{"postid": bson.M{"$concat": []string{"$source", "/", "$name"}}},
+					"let":  bson.M{"postid": PostIDConcat(kind)},
 					"pipeline": []bson.M{
 						{"$match": bson.M{
 							"$expr":  bson.M{"$eq": []string{"$postid", "$$postid"}},
@@ -314,7 +314,6 @@ type Selectors struct {
 func (m *ModelsRepository) ListSelectors(
 	ctx context.Context, kind string, listopts ModelListOptions,
 ) (*Selectors, error) {
-	listopts.Kind = kind
 	cond, _ := listopts.ToConditionAndFindOptions()
 	collection := m.CollectionOf(kind)
 	distincttags, _ := collection.Distinct(ctx, "tags", cond)

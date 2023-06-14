@@ -42,6 +42,7 @@ type ModelResponse struct {
 
 func (m *ModelsAPI) ListModels(resp http.ResponseWriter, req *http.Request) {
 	ctx := req.Context()
+	kind := GetKind(req)
 	listOptions := repository.ModelListOptions{
 		CommonListOptions: ParseCommonListOptions(req),
 		Tags:              request.Query(req, "tags", []string{}),
@@ -51,13 +52,13 @@ func (m *ModelsAPI) ListModels(resp http.ResponseWriter, req *http.Request) {
 		License:           request.Query(req, "license", ""),
 		Task:              request.Query(req, "task", ""),
 	}
-	list, err := m.ModelRepository.List(ctx, GetKind(req), listOptions)
+	list, err := m.ModelRepository.List(ctx, kind, listOptions)
 	if err != nil {
 		response.BadRequest(resp, err.Error())
 		return
 	}
 	// ignore total count error
-	total, _ := m.ModelRepository.Count(ctx, listOptions)
+	total, _ := m.ModelRepository.Count(ctx, kind, listOptions)
 	response.OK(resp, response.Page[repository.ModelWithAddtional]{
 		List:  list,
 		Total: total,

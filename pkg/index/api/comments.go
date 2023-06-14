@@ -107,5 +107,5 @@ func (m *ModelsAPI) GetRating(resp http.ResponseWriter, req *http.Request) {
 }
 
 func postidof(source, kind, name string) string {
-	return source + "/" + kind + "/" + name
+	return repository.PostIDOf(source, kind, name)
 }
