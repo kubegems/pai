@@ -22,6 +22,14 @@ Return the proper image name
 {{- end -}}
 {{- end -}}
 
+{{- define "kubegems-pai.mongo.name" -}}
+{{- include "common.names.dependency.fullname" (dict "chartName" "mongodb" "chartValues" .Values.mongodb "context" $) -}}
+{{- end -}}
+
+{{- define "kubegems-pai.mongo.address" -}}
+{{ printf "%s:%d" (include "kubegems-pai.mongo.name" .) 27017 }}
+{{- end -}}
+
 {{- define "kubegems-pai.fullname" -}}
 {{- printf "%s" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
@@ -214,5 +222,16 @@ Return the proper image name
 {{- if .Values.api.oidc.issuer }}
 - name: OIDC_ISSUER
   value: {{ .Values.api.oidc.issuer | quote }}
+{{- end }}
+{{- if .Values.api.index.enabled }}
+- name: MONGO_ADDR
+  value: {{ include "kubegems-pai.mongo.address" . | quote }}
+- name: MONGO_USERNAME
+  value: root
+- name: MONGO_PASSWORD
+  valueFrom:
+    secretKeyRef:
+        name: {{ include "kubegems-pai.mongo.name" . | quote }}
+        key: mongodb-root-password
 {{- end }}
 {{- end }}

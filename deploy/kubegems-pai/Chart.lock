@@ -8,5 +8,8 @@ dependencies:
 - name: postgresql
   repository: https://charts.kubegems.io/bitnami
   version: 12.3.1
-digest: sha256:feaa524b27ec382974c49a71192b2ecfa5082000734db4e88340c768a4546233
-generated: "2023-04-24T14:51:02.518420674+08:00"
+- name: mongodb
+  repository: https://charts.kubegems.io/bitnami
+  version: 12.1.23
+digest: sha256:70a634ae0ed51f114eb445035432675fc5ffb93f9a5f1b079d4b1760eafda74b
+generated: "2023-06-14T13:08:39.014503337+08:00"

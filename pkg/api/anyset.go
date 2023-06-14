@@ -167,6 +167,11 @@ func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request, k
 
 func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
 	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
+	shared := false
+	if tenant == "" {
+		shared = true
+		tenant = request.Query(req, "source", "")
+	}
 	labelSelector := request.Query(req, "label-selector", labels.Everything().String())
 	creator := request.Query(req, "creator", "")
 	labelssel, err := labels.Parse(labelSelector)
@@ -177,7 +182,7 @@ func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request, kind s
 	list, err := a.service.ListStorageSet(req.Context(), region, tenant, kind,
 		service.ListOptions{
 			Selector: labelssel,
-			Shared:   tenant == "",
+			Shared:   shared,
 		})
 	if err != nil {
 		response.Error(resp, err)

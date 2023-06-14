@@ -12,6 +12,10 @@ dependencies:
     repository: https://charts.kubegems.io/bitnami
     condition: postgresql.enabled
     version: 12.3.1
+  - name: mongodb
+    repository: https://charts.kubegems.io/bitnami
+    version: 12.1.23
+    condition: api.index.enabled
 description: KubeGems PAI components
 home: kubegems.io
 keywords:

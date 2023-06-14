@@ -1,0 +1,116 @@
+package api
+
+import (
+	"encoding/base64"
+	"net/http"
+	"net/url"
+
+	"kubegems.io/library/rest/request"
+	"kubegems.io/library/rest/response"
+	"kubegems.io/pai/pkg/index/repository"
+)
+
+func DecodeSourceModelName(req *http.Request) (string, string) {
+	source := request.Path(req, "source", "")
+	name := request.Path(req, "model", "")
+
+	// model name may contains '/' so we b64encode model name at frontend
+	if decoded, err := base64.StdEncoding.DecodeString(name); err == nil {
+		name = string(decoded)
+	}
+
+	if decodedname, _ := url.PathUnescape(name); decodedname != "" {
+		name = decodedname
+	}
+	return source, name
+}
+
+type ModelResponse struct {
+	repository.Model
+	Rating   repository.Rating `json:"rating"`
+	Versions []string          `json:"versions"` // not used
+}
+
+func (m *ModelsAPI) ListModels(resp http.ResponseWriter, req *http.Request) {
+	ctx := req.Context()
+	listOptions := repository.ModelListOptions{
+		CommonListOptions: ParseCommonListOptions(req),
+		Tags:              request.Query(req, "tags", []string{}),
+		Framework:         request.Query(req, "framework", ""),
+		Source:            request.Path(req, "source", ""),
+		WithRating:        request.Query(req, "withRating", true),
+		License:           request.Query(req, "license", ""),
+		Task:              request.Query(req, "task", ""),
+	}
+
+	list, err := m.ModelRepository.List(ctx, listOptions)
+	if err != nil {
+		response.BadRequest(resp, err.Error())
+		return
+	}
+	// ignore total count error
+	total, _ := m.ModelRepository.Count(ctx, listOptions)
+	response.OK(resp, response.Page[repository.ModelWithAddtional]{
+		List:  list,
+		Total: total,
+		Page:  listOptions.Page,
+		Size:  listOptions.Size,
+	})
+}
+
+func (m *ModelsAPI) GetModel(resp http.ResponseWriter, req *http.Request) {
+	source, name := DecodeSourceModelName(req)
+	model, err := m.ModelRepository.Get(req.Context(), source, name, false)
+	if err != nil {
+		response.BadRequest(resp, err.Error())
+		return
+	}
+	response.OK(resp, model)
+}
+
+func (m *ModelsAPI) DeleteModel(resp http.ResponseWriter, req *http.Request) {
+	source, name := DecodeSourceModelName(req)
+	if err := m.ModelRepository.Delete(req.Context(), source, name); err != nil {
+		response.BadRequest(resp, err.Error())
+		return
+	}
+	response.OK(resp, nil)
+}
+
+func (m *ModelsAPI) ListVersions(resp http.ResponseWriter, req *http.Request) {
+	source, name := DecodeSourceModelName(req)
+	versions, err := m.ModelRepository.ListVersions(req.Context(), source, name)
+	if err != nil {
+		response.BadRequest(resp, err.Error())
+		return
+	}
+	response.OK(resp, versions)
+}
+
+func (m *ModelsAPI) GetVersion(resp http.ResponseWriter, req *http.Request) {
+	source, name := DecodeSourceModelName(req)
+	version := request.Path(req, "version", "")
+	model, err := m.ModelRepository.GetVersion(req.Context(), source, name, version)
+	if err != nil {
+		response.BadRequest(resp, err.Error())
+		return
+	}
+	response.OK(resp, model)
+}
+
+func (m *ModelsAPI) ApplyModel(resp http.ResponseWriter, req *http.Request) {
+	model := &repository.Model{}
+	if err := request.Body(req, model); err != nil {
+		response.BadRequest(resp, err.Error())
+		return
+	}
+	if model.Name == "" || model.Source == "" || len(model.Versions) == 0 {
+		response.BadRequest(resp, "name, source and versions are required")
+		return
+	}
+	if err := m.ModelRepository.CreateOrUpdateFromSync(req.Context(), model); err != nil {
+		response.BadRequest(resp, err.Error())
+		return
+	}
+	response.OK(resp, model)
+}

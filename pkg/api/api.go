@@ -13,17 +13,19 @@ import (
 	"kubegems.io/library/rest/auth"
 	"kubegems.io/library/rest/filters"
 	"kubegems.io/library/rest/listen"
+	"kubegems.io/pai/pkg/index"
 	"kubegems.io/pai/pkg/service"
 	"kubegems.io/pai/pkg/storage"
 )
 
 type Options struct {
-	Listen           string            `json:"listen,omitempty" description:"listen address"`
-	Database         *storage.Options  `json:"database,omitempty" description:"database options"`
-	Kubegems         *Kubegems         `json:"kubegems,omitempty" description:"kubegems options"`
-	OIDC             *auth.OIDCOptions `json:"oidc,omitempty" description:"oidc options"`
-	Namespace        string            `json:"namespace,omitempty" description:"current namespace"`
-	StorageNamespace string            `json:"storageNamespace,omitempty" description:"tenant storage namespace"`
+	Listen           string              `json:"listen,omitempty" description:"listen address"`
+	Database         *storage.Options    `json:"database,omitempty" description:"database options"`
+	Kubegems         *Kubegems           `json:"kubegems,omitempty" description:"kubegems options"`
+	OIDC             *auth.OIDCOptions   `json:"oidc,omitempty" description:"oidc options"`
+	Namespace        string              `json:"namespace,omitempty" description:"current namespace"`
+	StorageNamespace string              `json:"storageNamespace,omitempty" description:"tenant storage namespace"`
+	Mongo            *index.MongoOptions `json:"mongo,omitempty"`
 }
 
 func NewDefaultOptions() *Options {
@@ -39,6 +41,9 @@ func NewDefaultOptions() *Options {
 		},
 		Namespace:        "kubegems-pai",
 		StorageNamespace: "juicefs-system",
+		Mongo: &index.MongoOptions{
+			Database: "kubegems-pai-index",
+		},
 	}
 }
 
@@ -59,9 +64,19 @@ func Run(ctx context.Context, options *Options) error {
 		StoragNamespace: options.StorageNamespace,
 		RegionsAddr:     options.Kubegems.Addr,
 	}))
-
 	apiprefix := "/v1"
-	apihandler := route.NewAPI(route.APIOptions{Prefix: apiprefix}).RegisterModules(api).BuildHandler()
+	routerapi := route.NewAPI(route.APIOptions{Prefix: apiprefix})
+	routerapi.RegisterModules(api)
+
+	if options.Mongo.Addr != "" {
+		indexapi, err := index.NewAPI(ctx, options.Mongo)
+		if err != nil {
+			return fmt.Errorf("failed to create index api: %w", err)
+		}
+		routerapi.RegisterModules(indexapi)
+	}
+
+	apihandler := routerapi.BuildHandler()
 	handler := apihandler
 
 	// authz
@@ -289,6 +304,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Response([]DataSet{}).
 							Parameters(
 								route.QueryParameter("search", "search dataset by name").Optional(),
+								route.QueryParameter("source", "search dataset by source").Optional(),
 								route.QueryParameter("creator", "search dataset by creator").Optional(),
 								route.QueryParameter("label-selector", "filter by label selector").Optional(),
 							),
