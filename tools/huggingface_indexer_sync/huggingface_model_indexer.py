@@ -18,7 +18,7 @@ from huggingface_hub import (
 import requests
 
 
-loger = logging.getLogger(__name__)
+logging.basicConfig(encoding='utf-8', level=logging.INFO)
 
 
 QUERY_TPL = {"p": 0, "sort": "downloads"}
@@ -26,7 +26,11 @@ HUGGINGFACE_MODEL_URL = "https://huggingface.co/models-json"
 HUGGINGFACE_DATASET_URL = "https://huggingface.co/datasets-json"
 gems_host = os.environ.get("GEMS_HOST")
 gems_token = os.environ.get("GEMS_TOKEN")
-gems_store_url = "http://{gems_host}/v1/sources/huggingface/{kind}"
+# gems_store_url = "http://{gems_host}/v1/sources/huggingface/models"
+gems_store_url = "http://{gems_host}/api/v1/pai/sources/huggingface/{kind}"
+
+logging.info(gems_host)
+logging.info(gems_token)
 
 
 class Store:
@@ -44,7 +48,7 @@ class FileStore(Store):
 
     def upsert(self, data, kind):
         self.file_.write(json.dumps(data) + "\n")
-        loger.info("%s %s upserted", kind, data["name"])
+        logging.info("%s %s upserted", kind, data["name"])
 
 
 class GemsStore(Store):
@@ -58,7 +62,7 @@ class GemsStore(Store):
             json=data,
             headers=headers,
         ).json()
-        loger.info("%s %s upserted", kind, data["name"])
+        logging.info("%s %s upserted", kind, data["name"])
 
 
 class Recorder:
@@ -71,7 +75,7 @@ class Recorder:
 
 class FileRecorder(Recorder):
     def record_page(self, page: int):
-        loger.info("page %d finised", page)
+        logging.info("page %d finised", page)
         with open("./step", "w") as f:
             f.write(str(page))
 
@@ -84,7 +88,7 @@ class FileRecorder(Recorder):
                 page = int(content)
             except Exception:
                 page = 0
-        loger.info("previous page is %d", page)
+        logging.info("previous page is %d", page)
         return page
 
 
@@ -97,21 +101,25 @@ class Crawler:
 
     def crawl_one(self, target_id, kind):
         try:
-            if kind == "model":
+            if kind == "models":
                 dinfo = model_info(target_id)
             else:
                 dinfo = dataset_info(target_id)
         except Exception:
             return
+        license = (getattr(dinfo, "cardData", None) or {}).get("license", "")
+        if isinstance(license, list):
+            license = license[0]
+        repo_type = "model" if kind == "models" else "dataset"
         info = {
             "source": "huggingface",
             "name": target_id,
-            "kind": kind,
+            "kind": repo_type,
             "tags": dinfo.tags,
             "enabled": True,
             "author": dinfo.author,
             "task": getattr(dinfo, "pipeline_tag", ""),
-            "license": (getattr(dinfo, "cardData", None) or {}).get("license", ""),
+            "license": license,
             "framework": getattr(dinfo, "library_name", ""),
             "paper": {},
             "donwloads": getattr(dinfo, "downloads", 0),
@@ -123,23 +131,23 @@ class Crawler:
         intro = ""
         try:
             local_file = hf_hub_download(
-                target_id, repo_type=kind, filename="README.md"
+                target_id, repo_type=repo_type, filename="README.md"
             )
         except Exception:
-            loger.info("get %s readme failed %s", kind, target_id)
+            logging.info("get %s readme failed %s", kind, target_id)
             local_file = None
         if local_file:
             with open(local_file, "r") as f:
                 intro = f.read()
 
-        commits = list_repo_commits(repo_id=target_id, repo_type=kind)
+        commits = list_repo_commits(repo_id=target_id, repo_type=repo_type)
         # 只保留最近十个版本
         commits = commits[:10]
 
         versions = []
         for commit in commits:
             files = list_repo_files(
-                repo_id=target_id, repo_type=kind, revision=commit.commit_id
+                repo_id=target_id, repo_type=repo_type, revision=commit.commit_id
             )
             versions.append(
                 {
@@ -155,12 +163,12 @@ class Crawler:
         self.store.upsert(info, kind)
 
     def _handle_page_data(self, datas):
-        key = "models" if self.kind == "model" else "datasets"
+        key = "models" if self.kind == "models" else "datasets"
         for el in datas[key]:
             self.crawl_one(el["id"], kind=self.kind)
 
     def crawl_all(self):
-        if self.kind == "model":
+        if self.kind == "models":
             base_url = HUGGINGFACE_MODEL_URL
         else:
             base_url = HUGGINGFACE_DATASET_URL
@@ -189,10 +197,10 @@ def parse_args():
     parser = argparse.ArgumentParser()
     subparser = parser.add_subparsers(dest="cmd", required=True)
 
-    model_cmd = subparser.add_parser("model")
+    model_cmd = subparser.add_parser("models")
     model_cmd.add_argument("name", type=str, help="模型名字, all 表示全部")
 
-    dataset_cmd = subparser.add_parser("dataset")
+    dataset_cmd = subparser.add_parser("datasets")
     dataset_cmd.add_argument("name", type=str, help="数据集名字, all 表示全部")
 
     parser.add_argument(
@@ -210,5 +218,9 @@ def parse_args():
 
 if __name__ == "__main__":
     args = parse_args()
-    crawler = Crawler(args.cmd, args.name, FileStore(), FileRecorder())
+    if args.store == "gems":
+        s = GemsStore()
+    else:
+        s = FileStore()
+    crawler = Crawler(args.cmd, args.name, s, FileRecorder())
     crawler.run()
