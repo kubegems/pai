@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/go-logr/logr"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -31,9 +32,17 @@ type BaseBetterReconciler[T client.Object] struct {
 	reversionStatus map[string]int64
 }
 
+type ReversionCheckPolicy string
+
+const (
+	ReversionCheckPolicyBiggerThan ReversionCheckPolicy = ">"
+	ReversionCheckPolicyNotLess    ReversionCheckPolicy = ">="
+)
+
 type BetterReconcilerOptions struct {
-	finalizer        string
-	injectFinalizers []string
+	finalizer            string
+	injectFinalizers     []string
+	reversionCheckPolicy ReversionCheckPolicy
 }
 
 func WithFinalizer(finalizer string) BetterReconcilerOption {
@@ -45,6 +54,12 @@ func WithFinalizer(finalizer string) BetterReconcilerOption {
 func WithInjectFinalizers(finalizers ...string) BetterReconcilerOption {
 	return func(o *BetterReconcilerOptions) {
 		o.injectFinalizers = append(o.injectFinalizers, finalizers...)
+	}
+}
+
+func WithReversionCheckPolicy(policy ReversionCheckPolicy) BetterReconcilerOption {
+	return func(o *BetterReconcilerOptions) {
+		o.reversionCheckPolicy = policy
 	}
 }
 
@@ -75,7 +90,16 @@ func (r *BaseBetterReconciler[T]) canPassRevCheck(req ctrl.Request, obj client.O
 	revkey := req.String()
 	reqrev, _ := strconv.ParseInt(obj.GetResourceVersion(), 10, 64)
 	if prerev, ok := r.reversionStatus[revkey]; ok {
-		if prerev <= reqrev {
+		isPass := false
+		switch r.Options.reversionCheckPolicy {
+		case ReversionCheckPolicyBiggerThan:
+			isPass = prerev < reqrev
+		case ReversionCheckPolicyNotLess, "":
+			isPass = prerev <= reqrev
+		default:
+			isPass = true
+		}
+		if isPass {
 			r.reversionStatus[revkey] = reqrev
 			return true
 		} else {
@@ -103,8 +127,8 @@ func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Reques
 	// a workaround for
 	// https://github.com/kubernetes-sigs/controller-runtime/issues/1622
 	if !r.canPassRevCheck(req, obj) {
-		log.Info("skip reconcile, request is old")
-		return ctrl.Result{}, nil
+		log.Info("skip reconcile, request is old, requeue")
+		return ctrl.Result{Requeue: true, RequeueAfter: time.Second * 3}, nil
 	}
 	defer func() {
 		// update rev after sync

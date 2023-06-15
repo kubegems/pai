@@ -65,7 +65,10 @@ func (r *JobReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			&handler.EnqueueRequestForOwner{OwnerType: &batchv1alpha1.Job{}, IsController: true},
 			builder.WithPredicates(r.volcanoPodGroupPhaseChanges())).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.Job](r, mgr, WithFinalizer(JobFinalizer)),
+			NewBetterReconciler[*paiv1beta1.Job](r, mgr,
+				WithFinalizer(JobFinalizer),
+				WithReversionCheckPolicy(ReversionCheckPolicyBiggerThan),
+			),
 		)
 }
 
