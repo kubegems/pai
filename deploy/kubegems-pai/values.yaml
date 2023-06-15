@@ -9,8 +9,6 @@ api:
   # @title 启用
   # @order 0
   enabled: false
-  index: 
-    enabled: true
   # @title OIDC 配置
   # @hidden api.enabled=false
   oidc:

@@ -11,5 +11,5 @@ dependencies:
 - name: mongodb
   repository: https://charts.kubegems.io/bitnami
   version: 12.1.23
-digest: sha256:70a634ae0ed51f114eb445035432675fc5ffb93f9a5f1b079d4b1760eafda74b
-generated: "2023-06-14T13:08:39.014503337+08:00"
+digest: sha256:3f42616f7131d626acf560ec6c1d3016833c5fef0919377f07e1f070d923c4e7
+generated: "2023-06-15T13:28:06.933521174+08:00"

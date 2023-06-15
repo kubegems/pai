@@ -1,4 +1,4 @@
-{{- if and (not .Values.controller.ingress.tls.existsSecretName) (include "kubegems-pai.controller.ingressSecretName" .) -}}
+{{- if and .Values.controller.enabled (not .Values.controller.ingress.tls.existsSecretName) (include "kubegems-pai.controller.ingressSecretName" .) -}}
 
 apiVersion: v1
 kind: Secret

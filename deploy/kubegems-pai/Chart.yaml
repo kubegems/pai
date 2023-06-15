@@ -15,7 +15,7 @@ dependencies:
   - name: mongodb
     repository: https://charts.kubegems.io/bitnami
     version: 12.1.23
-    condition: api.index.enabled
+    condition: api.enabled
 description: KubeGems PAI components
 home: kubegems.io
 keywords:

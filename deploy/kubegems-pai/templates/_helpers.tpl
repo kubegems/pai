@@ -223,7 +223,6 @@ Return the proper image name
 - name: OIDC_ISSUER
   value: {{ .Values.api.oidc.issuer | quote }}
 {{- end }}
-{{- if .Values.api.index.enabled }}
 - name: MONGO_ADDR
   value: {{ include "kubegems-pai.mongo.address" . | quote }}
 - name: MONGO_USERNAME
@@ -233,5 +232,4 @@ Return the proper image name
     secretKeyRef:
         name: {{ include "kubegems-pai.mongo.name" . | quote }}
         key: mongodb-root-password
-{{- end }}
 {{- end }}
