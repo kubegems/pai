@@ -42,6 +42,7 @@ type Options struct {
 
 type ImagesOptions struct {
 	HuggingFace string `json:"huggingFace,omitempty"`
+	Git         string `json:"git,omitempty"`
 	Base        string `json:"base,omitempty"`
 }
 
@@ -61,6 +62,7 @@ func NewDefaultOptions() *Options {
 		Images: &ImagesOptions{
 			Base:        "library/busybox:latest",
 			HuggingFace: "kubegems/huggingface-downloader:latest",
+			Git:         "alpine/git:latest",
 		},
 	}
 }
@@ -114,7 +116,8 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 		&TenantReconciler{provider: juicestorageprovider, Client: cli},
 		NewJobReconciler(cli,
 			&IngressNetworkProvider{Client: cli, Options: options.Ingress},
-			&VolcanoJobProvider{Client: cli}),
+			&VolcanoJobProvider{Client: cli, Images: options.Images},
+		),
 		&QueueReconciler{Client: cli},
 		&SkuReconciler{Client: cli},
 	}

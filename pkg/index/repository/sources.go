@@ -11,15 +11,20 @@ import (
 	"k8s.io/utils/pointer"
 )
 
-var InitSources = []any{
-	Source{
-		Name:    SourceKindHuggingface,
-		BuiltIn: true,
-		Online:  true,
-		Enabled: true,
-		Kind:    SourceKindHuggingface,
-		Images:  []string{},
-	},
+func InitSources() []any {
+	now := time.Now()
+	return []any{
+		Source{
+			Name:         SourceKindHuggingface,
+			BuiltIn:      true,
+			Online:       true,
+			Enabled:      true,
+			Kind:         SourceKindHuggingface,
+			Images:       []string{},
+			CreationTime: now,
+			UpdationTime: now,
+		},
+	}
 }
 
 type SourcesRepository struct {
@@ -50,7 +55,7 @@ func (r *SourcesRepository) InitSchema(ctx context.Context) error {
 		return err
 	}
 	if counts == 0 {
-		_, err := r.Collection.InsertMany(ctx, InitSources)
+		_, err := r.Collection.InsertMany(ctx, InitSources())
 		if err != nil {
 			return err
 		}

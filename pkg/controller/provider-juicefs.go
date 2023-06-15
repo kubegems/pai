@@ -133,7 +133,7 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 		ss.Status.State.Status = map[string]string{}
 	}
 	ss.Status.State.Status[StorageSetStatusKeyPersistentVolumeClaim] = pvc.Name
-	meta, err := p.StorageApplyer.applyStorageSetIngress(ctx, ingressPrefix(ss), tenantname, ss.Name, isPublic)
+	meta, err := p.StorageApplyer.applyStorageSetIngress(ctx, ingressPrefix(ss), tenantname, ss, isPublic)
 	if err != nil {
 		return err
 	}
@@ -223,16 +223,18 @@ func (m *StorageApplyer) removePerTenantStorage(ctx context.Context, tenatname s
 var pt = networkingv1.PathTypeImplementationSpecific
 
 func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
-	ingressprefix, tenantname, ssname string, isPublic bool,
+	ingressprefix, tenantname string, ss *paiv1beta1.StorageSet, isPublic bool,
 ) (*TenantStorageOptions, error) {
 	basesetting := GetBaseIngressSetting(m.ingressOptions)
 	destsvc := TenantGateWayName(tenantname)
 	if isPublic {
 		destsvc += "-public"
 	}
+	ssname := ss.Name
 	ingresshostname := IngressHost(ingressprefix, ssname, basesetting.BaseHost)
 	ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: ssname, Namespace: m.namespace}}
 	if _, err := controllerutil.CreateOrUpdate(ctx, m.client, ingress, func() error {
+		pai.MergeLabelsAnnotations(ingress, ss.Labels, ss.Annotations)
 		pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
 			"nginx.ingress.kubernetes.io/proxy-body-size": "0",
 			"nginx.ingress.kubernetes.io/app-root":        fmt.Sprintf("/buckets/%s/browse", ssname),

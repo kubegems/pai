@@ -3,8 +3,10 @@ package controller
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"reflect"
 	"strings"
+	"time"
 
 	"golang.org/x/exp/maps"
 	corev1 "k8s.io/api/core/v1"
@@ -68,7 +70,6 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 	state *paiv1beta1.StorageDownloaderState,
 ) error {
 	podName, podNamespace := GenerateDownloaderPodName(storageSet.Name, downloader), storageSet.Namespace
-
 	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: podName, Namespace: podNamespace}}
 	// job config changed, delete job and recreate
 	// nolint: nestif
@@ -109,16 +110,9 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 		if err := client.IgnoreNotFound(r.Client.Delete(ctx, pod)); err != nil {
 			return err
 		}
-		state.CompletionTimestamp = nowPointer()
-		state.Message = "completed"
-		return nil
+		state.CompletionTimestamp, state.Message = &metav1.Time{Time: time.Now()}, "completed"
 	}
 	return nil
-}
-
-func nowPointer() *metav1.Time {
-	now := metav1.Now()
-	return &now
 }
 
 func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
@@ -136,13 +130,11 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 	maps.Copy(labels, storageSet.Labels)
 	pai.MergeLabelsAnnotations(pod, labels, nil)
 
-	image := tryKeysDef(r.images.Base, downloader.Config, "image", "docker")
 	workDir := tryKeysDef("/data", downloader.Config, "pwd", "workdir", "cwd")
-
 	c := corev1.Container{
 		Name:         "downloader",
 		Command:      []string{"sh", "-c"},
-		Image:        image,
+		Image:        tryKeysDef(r.images.Base, downloader.Config, "image", "docker"),
 		WorkingDir:   workDir,
 		VolumeMounts: []corev1.VolumeMount{{Name: "data", MountPath: workDir}},
 	}
@@ -150,14 +142,19 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 	switch downloader.Kind {
 	case paiv1beta1.StorageDownloaderKindDefault:
 		c.Args = []string{tryKeysDef("true", downloader.Config, "command", "script", "shell")}
+	case paiv1beta1.StorageDownloaderKindGit:
+		if err := completedGitContainer(&c, downloader.Config, r.images.Git); err != nil {
+			return err
+		}
 	case paiv1beta1.StorageDownloaderKindURI:
 		c.Args = []string{fmt.Sprintf(`wget -P %s %s`, workDir, tryKeysDef("", downloader.Config, "url", "uri", "urls"))}
 	case paiv1beta1.StorageDownloaderKindHuggingFace:
 		c.Image = tryKeysDef(r.images.HuggingFace, downloader.Config, "image", "docker")
-		repoType := tryKeysDef("dataset", downloader.Config, "type", "repo-type")
-		name := tryKeysDef("", downloader.Config, "name")
-		c.Command = nil
-		c.Args = []string{"-t", repoType, name}
+		c.Command = nil // use default entrypoint
+		c.Args = []string{
+			"-t", tryKeysDef("dataset", downloader.Config, "type", "repo-type"),
+			tryKeys(downloader.Config, "name"),
+		}
 	default:
 		return fmt.Errorf("unknown downloader kind: %s", downloader.Kind)
 	}
@@ -167,31 +164,53 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		Volumes: []corev1.Volume{
 			{
 				Name: "data",
-				VolumeSource: corev1.VolumeSource{
-					PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
-						ClaimName: storageSet.Name, // use storage set name as pvc name
-					},
-				},
+				VolumeSource: corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
+					ClaimName: storageSet.Name, // use storage set name as pvc name
+				}},
 			},
 		},
 	}
 	if err := client.IgnoreAlreadyExists(r.Client.Create(ctx, pod)); err != nil {
 		return err
 	}
-	state.Name = downloader.Name
-	state.Kind = downloader.Kind
-	state.Config = downloader.Config
-	state.StartTimestamp = nowPointer()
-	state.CompletionTimestamp = nil
+	state.Name, state.Kind, state.Config = downloader.Name, downloader.Kind, downloader.Config
+	state.StartTimestamp, state.CompletionTimestamp = &metav1.Time{Time: time.Now()}, nil
 	return nil
 }
 
 func GenerateDownloaderPodName(ssname string, downloader *paiv1beta1.StorageDownloader) string {
 	kind := strings.ToLower(string(downloader.Kind))
-	return fmt.Sprintf("dl-%s-%s-%s", ssname, kind, downloader.Name)
+	name := strings.ToLower(downloader.Name)
+	return fmt.Sprintf("dl-%s-%s-%s", ssname, kind, name)
 }
 
-func (r *StorageSetReconciler) ScriptDownloader(ctx context.Context,
-	downloader *paiv1beta1.StorageDownloader, c *corev1.Container,
-) {
+func completedGitContainer(c *corev1.Container, config map[string]string, gitimage string) error {
+	giturl := tryKeys(config, "url", "addr", "address", "giturl", "git-url", "gitUrl")
+	if giturl == "" {
+		return fmt.Errorf("git url not provided")
+	}
+	gitu, err := url.Parse(giturl)
+	if err != nil {
+		return fmt.Errorf("invalid git url: %s", err)
+	}
+	switch gitu.Scheme {
+	case "http", "https":
+		username, password := tryKeys(config, "username", "user", "name"), tryKeys(config, "password", "pass", "token", "psw")
+		gitu.User = url.UserPassword(username, password)
+	case "ssh", "git+ssh", "":
+		sshkey := tryKeys(config, "ssh", "key", "sshkey", "ssh-key", "sshKey")
+		_ = sshkey
+		return fmt.Errorf("ssh not supported yet")
+	}
+	args := []string{"clone"}
+	if branch := tryKeys(config, "branch", "ref", "reference", "tag"); branch != "" {
+		args = append(args, "--branch", branch)
+	}
+	dest := tryKeysDef(".", config, "dest", "destination", "dir", "directory") // clone to current directory by default
+	args = append(args, "--depth=1")                                           // shallow clone
+	args = append(args, gitu.String(), dest)                                   // from url to dest
+	c.Image = tryKeysDef(gitimage, config, "image", "docker")                  // allow override git image
+	c.Command = []string{"git"}
+	c.Args = args
+	return nil
 }

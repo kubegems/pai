@@ -31,6 +31,7 @@ var _ JobProvider = &VolcanoJobProvider{}
 
 type VolcanoJobProvider struct {
 	Client client.Client
+	Images *ImagesOptions
 }
 
 func (r *JobReconciler) volcanoPodGroupPhaseChanges() predicate.Predicate {
@@ -397,7 +398,7 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 				ClaimName: pvcname, ReadOnly: vol.Readonly,
 			}
 		case paiv1beta1.StorageProviderKindGit:
-			if err := InjectGitInitContainer(ctx, job, role, task, ss.Spec.Config, vol.Name); err != nil {
+			if err := r.injectGitInitContainer(ctx, job, role, task, ss.Spec.Config, vol.Name); err != nil {
 				return err
 			}
 			if c.WorkingDir == "" {
@@ -482,4 +483,18 @@ func (r *VolcanoJobProvider) convertQueue(ctx context.Context, job *paiv1beta1.J
 		return "", err
 	}
 	return queue.Name, nil
+}
+
+const GitInitCloneDir = "/workspace"
+
+func (r *VolcanoJobProvider) injectGitInitContainer(ctx context.Context,
+	job *paiv1beta1.Job, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
+	config paiv1beta1.StorageProviderConfig, intovolname string,
+) error {
+	initcontainer := getOrCreateInitContainer(task, "git-init")
+	initcontainer.WorkingDir = GitInitCloneDir
+	initcontainer.VolumeMounts = append(initcontainer.VolumeMounts, corev1.VolumeMount{
+		Name: intovolname, MountPath: GitInitCloneDir,
+	})
+	return completedGitContainer(initcontainer, config, r.Images.Git)
 }
