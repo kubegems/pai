@@ -19,8 +19,12 @@ type CommentResponse struct {
 }
 
 func (m *ModelsAPI) ListComments(resp http.ResponseWriter, req *http.Request) {
-	postid := postidof(DecodeSourceModelName(req))
-
+	source, kind, name, err := DecodeSourceModelName(req)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	postid := postidof(source, kind, name)
 	withRepliesCount := request.Query(req, "withRepliesCount", false)
 	withReplies := request.Query(req, "withReplies", false)
 
@@ -45,7 +49,12 @@ func (m *ModelsAPI) ListComments(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (m *ModelsAPI) CreateComment(resp http.ResponseWriter, req *http.Request) {
-	postid := postidof(DecodeSourceModelName(req))
+	source, kind, name, err := DecodeSourceModelName(req)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	postid := postidof(source, kind, name)
 
 	comment := &repository.Comment{}
 	if err := request.Body(req, comment); err != nil {
@@ -91,9 +100,12 @@ func (m *ModelsAPI) DeleteComment(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (m *ModelsAPI) GetRating(resp http.ResponseWriter, req *http.Request) {
-	postid := postidof(DecodeSourceModelName(req))
-
-	rating, err := m.CommentRepository.Rating(req.Context(), postid)
+	source, kind, name, err := DecodeSourceModelName(req)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	rating, err := m.CommentRepository.Rating(req.Context(), postidof(source, kind, name))
 	if err != nil {
 		response.BadRequest(resp, err.Error())
 		return

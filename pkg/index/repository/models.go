@@ -241,13 +241,13 @@ func (m *ModelsRepository) List(ctx context.Context, kind string, opts ModelList
 	return into, nil
 }
 
-func (m *ModelsRepository) Create(ctx context.Context, model Model) error {
-	_, err := m.CollectionOf(model.Kind).InsertOne(ctx, model)
+func (m *ModelsRepository) Create(ctx context.Context, kind string, model Model) error {
+	_, err := m.CollectionOf(kind).InsertOne(ctx, model)
 	return err
 }
 
-func (m *ModelsRepository) Update(ctx context.Context, model *Model) error {
-	result := m.CollectionOf(model.Kind).FindOneAndUpdate(ctx,
+func (m *ModelsRepository) Update(ctx context.Context, kind string, model *Model) error {
+	result := m.CollectionOf(kind).FindOneAndUpdate(ctx,
 		bson.M{
 			"source": model.Source,
 			"name":   model.Name,
@@ -269,8 +269,8 @@ func (m *ModelsRepository) Update(ctx context.Context, model *Model) error {
 	return nil
 }
 
-func (m *ModelsRepository) CreateOrUpdateFromSync(ctx context.Context, model *Model) error {
-	result := m.CollectionOf(model.Kind).FindOneAndUpdate(ctx,
+func (m *ModelsRepository) CreateOrUpdateFromSync(ctx context.Context, kind string, model *Model) error {
+	result := m.CollectionOf(kind).FindOneAndUpdate(ctx,
 		bson.M{"source": model.Source, "name": model.Name},
 		bson.M{
 			"$set": bson.M{

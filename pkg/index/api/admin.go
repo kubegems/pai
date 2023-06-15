@@ -48,7 +48,11 @@ type SimpleModel struct {
 
 func (m ModelsAPI) AdminListModel(resp http.ResponseWriter, req *http.Request) {
 	ctx := req.Context()
-	kind := GetKind(req)
+	kind, err := GetKind(req)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
 	listOptions := repository.ModelListOptions{
 		CommonListOptions: ParseCommonListOptions(req),
 		Tags:              request.Query(req, "tags", []string{}),
@@ -75,13 +79,17 @@ func (m ModelsAPI) AdminListModel(resp http.ResponseWriter, req *http.Request) {
 
 func (m ModelsAPI) AdminUpdateModel(resp http.ResponseWriter, req *http.Request) {
 	model := &repository.Model{}
-
 	if err := request.Body(req, model); err != nil {
 		response.BadRequest(resp, err.Error())
 		return
 	}
-	model.Source, model.Kind, model.Name = DecodeSourceModelName(req)
-	if err := m.ModelRepository.Update(req.Context(), model); err != nil {
+	source, kind, name, err := DecodeSourceModelName(req)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	model.Source, model.Name = source, name
+	if err := m.ModelRepository.Update(req.Context(), kind, model); err != nil {
 		response.BadRequest(resp, err.Error())
 		return
 	}
@@ -89,7 +97,11 @@ func (m ModelsAPI) AdminUpdateModel(resp http.ResponseWriter, req *http.Request)
 }
 
 func (m *ModelsAPI) AdminDeleteModel(resp http.ResponseWriter, req *http.Request) {
-	source, kind, name := DecodeSourceModelName(req)
+	source, kind, name, err := DecodeSourceModelName(req)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
 	if err := m.ModelRepository.Delete(req.Context(), source, kind, name); err != nil {
 		response.BadRequest(resp, err.Error())
 		return

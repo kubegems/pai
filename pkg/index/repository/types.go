@@ -41,7 +41,6 @@ type ReplyTo struct {
 type Model struct {
 	ID               string            `json:"id,omitempty" bson:"_id,omitempty"`
 	Source           string            `json:"source"` // source of model (huggingface, ...)
-	Kind             string            `json:"kind"`   // kind of model (model, dataset, space, ...)
 	Name             string            `json:"name"`
 	Tags             []string          `json:"tags"`
 	Author           string            `json:"author"`

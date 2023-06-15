@@ -14,6 +14,11 @@ import (
 )
 
 func (m *ModelsAPI) ListSelectors(resp http.ResponseWriter, req *http.Request) {
+	kind, err := GetKind(req)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
 	listOptions := repository.ModelListOptions{
 		CommonListOptions: ParseCommonListOptions(req),
 		Tags:              request.Query(req, "tags", []string{}),
@@ -21,7 +26,7 @@ func (m *ModelsAPI) ListSelectors(resp http.ResponseWriter, req *http.Request) {
 		Source:            request.Path(req, "source", ""),
 		WithDisabled:      true,
 	}
-	selectors, err := m.ModelRepository.ListSelectors(req.Context(), GetKind(req), listOptions)
+	selectors, err := m.ModelRepository.ListSelectors(req.Context(), kind, listOptions)
 	if err != nil {
 		response.BadRequest(resp, err.Error())
 		return

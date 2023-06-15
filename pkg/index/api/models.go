@@ -10,18 +10,17 @@ import (
 	"kubegems.io/pai/pkg/index/repository"
 )
 
-func GetKind(req *http.Request) string {
+func GetKind(req *http.Request) (string, error) {
 	kind := request.Path(req, "kind", "")
 	switch kind {
-	case "models":
-		kind = "model"
-	case "datasets":
-		kind = "dataset"
+	case repository.KindDataset, repository.KindModel:
+		return kind, nil
+	default:
+		return kind, response.NewStatusErrorMessage(http.StatusBadRequest, "invalid kind")
 	}
-	return kind
 }
 
-func DecodeSourceModelName(req *http.Request) (string, string, string) {
+func DecodeSourceModelName(req *http.Request) (string, string, string, error) {
 	source := request.Path(req, "source", "")
 	name := request.Path(req, "model", "")
 	// model name may contains '/' so we b64encode model name at frontend
@@ -31,7 +30,11 @@ func DecodeSourceModelName(req *http.Request) (string, string, string) {
 	if decodedname, _ := url.PathUnescape(name); decodedname != "" {
 		name = decodedname
 	}
-	return source, GetKind(req), name
+	kind, err := GetKind(req)
+	if err != nil {
+		return source, kind, name, err
+	}
+	return source, kind, name, nil
 }
 
 type ModelResponse struct {
@@ -42,7 +45,11 @@ type ModelResponse struct {
 
 func (m *ModelsAPI) ListModels(resp http.ResponseWriter, req *http.Request) {
 	ctx := req.Context()
-	kind := GetKind(req)
+	kind, err := GetKind(req)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
 	listOptions := repository.ModelListOptions{
 		CommonListOptions: ParseCommonListOptions(req),
 		Tags:              request.Query(req, "tags", []string{}),
@@ -68,7 +75,11 @@ func (m *ModelsAPI) ListModels(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (m *ModelsAPI) GetModel(resp http.ResponseWriter, req *http.Request) {
-	source, kind, name := DecodeSourceModelName(req)
+	source, kind, name, err := DecodeSourceModelName(req)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
 	model, err := m.ModelRepository.Get(req.Context(), source, kind, name, false)
 	if err != nil {
 		response.BadRequest(resp, err.Error())
@@ -78,7 +89,11 @@ func (m *ModelsAPI) GetModel(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (m *ModelsAPI) DeleteModel(resp http.ResponseWriter, req *http.Request) {
-	source, kind, name := DecodeSourceModelName(req)
+	source, kind, name, err := DecodeSourceModelName(req)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
 	if err := m.ModelRepository.Delete(req.Context(), source, kind, name); err != nil {
 		response.BadRequest(resp, err.Error())
 		return
@@ -87,7 +102,11 @@ func (m *ModelsAPI) DeleteModel(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (m *ModelsAPI) ListVersions(resp http.ResponseWriter, req *http.Request) {
-	source, kind, name := DecodeSourceModelName(req)
+	source, kind, name, err := DecodeSourceModelName(req)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
 	versions, err := m.ModelRepository.ListVersions(req.Context(), source, kind, name)
 	if err != nil {
 		response.BadRequest(resp, err.Error())
@@ -97,7 +116,11 @@ func (m *ModelsAPI) ListVersions(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (m *ModelsAPI) GetVersion(resp http.ResponseWriter, req *http.Request) {
-	source, kind, name := DecodeSourceModelName(req)
+	source, kind, name, err := DecodeSourceModelName(req)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
 	version := request.Path(req, "version", "")
 	model, err := m.ModelRepository.GetVersion(req.Context(), source, kind, name, version)
 	if err != nil {
@@ -108,6 +131,11 @@ func (m *ModelsAPI) GetVersion(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (m *ModelsAPI) ApplyModel(resp http.ResponseWriter, req *http.Request) {
+	kind, err := GetKind(req)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
 	model := &repository.Model{}
 	if err := request.Body(req, model); err != nil {
 		response.BadRequest(resp, err.Error())
@@ -117,7 +145,7 @@ func (m *ModelsAPI) ApplyModel(resp http.ResponseWriter, req *http.Request) {
 		response.BadRequest(resp, "name, source and versions are required")
 		return
 	}
-	if err := m.ModelRepository.CreateOrUpdateFromSync(req.Context(), model); err != nil {
+	if err := m.ModelRepository.CreateOrUpdateFromSync(req.Context(), kind, model); err != nil {
 		response.BadRequest(resp, err.Error())
 		return
 	}
