@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -270,7 +271,8 @@ func (m *ModelsRepository) Update(ctx context.Context, kind string, model *Model
 }
 
 func (m *ModelsRepository) CreateOrUpdateFromSync(ctx context.Context, kind string, model *Model) error {
-	result := m.CollectionOf(kind).FindOneAndUpdate(ctx,
+	now := time.Now()
+	_, err := m.CollectionOf(kind).UpdateOne(ctx,
 		bson.M{"source": model.Source, "name": model.Name},
 		bson.M{
 			"$set": bson.M{
@@ -285,10 +287,18 @@ func (m *ModelsRepository) CreateOrUpdateFromSync(ctx context.Context, kind stri
 				"license":      model.License,
 				"author":       model.Author,
 			},
+			"$setOnInsert": bson.M{
+				"created_at":       now,
+				"updated_at":       now,
+				"enabled":          true,
+				"recommend":        model.Recomment,
+				"recommentcontent": model.RecommentContent,
+				"annotations":      model.Annotations,
+			},
 		},
-		options.FindOneAndUpdate().SetUpsert(true),
+		options.Update().SetUpsert(true),
 	)
-	if err := result.Err(); err != nil {
+	if err != nil {
 		// when upsert, we will get ErrNoDocuments
 		if err == mongo.ErrNoDocuments {
 			return nil

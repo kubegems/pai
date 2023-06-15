@@ -29,7 +29,7 @@ require (
 	k8s.io/component-helpers v0.23.6
 	k8s.io/utils v0.0.0-20230220204549-a5ecb0141aa5
 	kubegems.io/kubegems v1.23.11
-	kubegems.io/library v0.0.0-20230607130156-f0328e3e24be
+	kubegems.io/library v0.0.0-20230615095141-8575026cce6c
 	sigs.k8s.io/controller-runtime v0.13.1
 	volcano.sh/apis v1.7.0
 )
