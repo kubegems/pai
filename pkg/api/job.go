@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
+	"time"
 
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
@@ -15,12 +17,30 @@ type (
 )
 
 func (a *API) ListJobs(resp http.ResponseWriter, req *http.Request) {
+	phase, creator := request.Query(req, "phase", ""), request.Query(req, "creator", "")
 	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, _ string, kind JobKind) (any, error) {
 		list, err := a.service.ListJobs(ctx, region, tenant, kind)
 		if err != nil {
 			return nil, err
 		}
-		return PageBase(req, list), nil
+		options := request.GetListOptions(req)
+		if options.Sort == "" {
+			options.Sort = "time-"
+		}
+		pickfunc := func(t Job) bool {
+			if phase != "" && string(t.Status.State.Phase) != phase {
+				return false
+			}
+			if creator != "" && t.Creator != creator {
+				return false
+			}
+			return options.Search == "" || strings.Contains(t.GetName(), options.Search)
+		}
+		namefunc := func(t Job) string { return t.GetName() }
+		timefunc := func(t Job) time.Time { return t.GetTime() }
+		paged := response.PageFrom(list, options.Page, options.Size, pickfunc,
+			response.SortByFunc(options.Sort, namefunc, timefunc))
+		return paged, nil
 	})
 }
 

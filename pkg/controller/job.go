@@ -70,7 +70,8 @@ func (r *JobReconciler) SetupWithManager(mgr ctrl.Manager) error {
 }
 
 func isFinalPhase(phase paiv1beta1.JobPhase) bool {
-	return phase == paiv1beta1.JobPhaseCompleted ||
+	return phase == "" ||
+		phase == paiv1beta1.JobPhaseCompleted ||
 		phase == paiv1beta1.JobPhaseFailed ||
 		phase == paiv1beta1.JobPhasePaused ||
 		phase == paiv1beta1.JonPhaseOverdue

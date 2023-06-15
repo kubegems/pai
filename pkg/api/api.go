@@ -499,7 +499,10 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.GET("").Doc("list jobs").
 							To(a.ListJobs).
 							Parameters(
-								route.QueryParameter("kind", "job kind").In("training", "modeling")).
+								route.QueryParameter("kind", "filter by job kind").In("training", "modeling"),
+								route.QueryParameter("phase", "filter by job phase").In("Pending", "Running", "Completed", "Failed"),
+								route.QueryParameter("creator", "filter by job creator"),
+							).
 							Paged().
 							Response(Job{}),
 						route.POST("").Doc("create job").
