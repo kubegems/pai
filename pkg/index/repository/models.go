@@ -250,7 +250,6 @@ func (m *ModelsRepository) Update(ctx context.Context, model *Model) error {
 	result := m.CollectionOf(model.Kind).FindOneAndUpdate(ctx,
 		bson.M{
 			"source": model.Source,
-			"kind":   model.Kind,
 			"name":   model.Name,
 		},
 		bson.M{
@@ -342,7 +341,6 @@ func (m *ModelsRepository) ListSelectors(
 func (r *ModelsRepository) ListVersions(ctx context.Context, source, kind, model string) ([]ModelVersion, error) {
 	cond := bson.M{
 		"source": source,
-		"kind":   kind,
 		"name":   model,
 	}
 	opts := &options.FindOneOptions{

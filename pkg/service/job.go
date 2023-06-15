@@ -237,7 +237,7 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 	return list, nil
 }
 
-func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string, job *Job) error {
+func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string, job *Job, upsert bool) error {
 	job.Region, job.Tenant = region, tenant
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
@@ -254,6 +254,11 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 			Name:      job.ObjectName(),
 			Namespace: m.options.Namespace,
 		},
+	}
+	// if create job return exist error
+	if !upsert {
+		job.To(paijob, m.options.Namespace)
+		return cli.Create(ctx, paijob)
 	}
 	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paijob, func() error {
 		job.To(paijob, m.options.Namespace)
