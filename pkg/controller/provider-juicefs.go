@@ -222,6 +222,7 @@ func (m *StorageApplyer) removePerTenantStorage(ctx context.Context, tenatname s
 
 var pt = networkingv1.PathTypeImplementationSpecific
 
+// nolint funlen
 func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 	ingressprefix, tenantname string, ss *paiv1beta1.StorageSet, isPublic bool,
 ) (*TenantStorageOptions, error) {
@@ -242,6 +243,11 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 		})
 		consolePathRegexp := fmt.Sprintf(
 			`/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|\w+\.json|users|buckets(/%s(/.*)?)?)$`, ssname)
+		s3path := "/" + ssname
+		if isPublic {
+			consolePathRegexp = `/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|\w+\.json|users|buckets(/.*)?)$`
+			s3path = "/"
+		}
 		if ingress.Spec.IngressClassName == nil && basesetting.IngressClassName != "" {
 			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
 		}
@@ -268,7 +274,7 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 						}},
 					},
 					{
-						Path: "/" + ssname, PathType: &pt,
+						Path: s3path, PathType: &pt,
 						Backend: networkingv1.IngressBackend{Service: &networkingv1.IngressServiceBackend{
 							Name: destsvc,
 							Port: networkingv1.ServiceBackendPort{Name: "http"},
