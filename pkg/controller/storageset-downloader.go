@@ -2,6 +2,8 @@ package controller
 
 import (
 	"context"
+	"crypto/md5"
+	"encoding/hex"
 	"fmt"
 	"net/url"
 	"reflect"
@@ -181,7 +183,19 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 func GenerateDownloaderPodName(ssname string, downloader *paiv1beta1.StorageDownloader) string {
 	kind := strings.ToLower(string(downloader.Kind))
 	name := strings.ToLower(downloader.Name)
-	return fmt.Sprintf("dl-%s-%s-%s", ssname, kind, name)
+	fullname := fmt.Sprintf("dl-%s-%s-%s", ssname, kind, name)
+	return hashShortName(fullname)
+}
+
+func hashShortName(name string) string {
+	const hashlen, maxlen = 6, 63
+	if len(name) <= maxlen {
+		return name
+	}
+	i := maxlen - hashlen - 1
+	sha := md5.Sum([]byte(name[i:]))
+	shastr := hex.EncodeToString(sha[:])
+	return name[:i] + "-" + string(shastr[:hashlen])
 }
 
 func completedGitContainer(c *corev1.Container, config map[string]string, gitimage string) error {
