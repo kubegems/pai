@@ -15,6 +15,7 @@ type ModelsAPI struct {
 	ModelRepository   *repository.ModelsRepository
 	CommentRepository *repository.CommentsRepository
 	SourcesRepository *repository.SourcesRepository
+	SyncService       *SyncService
 }
 
 func NewModelsAPI(ctx context.Context, db *mongo.Database) (*ModelsAPI, error) {
@@ -24,6 +25,7 @@ func NewModelsAPI(ctx context.Context, db *mongo.Database) (*ModelsAPI, error) {
 		ModelRepository:   models,
 		CommentRepository: repository.NewCommentsRepository(db),
 		SourcesRepository: sources,
+		SyncService:       NewSyncService(sources, models),
 	}
 	if err := api.InitSchemas(ctx); err != nil {
 		return nil, fmt.Errorf("init schemas: %v", err)
@@ -78,7 +80,15 @@ func (m *ModelsAPI) RegisterRoute(rg *route.Group) {
 					Response(repository.Source{}),
 			),
 		// source models
-		route.NewGroup("/sources/{source}").Parameters(route.PathParameter("source", "model source name")).AddSubGroup(
+		route.NewGroup("/sources/{source}").Tag("sources").Parameters(route.PathParameter("source", "model source name")).AddSubGroup(
+			// source sync
+			route.NewGroup("/sync").Parameters(
+				route.PathParameter("kind", "sync kind").In("models", "datasets").Optional(),
+			).AddRoutes(
+				route.GET("").To(m.SyncStatus).Doc("sync status").Response(SyncStatus{}),
+				route.POST("").To(m.StartSync).Doc("start sync"),
+				route.DELETE("").To(m.StopSync).Doc("stop sync"),
+			),
 			route.NewGroup("/selectors").AddRoutes(
 				route.GET("").To(m.ListSelectors).Doc("List selectors").
 					Response(repository.Selectors{}),
@@ -114,6 +124,10 @@ func (m *ModelsAPI) RegisterRoute(rg *route.Group) {
 				AddSubGroup(
 					route.NewGroup("/{model}").
 						Parameters(route.PathParameter("model", "model name, base64 encoded name string")).AddSubGroup(
+						// model sync
+						route.NewGroup("/sync").AddRoutes(
+							route.POST("").To(m.SyncModel).Doc("sync model"),
+						),
 						// model ratings
 						route.NewGroup("/rating").AddRoutes(
 							route.GET("").To(m.GetRating).Doc("get model rating").Response(repository.Rating{}),

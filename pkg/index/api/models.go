@@ -20,19 +20,27 @@ func GetKind(req *http.Request) (string, error) {
 	}
 }
 
-func DecodeSourceModelName(req *http.Request) (string, string, string, error) {
+func DecodeSourceKind(req *http.Request) (string, string, error) {
 	source := request.Path(req, "source", "")
+	kind, err := GetKind(req)
+	if err != nil {
+		return source, kind, err
+	}
+	return source, kind, nil
+}
+
+func DecodeSourceModelName(req *http.Request) (string, string, string, error) {
 	name := request.Path(req, "model", "")
+	source, kind, err := DecodeSourceKind(req)
+	if err != nil {
+		return source, kind, name, err
+	}
 	// model name may contains '/' so we b64encode model name at frontend
 	if decoded, err := base64.StdEncoding.DecodeString(name); err == nil {
 		name = string(decoded)
 	}
 	if decodedname, _ := url.PathUnescape(name); decodedname != "" {
 		name = decodedname
-	}
-	kind, err := GetKind(req)
-	if err != nil {
-		return source, kind, name, err
 	}
 	return source, kind, name, nil
 }
