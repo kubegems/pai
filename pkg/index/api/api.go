@@ -83,7 +83,7 @@ func (m *ModelsAPI) RegisterRoute(rg *route.Group) {
 		route.NewGroup("/sources/{source}").Tag("sources").Parameters(route.PathParameter("source", "model source name")).AddSubGroup(
 			// source sync
 			route.NewGroup("/sync").Parameters(
-				route.PathParameter("kind", "sync kind").In("models", "datasets").Optional(),
+				route.QueryParameter("kind", "sync kind").In("models", "datasets").Optional(),
 			).AddRoutes(
 				route.GET("").To(m.SyncStatus).Doc("sync status").Response(SyncStatus{}),
 				route.POST("").To(m.StartSync).Doc("start sync"),
