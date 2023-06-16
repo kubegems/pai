@@ -148,13 +148,14 @@ func (r *JobReconciler) checkPause(ctx context.Context, job *paiv1beta1.Job) err
 func (r *JobReconciler) recordHistory(ctx context.Context, job *paiv1beta1.Job) error {
 	prehistory := job.Status.State.DeepCopy()
 	// record a history of job status
-	job.Status.History = append(job.Status.History, *prehistory)
+	job.Status.History = append([]paiv1beta1.JobStatusState{*prehistory}, job.Status.History...)
 	// remove the old history
 	if job.Spec.HistoryLimit <= 0 {
 		job.Spec.HistoryLimit = DefaultHistoryLimit
 	}
+	// remove last history
 	if len(job.Status.History) > job.Spec.HistoryLimit {
-		job.Status.History = job.Status.History[len(job.Status.History)-job.Spec.HistoryLimit:]
+		job.Status.History = job.Status.History[:job.Spec.HistoryLimit]
 	}
 	return nil
 }
