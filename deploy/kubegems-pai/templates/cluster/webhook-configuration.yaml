@@ -1,0 +1,67 @@
+{{- if and .Values.controller.enabled .Values.controller.webhook.enabled }}
+
+{{- $ca := genCA "kubegems-pai-ca" 3650 }}
+{{- $cert := genSignedCert (include "kubegems-pai.controller.fullname" .) nil (list (printf "%s.%s.svc" (include "kubegems-pai.controller.fullname" .) .Release.Namespace) (printf "%s.%s.svc.%s" (include "kubegems-pai.controller.fullname" .) .Release.Namespace .Values.clusterDomain)) 3650 $ca }}
+
+{{- if not .Values.controller.webhook.useCertManager }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "kubegems-pai.controller.fullname" . }}
+  labels: {{- include "common.labels.standard" . | nindent 4 }}
+    app.kubernetes.io/component: controller
+    {{- if .Values.commonLabels }}
+    {{- include "common.tplvalues.render" ( dict "value" .Values.commonLabels "context" $ ) | nindent 4 }}
+    {{- end }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+type: kubernetes.io/tls
+data:
+  tls.crt: {{ $cert.Cert | b64enc | quote }}
+  tls.key: {{ $cert.Key | b64enc | quote }}
+  ca.crt: {{ $ca.Cert | b64enc | quote }}
+{{- end }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: {{ include "kubegems-pai.controller.fullname" . }}
+  labels: {{- include "common.labels.standard" . | nindent 4 }}
+    app.kubernetes.io/component: controller
+    {{- if .Values.commonLabels }}
+    {{- include "common.tplvalues.render" ( dict "value" .Values.commonLabels "context" $ ) | nindent 4 }}
+    {{- end }}
+  annotations:
+    {{- if .Values.controller.webhook.useCertManager }}
+    cert-manager.io/inject-ca-from: {{ printf "%s/%s" .Release.Namespace (include "kubegems-pai.controller.fullname" .) }}
+    {{- end }}
+    {{- if .Values.commonAnnotations }}
+    {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+    {{- end }}
+webhooks:
+  - admissionReviewVersions:
+      - v1
+    clientConfig:
+      {{- if not .Values.controller.webhook.useCertManager }}
+      caBundle: {{ $ca.Cert | b64enc | quote }}
+      {{- end }}
+      service:
+        name: {{ include "kubegems-pai.controller.fullname" . }}
+        namespace: {{ .Release.Namespace | quote }}
+        path: /validate-quota
+    failurePolicy: Ignore
+    name: validate.quota.pai.kubegems.io
+    rules:
+    - apiGroups:
+        - pai.kubegems.io
+      apiVersions:
+        - "*"
+      operations:
+        - UPDATE
+        - CREATE
+      resources:
+        - jobs
+    sideEffects: None
+  
+{{- end }}

@@ -66,6 +66,7 @@ func (m *ModelsAPI) ListModels(resp http.ResponseWriter, req *http.Request) {
 		WithRating:        request.Query(req, "withRating", true),
 		License:           request.Query(req, "license", ""),
 		Task:              request.Query(req, "task", ""),
+		Recomment:         request.Query(req, "recomment", false),
 	}
 	list, err := m.ModelRepository.List(ctx, kind, listOptions)
 	if err != nil {

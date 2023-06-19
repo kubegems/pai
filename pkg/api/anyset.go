@@ -26,19 +26,19 @@ func (a *API) ListReginTenantCodeSets(resp http.ResponseWriter, req *http.Reques
 	a.ListStorageSet(resp, req, service.StorageSetKindCodeset)
 }
 
-func (a *API) CreateRegionTenantCodeSet(resp http.ResponseWriter, req *http.Request) {
+func (a *API) CreateCodeSet(resp http.ResponseWriter, req *http.Request) {
 	a.ApplyStorageSet(resp, req, service.StorageSetKindCodeset)
 }
 
-func (a *API) UpdateRegionTenantCodeSet(resp http.ResponseWriter, req *http.Request) {
+func (a *API) UpdateCodeSet(resp http.ResponseWriter, req *http.Request) {
 	a.ApplyStorageSet(resp, req, service.StorageSetKindCodeset)
 }
 
-func (a *API) GetRegionTenantCodeSet(resp http.ResponseWriter, req *http.Request) {
+func (a *API) GetCodeSet(resp http.ResponseWriter, req *http.Request) {
 	a.GetStorageSet(resp, req, service.StorageSetKindCodeset)
 }
 
-func (a *API) DeleteRegionTenantCodeSet(resp http.ResponseWriter, req *http.Request) {
+func (a *API) DeleteCodeSet(resp http.ResponseWriter, req *http.Request) {
 	a.DeleteStorageSet(resp, req, service.StorageSetKindCodeset)
 }
 
@@ -52,23 +52,27 @@ func (a *API) GetPublicDataSet(resp http.ResponseWriter, req *http.Request) {
 	a.GetPublicStorageSet(resp, req, service.StorageSetKindDataset)
 }
 
-func (a *API) ListRegionTenantDataSets(resp http.ResponseWriter, req *http.Request) {
+func (a *API) ListDataSets(resp http.ResponseWriter, req *http.Request) {
 	a.ListStorageSet(resp, req, service.StorageSetKindDataset)
 }
 
-func (a *API) CreateRegionTenantDataSet(resp http.ResponseWriter, req *http.Request) {
+func (a *API) CreateDataSet(resp http.ResponseWriter, req *http.Request) {
 	a.ApplyStorageSet(resp, req, service.StorageSetKindDataset)
 }
 
-func (a *API) UpdateRegionTenantDataSet(resp http.ResponseWriter, req *http.Request) {
+func (a *API) UpdateDataSet(resp http.ResponseWriter, req *http.Request) {
 	a.ApplyStorageSet(resp, req, service.StorageSetKindDataset)
 }
 
-func (a *API) GetRegionTenantDataSet(resp http.ResponseWriter, req *http.Request) {
+func (a *API) GetRegionDataSet(resp http.ResponseWriter, req *http.Request) {
 	a.GetStorageSet(resp, req, service.StorageSetKindDataset)
 }
 
-func (a *API) DeleteRegionTenantDataSet(resp http.ResponseWriter, req *http.Request) {
+func (a *API) ReCacheDataSet(resp http.ResponseWriter, req *http.Request) {
+	a.ReCacheStorageSet(resp, req, service.StorageSetKindDataset)
+}
+
+func (a *API) DeleteDataSet(resp http.ResponseWriter, req *http.Request) {
 	a.DeleteStorageSet(resp, req, service.StorageSetKindDataset)
 }
 
@@ -82,23 +86,27 @@ func (a *API) GetPublicModelSet(resp http.ResponseWriter, req *http.Request) {
 	a.GetPublicStorageSet(resp, req, service.StorageSetKindModelset)
 }
 
-func (a *API) ListRegionTenantModelSets(resp http.ResponseWriter, req *http.Request) {
+func (a *API) ListModelSets(resp http.ResponseWriter, req *http.Request) {
 	a.ListStorageSet(resp, req, service.StorageSetKindModelset)
 }
 
-func (a *API) CreateRegionTenantModelSet(resp http.ResponseWriter, req *http.Request) {
+func (a *API) CreateModelSet(resp http.ResponseWriter, req *http.Request) {
 	a.ApplyStorageSet(resp, req, service.StorageSetKindModelset)
 }
 
-func (a *API) UpdateRegionTenantModelSet(resp http.ResponseWriter, req *http.Request) {
+func (a *API) UpdateModelSet(resp http.ResponseWriter, req *http.Request) {
 	a.ApplyStorageSet(resp, req, service.StorageSetKindModelset)
 }
 
-func (a *API) GetRegionTenantModelSet(resp http.ResponseWriter, req *http.Request) {
+func (a *API) GetModelSet(resp http.ResponseWriter, req *http.Request) {
 	a.GetStorageSet(resp, req, service.StorageSetKindModelset)
 }
 
-func (a *API) DeleteRegionTenantModelSet(resp http.ResponseWriter, req *http.Request) {
+func (a *API) ReCacheModelSet(resp http.ResponseWriter, req *http.Request) {
+	a.ReCacheStorageSet(resp, req, service.StorageSetKindModelset)
+}
+
+func (a *API) DeleteModelSet(resp http.ResponseWriter, req *http.Request) {
 	a.DeleteStorageSet(resp, req, service.StorageSetKindModelset)
 }
 
@@ -215,6 +223,18 @@ func (a *API) GetStorageSet(resp http.ResponseWriter, req *http.Request, kind se
 		return
 	}
 	response.OK(resp, ss)
+}
+
+func (a *API) ReCacheStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
+	region, tenant, name := request.Path(req, "region", ""),
+		request.Path(req, "tenant", ""), request.Path(req, string(kind), "")
+	ss := &service.StorageSet{}
+	ss.Region, ss.Tenant, ss.Name, ss.Kind = region, tenant, name, kind
+	if err := a.service.RefreshStorageSetDownloaders(req.Context(), ss); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, "ok")
 }
 
 func (a *API) DeleteStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {

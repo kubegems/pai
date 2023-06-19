@@ -2,6 +2,8 @@ package controller
 
 import (
 	"context"
+	"net"
+	"strconv"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
@@ -13,6 +15,7 @@ import (
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
+	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 	batchv1alpha1 "volcano.sh/apis/pkg/apis/batch/v1alpha1"
 	schedulingv1beta1 "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
 )
@@ -38,6 +41,8 @@ type Options struct {
 	LeaderElection bool            `json:"leaderElection,omitempty" description:"Enabled leader election"`
 	Ingress        *IngressOptions `json:"ingress,omitempty" description:"Ingress config"`
 	Images         *ImagesOptions  `json:"images,omitempty" description:"Images config"`
+	WebhookAddr    string          `json:"webhookAddr,omitempty" description:"The address the webhook endpoint binds to."`
+	EnebleWebhook  bool            `json:"enableWebhook,omitempty" description:"Enable webhook"`
 }
 
 type ImagesOptions struct {
@@ -64,6 +69,7 @@ func NewDefaultOptions() *Options {
 			HuggingFace: "kubegems/huggingface-downloader:latest",
 			Git:         "alpine/git:latest",
 		},
+		WebhookAddr: ":8443",
 	}
 }
 
@@ -71,15 +77,21 @@ func Run(ctx context.Context, options *Options) error {
 	ctrl.SetLogger(liblog.Logger)
 	setupLog := ctrl.Log.WithName("setup")
 
-	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
+	ctrloptions := ctrl.Options{
 		Scheme:                 GetScheme(),
 		MetricsBindAddress:     options.MetricsAddr,
 		HealthProbeBindAddress: options.ProbeAddr,
 		LeaderElection:         options.LeaderElection,
 		LeaderElectionID:       pai.GroupName,
-	})
+	}
+	if options.EnebleWebhook {
+		webhookHost, webhookportstr, _ := net.SplitHostPort(options.WebhookAddr)
+		ctrloptions.Host = webhookHost
+		ctrloptions.Port, _ = strconv.Atoi(webhookportstr)
+	}
+	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrloptions)
 	if err != nil {
-		setupLog.Error(err, "unable to start manager")
+		setupLog.Error(err, "unable to create manager")
 		return err
 	}
 	if err := Setup(ctx, mgr, options); err != nil {
@@ -106,7 +118,12 @@ func Run(ctx context.Context, options *Options) error {
 func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 	cli := mgr.GetClient()
 	juicestorageprovider := NewJuiceFSStorageProvider(cli, StorageJuiceFSNamespace, options.Ingress)
-	reconcilers := []SetupManager{
+
+	dec, err := admission.NewDecoder(cli.Scheme())
+	if err != nil {
+		return err
+	}
+	reconcilers := []SetupController{
 		&StorageSetReconciler{
 			provider:     juicestorageprovider,
 			paiNamespace: options.Namespace,
@@ -114,16 +131,26 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 			images:       options.Images,
 		},
 		&TenantReconciler{provider: juicestorageprovider, Client: cli},
-		NewJobReconciler(cli,
-			&IngressNetworkProvider{Client: cli, Options: options.Ingress},
-			&VolcanoJobProvider{Client: cli, Images: options.Images},
-		),
+		&JobReconciler{
+			Client:          cli,
+			NetworkProvider: &IngressNetworkProvider{Client: cli, Options: options.Ingress},
+			JobProvider:     &VolcanoJobProvider{Client: cli, Images: options.Images},
+		},
 		&QueueReconciler{Client: cli},
 		&SkuReconciler{Client: cli},
+		&QuotaReconciler{Client: cli, AdminssionDec: dec},
+		&NodeReconciler{Client: cli},
 	}
 	for _, r := range reconcilers {
-		if err := r.SetupWithManager(mgr); err != nil {
+		if err := r.SetupController(ctx, mgr); err != nil {
 			return err
+		}
+		if options.EnebleWebhook {
+			if sethook, ok := r.(SetupWebhook); ok {
+				if err := sethook.SetupWebhook(ctx, mgr); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil

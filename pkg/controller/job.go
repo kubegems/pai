@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"sync"
 	"time"
 
 	"github.com/containers/image/v5/docker/reference"
@@ -35,25 +34,9 @@ type JobReconciler struct {
 	Client          client.Client
 	NetworkProvider NetworkProvider
 	JobProvider     JobProvider
-
-	mu        sync.Mutex
-	ttlstates map[string]jobttlstate
 }
 
-func NewJobReconciler(
-	client client.Client,
-	networkProvider NetworkProvider,
-	jobProvider JobProvider,
-) *JobReconciler {
-	return &JobReconciler{
-		Client:          client,
-		NetworkProvider: networkProvider,
-		JobProvider:     jobProvider,
-		ttlstates:       map[string]jobttlstate{},
-	}
-}
-
-func (r *JobReconciler) SetupWithManager(mgr ctrl.Manager) error {
+func (r *JobReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Job{}).
 		Watches(&source.Kind{Type: &corev1.Pod{}}, r.StartedEventHandler()).

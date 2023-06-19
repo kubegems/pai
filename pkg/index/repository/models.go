@@ -79,6 +79,7 @@ type ModelListOptions struct {
 	License      string
 	Framework    string
 	Task         string
+	Recomment    bool
 	WithRating   bool
 	WithDisabled bool
 	WithVersions bool
@@ -106,6 +107,9 @@ func (o *ModelListOptions) ToConditionAndFindOptions() (interface{}, *options.Fi
 	}
 	if !o.WithDisabled {
 		cond["enabled"] = true
+	}
+	if o.Recomment {
+		cond["recomment"] = bson.M{"$gt": 0}
 	}
 	sort := bson.D{}
 

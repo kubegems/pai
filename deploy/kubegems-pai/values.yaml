@@ -194,6 +194,7 @@ controller:
     name: ""
   containerPorts:
     http: 8080
+    webhook: 8443
   extraArgs: {}
   # @title Ingress 配置
   # @hidden controller.enabled=false
@@ -230,3 +231,10 @@ controller:
   # @title 节点选择器
   # @hidden controller.enabled=false
   nodeSelector: {}
+  service:
+    type: ClusterIP
+    ports:
+      webhook: 443
+      http: 80
+  webhook:
+    enabled: true

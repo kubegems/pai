@@ -55,5 +55,9 @@ func init() {
 		&JobList{},
 		&Queue{},
 		&QueueList{},
+		&Node{},
+		&NodeList{},
+		&Quota{},
+		&QuotaList{},
 	)
 }

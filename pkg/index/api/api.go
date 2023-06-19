@@ -111,6 +111,7 @@ func (m *ModelsAPI) RegisterRoute(rg *route.Group) {
 							route.QueryParameter("tags", "filter models contains all tags").Optional(),
 							route.QueryParameter("task", "task").Optional(),
 							route.QueryParameter("framework", "framework").Optional(),
+							route.QueryParameter("recomment", "is recomment").Optional(),
 							route.QueryParameter("sort",
 								`sort string, eg: "-name,-creationtime",
 									 "name,-creationtime"the '-' prefix means descending,otherwise ascending"`,

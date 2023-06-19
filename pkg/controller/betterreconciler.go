@@ -14,8 +14,12 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
-type SetupManager interface {
-	SetupWithManager(mgr ctrl.Manager) error
+type SetupController interface {
+	SetupController(ctx context.Context, mgr ctrl.Manager) error
+}
+
+type SetupWebhook interface {
+	SetupWebhook(ctx context.Context, mgr ctrl.Manager) error
 }
 
 type BetterReconciler[T client.Object] interface {

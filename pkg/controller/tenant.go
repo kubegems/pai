@@ -17,7 +17,7 @@ type TenantReconciler struct {
 	Client   client.Client
 }
 
-func (r *TenantReconciler) SetupWithManager(mgr ctrl.Manager) error {
+func (r *TenantReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Tenant{}).
 		Complete(

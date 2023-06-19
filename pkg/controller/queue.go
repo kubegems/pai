@@ -16,7 +16,7 @@ type QueueReconciler struct {
 	Client client.Client
 }
 
-func (r *QueueReconciler) SetupWithManager(mgr ctrl.Manager) error {
+func (r *QueueReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Queue{}).
 		Complete(

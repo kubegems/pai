@@ -29,7 +29,7 @@ type StorageSetReconciler struct {
 	Client       client.Client
 }
 
-func (r *StorageSetReconciler) SetupWithManager(mgr ctrl.Manager) error {
+func (r *StorageSetReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.StorageSet{}).
 		Watches(&source.Kind{Type: &paiv1beta1.Tenant{}}, UpdateStorageSetOnTenantUpdate(mgr.GetClient())).

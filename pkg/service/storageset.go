@@ -10,6 +10,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
+	"k8s.io/apimachinery/pkg/types"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -260,6 +261,23 @@ func (m *CoreService) ApplyStorageSet(ctx context.Context, ss *StorageSet) error
 		return err
 	}
 	return applyPaiStorageSet(ctx, m, ss)
+}
+
+func (m *CoreService) RefreshStorageSetDownloaders(ctx context.Context, ss *StorageSet) error {
+	cli, err := m.c.ClientOf(ss.Region)
+	if err != nil {
+		return err
+	}
+	storageset := &paiv1beta1.StorageSet{ObjectMeta: metav1.ObjectMeta{
+		Name:      ss.ObjectName(),
+		Namespace: m.options.Namespace,
+	}}
+	// clean downloaderStates
+	patch := client.RawPatch(
+		types.MergePatchType,
+		[]byte(`{"status":{"downloaderStates":null}}`),
+	)
+	return cli.Status().Patch(ctx, storageset, patch)
 }
 
 func (m *CoreService) DeleteStorageSet(ctx context.Context, ss *StorageSet) error {

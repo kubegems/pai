@@ -72,6 +72,10 @@ Return the proper image name
 {{- end -}}
 {{- end -}}
 
+{{- define "kubegems-pai.controller.webhook.fullname" -}}
+{{- printf "%s" (include "kubegems-pai.controller.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
 {{- define "kubegems-pai.controller.image" -}}
 {{ include "kubegems-pai.images.image" (dict "imageRoot" .Values.controller.image "global" .Values.global "root" .) }}
 {{- end -}}

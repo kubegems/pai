@@ -78,6 +78,10 @@ spec:
             - controller
             - --leaderelection
             - --probeaddr=:{{ .Values.controller.containerPorts.http }}
+            {{- if .Values.controller.webhook.enabled }}
+            - --enablewebhook
+            - --webhookaddr=:{{- .Values.controller.containerPorts.webhook }}
+            {{- end }}
             {{- if and .Values.controller.metrics .Values.controller.metrics.enabled }}
             - --metricsaddr=:{{- .Values.controller.metrics.service.port }}
             {{- end }}
@@ -115,6 +119,11 @@ spec:
             - name: http
               containerPort: {{ .Values.controller.containerPorts.http }}
               protocol: TCP
+            {{- if .Values.controller.webhook.enabled }}
+            - name: webhook
+              containerPort: {{ .Values.controller.containerPorts.webhook }}
+              protocol: TCP
+            {{- end }}
             {{- if and .Values.controller.metrics .Values.controller.metrics.enabled }}
             - name: metrics
               containerPort: {{ .Values.controller.metrics.service.port }}
@@ -147,14 +156,27 @@ spec:
           {{- if .Values.controller.lifecycleHooks }}
           lifecycle: {{- include "common.tplvalues.render" (dict "value" .Values.controller.lifecycleHooks "context" $) | nindent 12 }}
           {{- end }}
+          volumeMounts:
+          {{- if .Values.controller.webhook.enabled }}
+            - name: certs
+              mountPath: /tmp/k8s-webhook-server/serving-certs
+              readOnly: true
+          {{- end }}
           {{- if .Values.controller.extraVolumeMounts }}
-          volumeMounts: {{- include "common.tplvalues.render" (dict "value" .Values.controller.extraVolumeMounts "context" $) | nindent 12 }}
+          {{- include "common.tplvalues.render" (dict "value" .Values.controller.extraVolumeMounts "context" $) | nindent 12 }}
           {{- end }}
         {{- if .Values.controller.sidecars }}
         {{- include "common.tplvalues.render" ( dict "value" .Values.controller.sidecars "context" $) | nindent 8 }}
         {{- end }}
+      volumes:
+        {{- if .Values.controller.webhook.enabled }}
+        - name: certs
+          secret:
+            secretName: {{ include "kubegems-pai.controller.fullname" .}}
+            defaultMode: 420
+        {{- end }}
         {{- if .Values.controller.extraVolumes }}
-        volumes: {{- include "common.tplvalues.render" (dict "value" .Values.controller.extraVolumes "context" $) | nindent 8 }}
+        {{- include "common.tplvalues.render" (dict "value" .Values.controller.extraVolumes "context" $) | nindent 8 }}
         {{- end }}
 
 {{- end -}}
