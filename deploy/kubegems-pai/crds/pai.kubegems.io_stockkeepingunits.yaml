@@ -18,8 +18,8 @@ spec:
   scope: Namespaced
   versions:
   - additionalPrinterColumns:
-    - jsonPath: .status.soldOut
-      name: SoldOut
+    - jsonPath: .status.available
+      name: Available
       type: string
     name: v1beta1
     schema:
@@ -54,6 +54,12 @@ spec:
                       additionalProperties:
                         type: string
                       type: object
+                    limit:
+                      anyOf:
+                      - type: integer
+                      - type: string
+                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                      x-kubernetes-int-or-string: true
                     name:
                       description: ResourceName is the name identifying various resources
                         in a ResourceList.
@@ -64,15 +70,49 @@ spec:
                       - type: string
                       pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                       x-kubernetes-int-or-string: true
+                    request:
+                      anyOf:
+                      - type: integer
+                      - type: string
+                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                      x-kubernetes-int-or-string: true
                   type: object
                 type: array
             type: object
           status:
             properties:
-              soldOut:
+              available:
                 type: boolean
+              conditions:
+                items:
+                  properties:
+                    details:
+                      items:
+                        properties:
+                          nodeName:
+                            type: string
+                          reason:
+                            type: string
+                          value:
+                            type: string
+                        type: object
+                      type: array
+                    lastTransitionTime:
+                      format: date-time
+                      type: string
+                    reason:
+                      type: string
+                    status:
+                      type: string
+                    type:
+                      type: string
+                  required:
+                  - status
+                  - type
+                  type: object
+                type: array
             required:
-            - soldOut
+            - available
             type: object
         type: object
     served: true

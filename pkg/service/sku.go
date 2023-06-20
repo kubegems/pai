@@ -65,7 +65,7 @@ func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
 		s.Resources = append(s.Resources, SKUResource{
 			ResourceName:     resource.Name,
 			Labels:           resource.Labels,
-			ResourceQuantity: resource.Quantity,
+			ResourceQuantity: resource.Limit,
 			Name: func() string {
 				if annotations := resource.Annotations; annotations != nil {
 					return annotations[AnnotationProductName]
@@ -79,7 +79,7 @@ func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
 			_ = json.Unmarshal([]byte(configstr), &s.Config)
 		}
 	}
-	s.SoldOut = paisku.Status.SoldOut
+	s.SoldOut = !paisku.Status.Available
 	s.Config.Price = float32(paisku.Spec.Price) / float32(SKUPricePrecision)
 }
 
@@ -89,9 +89,9 @@ func (r SKUResources) PaiSKUResource() []paiv1beta1.StockKeepingUnitResource {
 	skus := make([]paiv1beta1.StockKeepingUnitResource, 0, len(r))
 	for _, resource := range r {
 		skus = append(skus, paiv1beta1.StockKeepingUnitResource{
-			Name:     resource.ResourceName,
-			Quantity: resource.ResourceQuantity,
-			Labels:   resource.Labels,
+			Name:   resource.ResourceName,
+			Limit:  resource.ResourceQuantity,
+			Labels: resource.Labels,
 			Annotations: map[string]string{
 				AnnotationProductName: resource.Name,
 			},

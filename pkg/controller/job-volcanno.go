@@ -466,8 +466,9 @@ func (r *VolcanoJobProvider) applySku(ctx context.Context,
 		if container.Resources.Limits == nil {
 			container.Resources.Limits = corev1.ResourceList{}
 		}
-		container.Resources.Limits[v1.ResourceName(resource.Name)] = resource.Quantity
-		container.Resources.Requests[v1.ResourceName(resource.Name)] = resource.Quantity
+		container.Resources.Limits[v1.ResourceName(resource.Name)] = resource.Limit
+		container.Resources.Requests[v1.ResourceName(resource.Name)] = resource.Request
+
 		task.Template.Spec.NodeSelector = pai.MergeMap(task.Template.Spec.NodeSelector, resource.Labels)
 	}
 	return nil

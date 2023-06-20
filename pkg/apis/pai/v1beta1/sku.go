@@ -9,7 +9,7 @@ import (
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:scope=Namespaced,shortName=sku
 // +kubebuilder:subresource:status
-// +kubebuilder:printcolumn:name="SoldOut",type="string",JSONPath=".status.soldOut"
+// +kubebuilder:printcolumn:name="Available",type="string",JSONPath=".status.available"
 type StockKeepingUnit struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
@@ -27,14 +27,44 @@ type StockKeepingUnitSpec struct {
 
 type StockKeepingUnitResource struct {
 	Name        corev1.ResourceName `json:"name,omitempty"` // e.g. "cpu", "memory" resource name
-	Quantity    resource.Quantity   `json:"quantity,omitempty"`
+	Request     resource.Quantity   `json:"request,omitempty"`
+	Limit       resource.Quantity   `json:"limit,omitempty"`
+	Quantity    resource.Quantity   `json:"quantity,omitempty"`    // Deprecated: use Limit instead
 	Labels      map[string]string   `json:"labels,omitempty"`      // node labels to match
 	Annotations map[string]string   `json:"annotations,omitempty"` // anonoations to describe the resource
 }
 
 type StockKeepingUnitStatus struct {
-	SoldOut bool `json:"soldOut"`
+	Conditions []StockKeepingUnitCondition `json:"conditions,omitempty"`
+	Available  bool                        `json:"available"`
 }
+
+type StockKeepingUnitConditionType string
+
+const (
+	StockKeepingUnitConditionTypeAvailable StockKeepingUnitConditionType = "Available"
+)
+
+type StockKeepingUnitCondition struct {
+	Type               StockKeepingUnitConditionType `json:"type"`
+	Status             corev1.ConditionStatus        `json:"status"`
+	LastTransitionTime metav1.Time                   `json:"lastTransitionTime,omitempty"`
+	Reason             string                        `json:"reason,omitempty"`
+	Details            []SkuMatchDetail              `json:"details,omitempty"`
+}
+
+type SkuMatchDetail struct {
+	NodeName string         `json:"nodeName,omitempty"`
+	Reason   SkuMatchReason `json:"reason,omitempty"`
+	Value    string         `json:"value,omitempty"`
+}
+
+type SkuMatchReason string
+
+const (
+	ReasonLabelNotMatch        SkuMatchReason = "labels not match"
+	ReasonInsufficientResource SkuMatchReason = "insufficient resource"
+)
 
 // +kubebuilder:object:root=true
 type StockKeepingUnitList struct {

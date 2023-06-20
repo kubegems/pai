@@ -2,8 +2,15 @@ package controller
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
+	"golang.org/x/exp/slices"
+	"gopkg.in/inf.v0"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -14,7 +21,8 @@ import (
 )
 
 type SkuReconciler struct {
-	Client client.Client
+	Client            client.Client
+	RequestPercentage int
 }
 
 func (r *SkuReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
@@ -47,11 +55,46 @@ func (r *SkuReconciler) TriggerByNodeMatchedChange() handler.EventHandler {
 }
 
 func (r *SkuReconciler) Sync(ctx context.Context, obj *paiv1beta1.StockKeepingUnit) error {
-	// check sold out
-	if err := r.checkSoldOut(ctx, obj); err != nil {
+	if changed, err := r.defaultSpec(ctx, obj); err != nil || changed {
+		return err
+	}
+	// check available
+	if err := r.checkAvailable(ctx, obj); err != nil {
 		return err
 	}
 	return nil
+}
+
+func (r *SkuReconciler) defaultSpec(ctx context.Context, obj *paiv1beta1.StockKeepingUnit) (bool, error) {
+	original := obj.DeepCopy()
+	for i := range obj.Spec.Resources {
+		item := &obj.Spec.Resources[i]
+		// back compatible
+		if item.Limit.IsZero() && !item.Quantity.IsZero() {
+			item.Limit = item.Quantity.DeepCopy()
+		}
+		if item.Request.IsZero() {
+			item.Request = item.Limit.DeepCopy()
+		}
+		// if request percentage is set use it to calculate request
+		if item.Name == corev1.ResourceCPU || item.Name == corev1.ResourceMemory {
+			if mult := r.RequestPercentage; mult > 0 {
+				item.Request = calcRequest(item.Limit, mult)
+			}
+		}
+	}
+	if equality.Semantic.DeepEqual(original, obj) {
+		return false, nil
+	}
+	return true, r.Client.Update(ctx, obj)
+}
+
+// calcRequest returns the request = limit * percentage / 100 in quantity format
+func calcRequest(limit resource.Quantity, percentage int) resource.Quantity {
+	request := limit.DeepCopy()
+	request.AsDec().Mul(request.AsDec(), inf.NewDec(int64(percentage), 2))
+	request.RoundUp(resource.Milli) // remove string cache
+	return request
 }
 
 func SKUMatchNodeLabels(sku paiv1beta1.StockKeepingUnit, node *paiv1beta1.Node) bool {
@@ -63,36 +106,109 @@ func SKUMatchNodeLabels(sku paiv1beta1.StockKeepingUnit, node *paiv1beta1.Node) 
 	return true
 }
 
-func SKUMatch(sku *paiv1beta1.StockKeepingUnit, node paiv1beta1.Node) bool {
+func SKUMatch(sku *paiv1beta1.StockKeepingUnit, node paiv1beta1.Node) (*paiv1beta1.SkuMatchDetail, bool) {
 	for _, item := range sku.Spec.Resources {
-		if !labels.Set(item.Labels).AsSelector().Matches(labels.Set(node.Status.Labels)) {
-			return false
+		labelsel := labels.Set(item.Labels).AsSelector()
+		if !labelsel.Matches(labels.Set(node.Status.Labels)) {
+			return &paiv1beta1.SkuMatchDetail{
+				NodeName: node.Name,
+				Reason:   paiv1beta1.ReasonLabelNotMatch,
+				Value:    fmt.Sprintf("dose't match [%s]", labelsel.String()),
+			}, false
 		}
-		capacity, requests := node.Status.Resource.Capacity, node.Status.Resource.Requests
-		free := capacity.Name(item.Name, resource.DecimalSI)
-		free.Sub(*requests.Name(item.Name, resource.DecimalSI))
-		if free.Cmp(item.Quantity) < 0 {
-			return false
+		resourceName, require := corev1.ResourceName(item.Name), item.Limit
+		free := node.Status.Resource.Capacity.Name(resourceName, resource.DecimalSI)
+		free.Sub(*node.Status.Resource.Requests.Name(resourceName, resource.DecimalSI))
+		if free.Cmp(require) < 0 {
+			return &paiv1beta1.SkuMatchDetail{
+				NodeName: node.Name,
+				Reason:   paiv1beta1.ReasonInsufficientResource,
+				Value:    fmt.Sprintf("%s required %s but available %s", resourceName, require.String(), free.String()),
+			}, false
 		}
 	}
-	return true
+	return nil, true
 }
 
-func (r *SkuReconciler) checkSoldOut(ctx context.Context, obj *paiv1beta1.StockKeepingUnit) error {
+func (r *SkuReconciler) checkAvailable(ctx context.Context, obj *paiv1beta1.StockKeepingUnit) error {
 	nodelist := &paiv1beta1.NodeList{}
 	if err := r.Client.List(ctx, nodelist); err != nil {
 		return err
 	}
+	// sort by node name
+	slices.SortFunc(nodelist.Items, func(i, j paiv1beta1.Node) bool {
+		return strings.Compare(i.Name, j.Name) < 0
+	})
+	details := []paiv1beta1.SkuMatchDetail{}
 	for _, node := range nodelist.Items {
-		if SKUMatch(obj, node) {
-			obj.Status.SoldOut = false
+		detail, ok := SKUMatch(obj, node)
+		if ok {
+			UpdateSKUCondition(obj, paiv1beta1.StockKeepingUnitCondition{
+				Type:    paiv1beta1.StockKeepingUnitConditionTypeAvailable,
+				Status:  corev1.ConditionTrue,
+				Reason:  "",
+				Details: nil,
+			})
+			obj.Status.Available = true
 			return nil
 		}
+		details = append(details, *detail)
 	}
-	obj.Status.SoldOut = true
+	obj.Status.Available = false
+	UpdateSKUCondition(obj, paiv1beta1.StockKeepingUnitCondition{
+		Type:   paiv1beta1.StockKeepingUnitConditionTypeAvailable,
+		Status: corev1.ConditionFalse,
+		Reason: func() string {
+			kindcount := map[paiv1beta1.SkuMatchReason]int{}
+			for _, detail := range details {
+				if count, ok := kindcount[detail.Reason]; ok {
+					kindcount[detail.Reason] = count + 1
+				} else {
+					kindcount[detail.Reason] = 1
+				}
+			}
+			msgs := []string{}
+			for kind, count := range kindcount {
+				msgs = append(msgs, fmt.Sprintf("%d node(s) has %s", count, kind))
+			}
+			return strings.Join(msgs, ",")
+		}(),
+		Details: details,
+	})
 	return nil
 }
 
 func (r *SkuReconciler) Remove(ctx context.Context, obj *paiv1beta1.StockKeepingUnit) error {
 	return nil
+}
+
+func GetSKUCondition(
+	status *paiv1beta1.StockKeepingUnitStatus, conditionType paiv1beta1.StockKeepingUnitConditionType,
+) (int, *paiv1beta1.StockKeepingUnitCondition) {
+	if status == nil {
+		return -1, nil
+	}
+	for i, condition := range status.Conditions {
+		if condition.Type == conditionType {
+			return i, &condition
+		}
+	}
+	return -1, nil
+}
+
+func UpdateSKUCondition(task *paiv1beta1.StockKeepingUnit, condition paiv1beta1.StockKeepingUnitCondition) {
+	status := &task.Status
+	index, oldcond := GetSKUCondition(status, condition.Type)
+	now := metav1.Now()
+	if oldcond == nil {
+		condition.LastTransitionTime = now
+		status.Conditions = append(status.Conditions, condition)
+	} else {
+		if oldcond.Status != condition.Status {
+			condition.LastTransitionTime = now
+		} else {
+			condition.LastTransitionTime = oldcond.LastTransitionTime
+		}
+		status.Conditions[index] = condition
+	}
 }

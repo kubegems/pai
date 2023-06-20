@@ -33,16 +33,18 @@ func GetScheme() *runtime.Scheme {
 	return scheme
 }
 
+// nolint lll
 type Options struct {
-	MetricsAddr    string          `json:"metricsAddr,omitempty" description:"The address the metric endpoint binds to."`
-	ProbeAddr      string          `json:"probeAddr,omitempty" description:"The address the probe endpoint binds to."`
-	Namespace      string          `json:"namespace,omitempty" description:"Current namespace."`
-	Concurrent     int             `json:"concurrent,omitempty" description:"The number of concurrent workers to run."`
-	LeaderElection bool            `json:"leaderElection,omitempty" description:"Enabled leader election"`
-	Ingress        *IngressOptions `json:"ingress,omitempty" description:"Ingress config"`
-	Images         *ImagesOptions  `json:"images,omitempty" description:"Images config"`
-	WebhookAddr    string          `json:"webhookAddr,omitempty" description:"The address the webhook endpoint binds to."`
-	EnebleWebhook  bool            `json:"enableWebhook,omitempty" description:"Enable webhook"`
+	MetricsAddr       string          `json:"metricsAddr,omitempty" description:"The address the metric endpoint binds to."`
+	ProbeAddr         string          `json:"probeAddr,omitempty" description:"The address the probe endpoint binds to."`
+	Namespace         string          `json:"namespace,omitempty" description:"Current namespace."`
+	Concurrent        int             `json:"concurrent,omitempty" description:"The number of concurrent workers to run."`
+	LeaderElection    bool            `json:"leaderElection,omitempty" description:"Enabled leader election"`
+	Ingress           *IngressOptions `json:"ingress,omitempty" description:"Ingress config"`
+	Images            *ImagesOptions  `json:"images,omitempty" description:"Images config"`
+	WebhookAddr       string          `json:"webhookAddr,omitempty" description:"The address the webhook endpoint binds to."`
+	EnebleWebhook     bool            `json:"enableWebhook,omitempty" description:"Enable webhook"`
+	RequestPercentage int             `json:"requestPercentage,omitempty" description:"The percentage of requests to be intercepted by the webhook"`
 }
 
 type ImagesOptions struct {
@@ -69,7 +71,8 @@ func NewDefaultOptions() *Options {
 			HuggingFace: "kubegems/huggingface-downloader:latest",
 			Git:         "alpine/git:latest",
 		},
-		WebhookAddr: ":8443",
+		WebhookAddr:       ":8443",
+		RequestPercentage: 80,
 	}
 }
 
@@ -137,7 +140,7 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 			JobProvider:     &VolcanoJobProvider{Client: cli, Images: options.Images},
 		},
 		&QueueReconciler{Client: cli},
-		&SkuReconciler{Client: cli},
+		&SkuReconciler{Client: cli, RequestPercentage: options.RequestPercentage},
 		&QuotaReconciler{Client: cli, AdminssionDec: dec},
 		&NodeReconciler{Client: cli},
 	}
