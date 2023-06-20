@@ -244,10 +244,10 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 		consolePathRegexp := fmt.Sprintf(
 			`/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|\w+\.json|users|buckets(/%s(/.*)?)?)$`, ssname)
 		s3path := "/" + ssname
-		if isPublic {
-			consolePathRegexp = `/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|\w+\.json|users|buckets(/.*)?)$`
-			s3path = "/"
-		}
+		// if isPublic {
+			// consolePathRegexp = `/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|\w+\.json|users|buckets(/.*)?)$`
+			// s3path = "/"
+		// }
 		if ingress.Spec.IngressClassName == nil && basesetting.IngressClassName != "" {
 			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
 		}

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -100,7 +99,16 @@ func (s StorageSet) ObjectName() string {
 
 func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 	s.Base.To(paiss)
-	paiss.Name, paiss.Namespace = s.ObjectName(), ns
+	annotations := paiss.GetAnnotations()
+	if annotations == nil {
+		annotations = map[string]string{}
+	}
+	newname := s.ObjectName()
+	if newname != paiss.Name {
+		annotations[pai.AnnotationOriginalName] = s.Name
+	}
+	paiss.SetAnnotations(annotations)
+	paiss.Name, paiss.Namespace = newname, ns
 	if s.Kind == StorageSetKindCodeset {
 		paiss.Spec.Kind = paiv1beta1.StorageProviderKindGit
 	} else {
@@ -141,7 +149,6 @@ func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 		s.Kind = StorageSetKind(paiss.Labels[pai.LabelStorageSetKind])
 		s.Public, _ = strconv.ParseBool(paiss.Labels[pai.LabelShared])
 	}
-	s.Name = SplitStorageSetName(string(s.Kind), s.Tenant, paiss.Name)
 	s.Labels = paiss.Labels
 	s.Annotations = paiss.Annotations
 	s.Config = StorageSetConfig(paiss.Spec.Config)
@@ -242,7 +249,7 @@ func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet) error {
 			Namespace: m.options.Namespace,
 		},
 	}
-	if err := client.IgnoreNotFound(cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset)); err != nil {
+	if err := cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset); err != nil {
 		return err
 	}
 	ss.From(storageset)
@@ -342,11 +349,7 @@ func removePaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) er
 }
 
 func GenerateStorageSetName(kind, tenant, name string) string {
-	return fmt.Sprintf("%s-%s-%s", kind, tenant, name)
-}
-
-func SplitStorageSetName(kind, tenant, fullname string) string {
-	return strings.TrimPrefix(fullname, fmt.Sprintf("%s-%s-", kind, tenant))
+	return EncodeToK8sName(fmt.Sprintf("%s-%s-%s", kind, tenant, name))
 }
 
 // make sure virtual tenant exists on region,we need tenant cr to set up storage gateway

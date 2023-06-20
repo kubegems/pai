@@ -184,10 +184,10 @@ func GenerateDownloaderPodName(ssname string, downloader *paiv1beta1.StorageDown
 	kind := strings.ToLower(string(downloader.Kind))
 	name := strings.ToLower(downloader.Name)
 	fullname := fmt.Sprintf("dl-%s-%s-%s", ssname, kind, name)
-	return hashShortName(fullname)
+	return LimitNameLen(fullname)
 }
 
-func hashShortName(name string) string {
+func LimitNameLen(name string) string {
 	const hashlen, maxlen = 6, 63
 	if len(name) <= maxlen {
 		return name

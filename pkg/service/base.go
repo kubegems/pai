@@ -5,14 +5,16 @@ import (
 	"reflect"
 	"strings"
 	"time"
+	"unicode"
 
 	"kubegems.io/pai/pkg/apis/pai"
+	"kubegems.io/pai/pkg/controller"
 	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 type Base struct {
-	Name        string            `json:"name" validate:"required,gt=1,lt=20,hostname_rfc1123"`
+	Name        string            `json:"name"`
 	Creator     string            `json:"creator"`
 	Description string            `json:"description"`
 	CreatedAt   time.Time         `json:"createdAt"`
@@ -38,7 +40,7 @@ func (b *Base) GetCreator() string {
 }
 
 func (b *Base) From(metadata client.Object) {
-	b.Name = metadata.GetName()
+	b.Name = DecodeNameFromK8s(metadata)
 	b.CreatedAt = metadata.GetCreationTimestamp().Time
 	b.UpdatedAt = metadata.GetCreationTimestamp().Time
 	b.Labels = metadata.GetLabels()
@@ -46,9 +48,6 @@ func (b *Base) From(metadata client.Object) {
 	if annotations := metadata.GetAnnotations(); annotations != nil {
 		b.Description = annotations[pai.AnnotationDescription]
 		b.Creator = annotations[pai.AnnotationCreator]
-		if originalname := annotations[pai.AnnotationOriginalName]; originalname != "" {
-			b.Name = originalname
-		}
 		if updatetime := annotations[pai.AnnotationUpdateTime]; updatetime != "" {
 			uptim, err := time.Parse(time.RFC3339, updatetime)
 			if err == nil {
@@ -58,12 +57,62 @@ func (b *Base) From(metadata client.Object) {
 	}
 }
 
-func encodeToK8sName(in string) string {
-	return strings.ToLower(in)
+// EncodeToK8sName encode a raw name to a k8s name, it escapes all illegal characters and limit the length to 63
+// k8s name rule: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+func EncodeToK8sName(in string) string {
+	return controller.LimitNameLen(ToRFC1123(in))
+}
+
+func EncodeNameToObj(b client.Object, name string) {
+	if name == "" {
+		name = b.GetName()
+	}
+	annotations := b.GetAnnotations()
+	if annotations == nil {
+		annotations = map[string]string{}
+	}
+	encodename := EncodeToK8sName(name)
+	if encodename != name {
+		annotations[pai.AnnotationOriginalName] = encodename
+	}
+	b.SetName(encodename)
+}
+
+func DecodeNameFromK8s(obj client.Object) string {
+	if annotations := obj.GetAnnotations(); annotations != nil {
+		if originalname := annotations[pai.AnnotationOriginalName]; originalname != "" {
+			return originalname
+		}
+	}
+	return obj.GetName()
+}
+
+// Most resource types require a name that can be used as a DNS subdomain name as defined in RFC 1123.
+// This means the name must:
+// - contain no more than 253 characters
+// - contain only lowercase alphanumeric characters, '-' or '.'
+// - start with an alphanumeric character
+// - end with an alphanumeric character
+func ToRFC1123(s string) string {
+	// replace all non-alphanumeric characters with '-'
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsLower(r) || unicode.IsDigit(r) || r == '-' || r == '.' {
+			return r
+		}
+		if unicode.IsUpper(r) {
+			return unicode.ToLower(r)
+		}
+		return '-'
+	}, s)
+	// remove leading and trailing non-alphanumeric characters
+	s = strings.TrimFunc(s, func(r rune) bool {
+		return !unicode.IsLower(r) && !unicode.IsDigit(r)
+	})
+	return s
 }
 
 func (b Base) ObjectName() string {
-	return encodeToK8sName(b.Name)
+	return EncodeToK8sName(b.Name)
 }
 
 func (b *Base) To(obj client.Object) {

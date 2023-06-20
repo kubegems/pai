@@ -377,7 +377,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 							).
 							Response([]DataSet{}).
 							Paged(),
-						route.GET("/{dataset}").Doc("get dataset").
+						route.GET("/{dataset}*").Doc("get dataset").
 							To(a.GetRegionDataSet).
 							Response(DataSet{}).
 							Parameters(
@@ -387,17 +387,17 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Response(DataSet{}).
 							Parameters(
 								route.BodyParameter("dataset", DataSet{})),
-						route.PUT("/{dataset}").Doc("update dataset").
+						route.PUT("/{dataset}*").Doc("update dataset").
 							To(a.UpdateDataSet).
 							Response(DataSet{}).
 							Parameters(
 								route.PathParameter("dataset", "dataset name"),
 								route.BodyParameter("dataset", DataSet{})),
-						route.DELETE("/{dataset}").Doc("delete dataset").
+						route.DELETE("/{dataset}*").Doc("delete dataset").
 							To(a.DeleteDataSet).
 							Parameters(
 								route.PathParameter("dataset", "dataset name")),
-						route.POST("/{dataset}:recache").Doc("recache dataset").
+						route.POST("/{dataset}*:recache").Doc("recache dataset").
 							To(a.ReCacheDataSet).
 							Parameters(
 								route.PathParameter("dataset", "dataset name")),
@@ -412,7 +412,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 							).
 							Paged().
 							Response([]ModelSet{}),
-						route.GET("/{modelset}").Doc("get modelset").
+						route.GET("/{modelset}*").Doc("get modelset").
 							To(a.GetModelSet).
 							Parameters(
 								route.PathParameter("modelset", "modelset name")).
@@ -422,17 +422,17 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Parameters(
 								route.BodyParameter("modelset", ModelSet{})).
 							Response(ModelSet{}),
-						route.PUT("/{modelset}").Doc("update modelset").
+						route.PUT("/{modelset}*").Doc("update modelset").
 							To(a.UpdateModelSet).
 							Parameters(
 								route.PathParameter("modelset", "modelset name"),
 								route.BodyParameter("modelset", ModelSet{})).
 							Response(ModelSet{}),
-						route.DELETE("/{modelset}").Doc("delete modelset").
+						route.DELETE("/{modelset}*").Doc("delete modelset").
 							To(a.DeleteModelSet).
 							Parameters(
 								route.PathParameter("modelset", "modelset name")),
-						route.POST("/{modelset}:recache").Doc("recache modelset").
+						route.POST("/{modelset}*:recache").Doc("recache modelset").
 							To(a.ReCacheModelSet).
 							Parameters(
 								route.PathParameter("modelset", "modelset name")),

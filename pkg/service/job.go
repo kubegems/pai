@@ -62,7 +62,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 				roles = append(roles, paiv1beta1.JobRole{
 					Name:                 r.Name,
 					Replicas:             r.Replicas,
-					StockKeepingUnitName: encodeToK8sName(r.SKU),
+					StockKeepingUnitName: EncodeToK8sName(r.SKU),
 					Image:                r.Image,
 					Command:              r.Command,
 					NodeSelector:         r.NodeSelector,
@@ -94,9 +94,13 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 								v.Source = j.Tenant
 							}
 							mounts = append(mounts, paiv1beta1.StorageSetMount{
-								Annotations: map[string]string{LabelMountSource: string(v.Source)},
-								Name:        GenerateStorageSetName(string(v.Kind), v.Source, v.Name),
-								Path:        v.TargetPath,
+								Annotations: map[string]string{
+									LabelMountSource:           string(v.Source),
+									pai.LabelStorageSetKind:    string(v.Kind),
+									pai.AnnotationOriginalName: v.Name,
+								},
+								Name: GenerateStorageSetName(string(v.Kind), v.Source, v.Name),
+								Path: v.TargetPath,
 							})
 						}
 						return mounts
@@ -193,16 +197,26 @@ type VolumeMountSet struct {
 }
 
 func (v *VolumeMountSet) From(mount paiv1beta1.StorageSetMount, tenant string) {
-	name, kind := mount.Name, ""
+	name, kind := "", ""
 	source := tenant
 	if ano := mount.Annotations; ano != nil {
 		if s := ano[LabelMountSource]; s != "" {
 			source = s
 		}
+		if rawname := ano[pai.AnnotationOriginalName]; rawname != "" {
+			name = rawname
+		}
+		if kind = ano[pai.LabelStorageSetKind]; kind != "" {
+			kind = string(StorageSetKind(kind))
+		}
 	}
-	if i := strings.IndexRune(mount.Name, '-'); i != -1 {
-		kind = mount.Name[:i]
-		name = SplitStorageSetName(kind, source, name)
+	// back compatible
+	if name == "" {
+		name = mount.Name
+		if i := strings.IndexRune(mount.Name, '-'); i != -1 {
+			kind = mount.Name[:i]
+			name = strings.TrimPrefix(mount.Name, fmt.Sprintf("%s-%s-", kind, source))
+		}
 	}
 	v.Name = name
 	v.Source = source
