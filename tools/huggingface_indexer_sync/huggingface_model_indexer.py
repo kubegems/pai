@@ -129,7 +129,6 @@ class Crawler:
         info = {
             "source": "huggingface",
             "name": target_id,
-            "kind": repo_type,
             "tags": dinfo.tags,
             "enabled": True,
             "author": dinfo.author,
