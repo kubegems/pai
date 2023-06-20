@@ -43,6 +43,7 @@ func (r *StorageSetReconciler) SetupController(_ context.Context, mgr ctrl.Manag
 				WithFinalizer(StorageSetFinalizer),
 				// forground delete, so that we can remove pvc before storage set
 				WithInjectFinalizers(metav1.FinalizerDeleteDependents),
+				WithReversionCheckPolicy(ReversionCheckPolicyNotLess),
 			),
 		)
 }

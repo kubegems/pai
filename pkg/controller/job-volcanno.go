@@ -146,7 +146,6 @@ func (r *VolcanoJobProvider) updateJobStatus(ctx context.Context,
 func (r *VolcanoJobProvider) updateJobStatusFromJob(
 	ctx context.Context, job *paiv1beta1.Job, volcanoJob *batchv1alpha1.Job,
 ) error {
-	job.Status.State.Phase = paiv1beta1.JobPhase(volcanoJob.Status.State.Phase)
 	switch volcanoJob.Status.State.Phase {
 	case batchv1alpha1.Failed, batchv1alpha1.Terminated, batchv1alpha1.Aborted:
 		job.Status.State.Phase = paiv1beta1.JobPhaseFailed
