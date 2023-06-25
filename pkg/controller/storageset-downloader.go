@@ -117,6 +117,7 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 	return nil
 }
 
+// nolint funlen
 func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 	storageSet *paiv1beta1.StorageSet, downloader *paiv1beta1.StorageDownloader,
 	pod *corev1.Pod, state *paiv1beta1.StorageDownloaderState,
@@ -157,6 +158,8 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			"-t", tryKeysDef("dataset", downloader.Config, "type", "repo-type"),
 			tryKeys(downloader.Config, "name"),
 		}
+	case paiv1beta1.StorageDownloaderKindModelx:
+		// do nothing
 	default:
 		return fmt.Errorf("unknown downloader kind: %s", downloader.Kind)
 	}

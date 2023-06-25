@@ -20,7 +20,8 @@ require (
 	go.mongodb.org/mongo-driver v1.11.3
 	golang.org/x/exp v0.0.0-20230425010034-47ecfdc1ba53
 	golang.org/x/sync v0.1.0
-	gorm.io/driver/mysql v1.5.0
+	gopkg.in/inf.v0 v0.9.1
+	gorm.io/driver/mysql v1.5.1
 	gorm.io/driver/postgres v1.5.0
 	gorm.io/gorm v1.25.1
 	k8s.io/api v0.26.1
@@ -29,7 +30,7 @@ require (
 	k8s.io/component-helpers v0.23.6
 	k8s.io/utils v0.0.0-20230220204549-a5ecb0141aa5
 	kubegems.io/kubegems v1.23.11
-	kubegems.io/library v0.0.0-20230616024813-ae056a41635c
+	kubegems.io/library v0.0.0-20230625042126-d4919e5dd148
 	kubegems.io/modelx v0.1.7
 	sigs.k8s.io/controller-runtime v0.13.1
 	sigs.k8s.io/yaml v1.3.0
@@ -142,7 +143,6 @@ require (
 	gomodules.xyz/jsonpatch/v2 v2.2.0 // indirect
 	google.golang.org/appengine v1.6.7 // indirect
 	google.golang.org/protobuf v1.30.0 // indirect
-	gopkg.in/inf.v0 v0.9.1 // indirect
 	gopkg.in/ini.v1 v1.67.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect

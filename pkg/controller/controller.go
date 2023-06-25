@@ -49,6 +49,7 @@ type Options struct {
 
 type ImagesOptions struct {
 	HuggingFace string `json:"huggingFace,omitempty"`
+	Modelx      string `json:"modelx,omitempty"`
 	Git         string `json:"git,omitempty"`
 	Base        string `json:"base,omitempty"`
 }
@@ -69,6 +70,7 @@ func NewDefaultOptions() *Options {
 		Images: &ImagesOptions{
 			Base:        "library/busybox:latest",
 			HuggingFace: "kubegems/huggingface-downloader:latest",
+			Modelx:      "kubegems/modelx-dl:latest",
 			Git:         "alpine/git:latest",
 		},
 		WebhookAddr:       ":8443",

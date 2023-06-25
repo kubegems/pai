@@ -64,6 +64,7 @@ const (
 	StorageDownloaderKindURI         StorageDownloaderKind = "URI"
 	StorageDownloaderKindHDFS        StorageDownloaderKind = "HDFS"
 	StorageDownloaderKindHuggingFace StorageDownloaderKind = "HuggingFace"
+	StorageDownloaderKindModelx      StorageDownloaderKind = "Modelx"
 )
 
 type StorageDownloaderConfig map[string]string

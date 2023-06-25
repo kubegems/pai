@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -143,11 +144,16 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 }
 
 func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
+	// name from original name
 	s.Base.From(paiss)
 	if labels := paiss.Labels; labels != nil {
 		s.Tenant = paiss.Labels[pai.LabelTenant]
 		s.Kind = StorageSetKind(paiss.Labels[pai.LabelStorageSetKind])
 		s.Public, _ = strconv.ParseBool(paiss.Labels[pai.LabelShared])
+		// form name
+		if s.Name == paiss.Name {
+			s.Name = strings.TrimPrefix(paiss.Name, fmt.Sprintf("%s-%s-", s.Kind, s.Tenant))
+		}
 	}
 	s.Labels = paiss.Labels
 	s.Annotations = paiss.Annotations
