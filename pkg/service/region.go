@@ -38,6 +38,7 @@ type Node struct {
 	Annotations map[string]string         `json:"annotations"`
 	Usage       map[string]string         `json:"usage"`
 	Resources   map[string]ResourceStatus `json:"resources"`
+	Role        string                    `json:"role"`
 }
 
 type (
@@ -175,6 +176,12 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 					resources[mem.Name.String()] = *mem
 				}
 				return resources
+			}(),
+			Role: func() string {
+				if node.Labels == nil {
+					return ""
+				}
+				return node.Labels[pai.LabelNodeRole]
 			}(),
 		}
 		regionnodes = append(regionnodes, regionnode)

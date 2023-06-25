@@ -33,6 +33,10 @@ const (
 	LabelRoleName       = "pai.kubegems.io/role-name"
 	LabelGeneration     = "pai.kubegems.io/generation"
 	LabelShared         = "pai.kubegems.io/shared"
+	LabelNodeRole       = "pai.kubegems.io/node-role"
+
+	NodeRoleCompute    = "compute"
+	NodeRoleController = "controller"
 
 	AnnotationCreator      = "pai.kubegems.io/creator"
 	AnnotationSKUName      = "pai.kubegems.io/sku-name" // sku name
