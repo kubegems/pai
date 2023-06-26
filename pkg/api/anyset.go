@@ -180,6 +180,11 @@ func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request, kind s
 		shared = true
 		tenant = request.Query(req, "source", "")
 	}
+	excludeSources := request.Query(req, "exclude-sources", []string{})
+	localShared := request.Query(req, "local-shared-only", false)
+	if shared && localShared {
+		excludeSources = append(excludeSources, "modelx", "huggingface")
+	}
 	labelSelector := request.Query(req, "label-selector", labels.Everything().String())
 	creator := request.Query(req, "creator", "")
 	labelssel, err := labels.Parse(labelSelector)
@@ -189,8 +194,9 @@ func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request, kind s
 	}
 	list, err := a.service.ListStorageSet(req.Context(), region, tenant, kind,
 		service.ListOptions{
-			Selector: labelssel,
-			Shared:   shared,
+			Selector:       labelssel,
+			Shared:         shared,
+			ExcludeSources: excludeSources,
 		})
 	if err != nil {
 		response.Error(resp, err)

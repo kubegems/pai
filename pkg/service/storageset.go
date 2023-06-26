@@ -184,8 +184,9 @@ type StorageSetStatus struct {
 type StorageSetConfig map[string]string
 
 type ListOptions struct {
-	Selector labels.Selector
-	Shared   bool
+	Selector       labels.Selector
+	Shared         bool
+	ExcludeSources []string
 }
 
 func (m *CoreService) ListStorageSet(
@@ -211,6 +212,13 @@ func (m *CoreService) ListStorageSet(
 	selector, err := addToSelector(options.Selector, addedLabels)
 	if err != nil {
 		return nil, err
+	}
+	if len(options.ExcludeSources) > 0 {
+		ex, err := labels.NewRequirement(pai.LabelTenant, selection.NotIn, options.ExcludeSources)
+		if err != nil {
+			return nil, err
+		}
+		selector = selector.Add(*ex)
 	}
 	sslist := &paiv1beta1.StorageSetList{}
 	if err := cli.List(ctx, sslist,

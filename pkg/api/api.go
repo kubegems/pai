@@ -307,6 +307,8 @@ func (a *API) RegisterRoute(r *route.Group) {
 								route.QueryParameter("source", "search dataset by source").Optional(),
 								route.QueryParameter("creator", "search dataset by creator").Optional(),
 								route.QueryParameter("label-selector", "filter by label selector").Optional(),
+								route.QueryParameter("local-shared-only", "filter local shared sources").Optional(),
+								route.QueryParameter("exclude-sources", "exclude sources, eg. =a,b,c").Optional(),
 							),
 						route.GET("/{dataset}").Doc("get dataset").
 							To(a.GetRegionDataSet).
