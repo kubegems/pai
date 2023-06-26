@@ -1,6 +1,9 @@
 package v1beta1
 
-import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+import (
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
 
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:scope=Namespaced
@@ -15,8 +18,9 @@ type Queue struct {
 
 type QueueSpec struct {
 	// +kubebuilder:validation:Minimum=1
-	Weight        int32          `json:"weight,omitempty"`
-	ReclaimPolicy *ReclaimPolicy `json:"reclaimPolicy,omitempty"`
+	Weight        int32               `json:"weight,omitempty"`
+	Capability    corev1.ResourceList `json:"capability,omitempty"`
+	ReclaimPolicy *ReclaimPolicy      `json:"reclaimPolicy,omitempty"`
 }
 
 type ReclaimPolicy string
@@ -26,7 +30,9 @@ const (
 	ReclaimPolicyAllowEviction ReclaimPolicy = "AllowEviction" // allow eviction of pods using this queue
 )
 
-type QueueStatus struct{}
+type QueueStatus struct {
+	Allocated corev1.ResourceList `json:"allocated,omitempty"`
+}
 
 // +kubebuilder:object:root=true
 type QueueList struct {

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 
+	corev1 "k8s.io/api/core/v1"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -12,9 +13,11 @@ import (
 
 type Queue struct {
 	Base        `json:",inline"`
-	Weight      int32  `json:"weight"`
-	Region      string `json:"region"`
-	Reclaimable bool   `json:"reclaimable"`
+	Weight      int32                  `json:"weight"`
+	Region      string                 `json:"region"`
+	Capability  corev1.ResourceList    `json:"capability"`
+	Reclaimable bool                   `json:"reclaimable"`
+	Status      paiv1beta1.QueueStatus `json:"status"`
 }
 
 func (q *Queue) From(paiqueue *paiv1beta1.Queue, region string) {
@@ -23,6 +26,8 @@ func (q *Queue) From(paiqueue *paiv1beta1.Queue, region string) {
 	q.Weight = paiqueue.Spec.Weight
 	q.Reclaimable = paiqueue.Spec.ReclaimPolicy != nil &&
 		*paiqueue.Spec.ReclaimPolicy == paiv1beta1.ReclaimPolicyAllowEviction
+	q.Capability = paiqueue.Spec.Capability
+	q.Status = paiqueue.Status
 }
 
 func (q Queue) To(paiqueue *paiv1beta1.Queue, ns string) {
@@ -37,6 +42,7 @@ func (q Queue) To(paiqueue *paiv1beta1.Queue, ns string) {
 			}
 			return nil
 		}(),
+		Capability: q.Capability,
 	}
 }
 
