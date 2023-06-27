@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 
 	"golang.org/x/exp/slices"
 	corev1 "k8s.io/api/core/v1"
@@ -137,6 +138,7 @@ func (m *CoreService) RemoveRegion(ctx context.Context, name string) error {
 	return m.s.Delete(ctx, name, &Region{})
 }
 
+// nolint funlen
 func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) (*RegionDetail, error) {
 	cli, err := m.c.RawClientOf(clustername)
 	if err != nil {
@@ -148,6 +150,9 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 	}
 	regionnodes := make([]Node, 0, len(nodelist.Items))
 	for _, node := range nodelist.Items {
+		if node.Status.Labels == nil {
+			node.Status.Labels = map[string]string{}
+		}
 		regionnode := Node{
 			Name:        node.Name,
 			Labels:      node.Labels,
@@ -163,6 +168,20 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 						return "Unknown"
 					}
 				}(),
+				/*
+						nvidia.com/cuda.driver.major: "530"
+					    nvidia.com/cuda.driver.minor: "30"
+					    nvidia.com/cuda.driver.rev: "02"
+					    nvidia.com/cuda.runtime.major: "12"
+					    nvidia.com/cuda.runtime.minor: "1"
+				*/
+				"nvidiaCudaVersion": fmt.Sprintf("%s.%s.%s",
+					node.Status.Labels["nvidia.com/cuda.driver.major"],
+					node.Status.Labels["nvidia.com/cuda.driver.minor"],
+					node.Status.Labels["nvidia.com/cuda.driver.rev"]),
+				"nvidiaDriverVersion": fmt.Sprintf("%s.%s",
+					node.Status.Labels["nvidia.com/cuda.runtime.major"],
+					node.Status.Labels["nvidia.com/cuda.runtime.minor"]),
 			},
 			Resources: func() map[string]ResourceStatus {
 				resources := map[string]ResourceStatus{}
@@ -177,12 +196,7 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 				}
 				return resources
 			}(),
-			Role: func() string {
-				if node.Labels == nil {
-					return ""
-				}
-				return node.Labels[pai.LabelNodeRole]
-			}(),
+			Role: node.Status.Labels[pai.LabelNodeRole],
 		}
 		regionnodes = append(regionnodes, regionnode)
 	}
