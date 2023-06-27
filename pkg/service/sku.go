@@ -66,6 +66,7 @@ func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
 			ResourceName:     resource.Name,
 			Labels:           resource.Labels,
 			ResourceQuantity: resource.Limit,
+			ResourceRequest:  resource.Request,
 			Name: func() string {
 				if annotations := resource.Annotations; annotations != nil {
 					return annotations[AnnotationProductName]
@@ -89,9 +90,10 @@ func (r SKUResources) PaiSKUResource() []paiv1beta1.StockKeepingUnitResource {
 	skus := make([]paiv1beta1.StockKeepingUnitResource, 0, len(r))
 	for _, resource := range r {
 		skus = append(skus, paiv1beta1.StockKeepingUnitResource{
-			Name:   resource.ResourceName,
-			Limit:  resource.ResourceQuantity,
-			Labels: resource.Labels,
+			Name:    resource.ResourceName,
+			Request: resource.ResourceRequest,
+			Limit:   resource.ResourceQuantity,
+			Labels:  resource.Labels,
 			Annotations: map[string]string{
 				AnnotationProductName: resource.Name,
 			},
@@ -101,10 +103,11 @@ func (r SKUResources) PaiSKUResource() []paiv1beta1.StockKeepingUnitResource {
 }
 
 type SKUResource struct {
-	Name             string              `json:"name"` // device name
-	ResourceQuantity resource.Quantity   `json:"resourceQuantity"`
-	ResourceName     corev1.ResourceName `json:"resourceName"`
-	Labels           map[string]string   `json:"labels"` // node selector labels
+	Name             string              `json:"name"`             // device name
+	ResourceQuantity resource.Quantity   `json:"resourceQuantity"` // same as resource limit
+	ResourceRequest  resource.Quantity   `json:"resourceRequest"`  //
+	ResourceName     corev1.ResourceName `json:"resourceName"`     // cpu, memory, gpu
+	Labels           map[string]string   `json:"labels"`           // node selector labels
 }
 
 type SKUConfig struct {

@@ -132,3 +132,16 @@ func (a *API) ListJobMounts(resp http.ResponseWriter, req *http.Request) {
 		return a.service.GetJobStorageSets(ctx, region, tenant, job)
 	})
 }
+
+type JobResource = service.JobResource
+
+func (a *API) ListJobResources(resp http.ResponseWriter, req *http.Request) {
+	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
+	ctx := req.Context()
+	resources, err := a.service.ListJobResources(ctx, region, tenant)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, PageBase(req, resources))
+}

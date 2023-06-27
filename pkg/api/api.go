@@ -503,7 +503,12 @@ func (a *API) RegisterRoute(r *route.Group) {
 						Parameters(
 							route.PathParameter("output", "output name")),
 				),
-
+				route.NewGroup("/job-resources").Tag("Tenant Job Resources").AddRoutes(
+					route.GET("").Doc("list job resources").
+						To(a.ListJobResources).
+						Paged().
+						Response([]JobResource{}),
+				),
 				route.NewGroup("/jobs").Tag("Tenant Job").
 					AddRoutes(
 						route.GET("").Doc("list jobs").

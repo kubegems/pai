@@ -11,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
+	"kubegems.io/pai/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
@@ -485,4 +486,60 @@ func (m *CoreService) SetJobPause(ctx context.Context,
 	Job{Base: Base{Name: jobname}, Region: region, Tenant: tenant}.To(paijob, m.options.Namespace)
 	patch := client.RawPatch(types.MergePatchType, []byte(fmt.Sprintf(`{"spec":{"paused":%t}}`, paused)))
 	return cli.Patch(ctx, paijob, patch)
+}
+
+type JobResource struct {
+	Base     `json:",inline"`
+	Requests corev1.ResourceList `json:"requests"`
+	Limits   corev1.ResourceList `json:"limits"`
+	Roles    []JobRoleResource   `json:"roles"`
+	Phase    string              `json:"phase"`
+}
+
+type JobRoleResource struct {
+	Name     string              `json:"name"`
+	Requests corev1.ResourceList `json:"requests"`
+	Limits   corev1.ResourceList `json:"limits"`
+}
+
+func (m *CoreService) ListJobResources(ctx context.Context, region string, tenant string) ([]JobResource, error) {
+	skus, err := m.ListSKUs(ctx, region, ListSKUOptions{})
+	if err != nil {
+		return nil, err
+	}
+	skumap := map[string]SKU{}
+	for _, sku := range skus {
+		skumap[sku.Name] = sku
+	}
+	jobs, err := m.ListJobs(ctx, region, tenant, "")
+	if err != nil {
+		return nil, err
+	}
+	resources := []JobResource{}
+	for _, job := range jobs {
+		jobres := JobResource{
+			Base:     job.Base,
+			Requests: corev1.ResourceList{},
+			Limits:   corev1.ResourceList{},
+			Phase:    string(job.Status.State.Phase),
+		}
+		for _, role := range job.Config.Roles {
+			roleres := JobRoleResource{
+				Name:     role.Name,
+				Requests: corev1.ResourceList{},
+				Limits:   corev1.ResourceList{},
+			}
+			if sku, ok := skumap[role.SKU]; ok {
+				for _, res := range sku.Resources {
+					roleres.Requests[res.ResourceName] = res.ResourceRequest
+					roleres.Limits[res.ResourceName] = res.ResourceQuantity
+				}
+			}
+			controller.AddResourceList(jobres.Requests, roleres.Requests)
+			controller.AddResourceList(jobres.Limits, roleres.Limits)
+			jobres.Roles = append(jobres.Roles, roleres)
+		}
+		resources = append(resources, jobres)
+	}
+	return resources, nil
 }
