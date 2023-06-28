@@ -141,7 +141,7 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 			NetworkProvider: &IngressNetworkProvider{Client: cli, Options: options.Ingress},
 			JobProvider:     &VolcanoJobProvider{Client: cli, Images: options.Images},
 		},
-		&QueueReconciler{Client: cli},
+		&QueueReconciler{Client: cli, PaiNamespace: options.Namespace},
 		&SkuReconciler{Client: cli, RequestPercentage: options.RequestPercentage},
 		&QuotaReconciler{Client: cli, AdminssionDec: dec},
 		&NodeReconciler{Client: cli},
