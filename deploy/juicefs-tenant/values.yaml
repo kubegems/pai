@@ -66,13 +66,13 @@ cachePVC: ""
 mountPod:
   # -- Image of mount pod. Refer to [this document](https://juicefs.com/docs/csi/examples/mount-image) for more details.
   image: ""
-  # resources:
-  #   limits:
-  #     cpu: 1000m
-  #     memory: 1Gi
-  #   requests:
-  #     cpu: 100m
-  #     memory: 128Mi
+  resources:
+    limits:
+      cpu: "2"
+      memory: 4Gi
+    requests:
+      cpu: 100m
+      memory: 128Mi
 publicGateway:
   enabled: false # set to true if you want to expose the gateway to the public
   username: anonymous
