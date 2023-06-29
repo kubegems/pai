@@ -92,7 +92,21 @@ func (r *SkuReconciler) defaultSpec(ctx context.Context, obj *paiv1beta1.StockKe
 // calcRequest returns the request = limit * percentage / 100 in quantity format
 func calcRequest(limit resource.Quantity, percentage int) resource.Quantity {
 	request := limit.DeepCopy()
+	// z = x * (y / 100)
 	request.AsDec().Mul(request.AsDec(), inf.NewDec(int64(percentage), 2))
+	if limit.Format == resource.BinarySI {
+		mval := request.Value()
+		for n := 0; true; n++ {
+			if mval > 1<<20 {
+				mval = mval / (1 << 10)
+			} else {
+				mval = mval * (1 << (10 * n))
+				break
+			}
+		}
+		request.Set(mval)
+	}
+	// round up to 1m
 	request.RoundUp(resource.Milli) // remove string cache
 	return request
 }

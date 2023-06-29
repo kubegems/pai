@@ -10,7 +10,6 @@ import (
 func Test_calcRequest(t *testing.T) {
 	type args struct{}
 	tests := []struct {
-		name       string
 		limit      string
 		percentage int
 		want       string
@@ -28,11 +27,11 @@ func Test_calcRequest(t *testing.T) {
 		{
 			limit:      "4Gi",
 			percentage: 80,
-			want:       "3435973836800m",
+			want:       "3276Mi", // truncate to Mi
 		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		t.Run(tt.limit, func(t *testing.T) {
 			limit := resource.MustParse(tt.limit)
 			got := calcRequest(limit, tt.percentage)
 			gotstr := got.String()
