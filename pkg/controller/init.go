@@ -18,30 +18,41 @@ package controller
 import (
 	"context"
 
+	corev1 "k8s.io/api/core/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 const (
-	DefaultModelingQueueName  = "global-modeling"
-	DefaultInferenceQueueName = "global-inference"
+	DefaultModelingQueueName  = "im"
+	DefaultInferenceQueueName = "inference"
 )
 
 const (
-	LowPriorityClassName     = "low-priority"
+	LowPriorityClassName     = "default-im"
 	DefaultPriorityClassName = "default-priority"
-	HighPriorityClassName    = "high-priority"
+	PreemptPriorityClassName = "preempt-priority"
 )
 
+var (
+	PreemptionPolicyNever                = corev1.PreemptNever
+	PreemptionPolicyPreemptLowerPriority = corev1.PreemptLowerPriority
+)
+
+// nolint: funlen
 func InitResources(ctx context.Context, cli client.Client, options *Options) error {
 	objects := []client.Object{
 		&paiv1beta1.Queue{
 			ObjectMeta: v1.ObjectMeta{
 				Name:      DefaultModelingQueueName,
 				Namespace: options.Namespace,
+				Annotations: map[string]string{
+					pai.AnnotationDescription: "PAI default interactive modeling queue.",
+				},
 			},
 			Spec: paiv1beta1.QueueSpec{
 				Weight:        1,
@@ -52,6 +63,9 @@ func InitResources(ctx context.Context, cli client.Client, options *Options) err
 			ObjectMeta: v1.ObjectMeta{
 				Name:      DefaultInferenceQueueName,
 				Namespace: options.Namespace,
+				Annotations: map[string]string{
+					pai.AnnotationDescription: "PAI default inference queue.",
+				},
 			},
 			Spec: paiv1beta1.QueueSpec{
 				Weight:        1,
@@ -59,16 +73,34 @@ func InitResources(ctx context.Context, cli client.Client, options *Options) err
 			},
 		},
 		&schedulingv1.PriorityClass{
-			ObjectMeta: metav1.ObjectMeta{Name: LowPriorityClassName},
-			Value:      100,
+			ObjectMeta: metav1.ObjectMeta{
+				Name: LowPriorityClassName,
+				Annotations: map[string]string{
+					pai.AnnotationDescription: "Interactive modeling queue for all tenant",
+				},
+			},
+			Value:            100,
+			PreemptionPolicy: &PreemptionPolicyNever,
 		},
 		&schedulingv1.PriorityClass{
-			ObjectMeta: metav1.ObjectMeta{Name: DefaultPriorityClassName},
-			Value:      10000,
+			ObjectMeta: metav1.ObjectMeta{
+				Name: DefaultPriorityClassName,
+				Annotations: map[string]string{
+					pai.AnnotationDescription: "Default priority for every tenant queues",
+				},
+			},
+			PreemptionPolicy: &PreemptionPolicyNever,
+			Value:            10000,
 		},
 		&schedulingv1.PriorityClass{
-			ObjectMeta: metav1.ObjectMeta{Name: HighPriorityClassName},
-			Value:      10000000,
+			ObjectMeta: metav1.ObjectMeta{
+				Name: PreemptPriorityClassName,
+				Annotations: map[string]string{
+					pai.AnnotationDescription: "Preempt priority for every tenant queues",
+				},
+			},
+			PreemptionPolicy: &PreemptionPolicyPreemptLowerPriority,
+			Value:            10000000,
 		},
 	}
 	for _, obj := range objects {

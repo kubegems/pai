@@ -68,10 +68,15 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 	paijob.Labels[pai.LabelTenant] = j.Tenant
 	paijob.Labels[LabelJobKind] = string(j.Config.Kind)
 	paijob.Spec = paiv1beta1.JobSpec{
-		PriorityName: j.Config.Priority,
-		QueueName:    j.Config.Queue,
-		TTL:          j.Config.TTL,
-		Paused:       j.Config.Paused,
+		PriorityName: func() string {
+			if j.Config.Preempt {
+				return controller.PreemptPriorityClassName
+			}
+			return j.Config.Priority
+		}(),
+		QueueName: j.Config.Queue,
+		TTL:       j.Config.TTL,
+		Paused:    j.Config.Paused,
 		Roles: func() []paiv1beta1.JobRole {
 			roles := []paiv1beta1.JobRole{}
 			for _, r := range j.Config.Roles {
@@ -141,6 +146,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 	j.Name = strings.TrimPrefix(paijob.Name, fmt.Sprintf("%s-", j.Tenant))
 	j.Config.Paused = paijob.Spec.Paused
 	j.Config.Priority, j.Config.Queue = paijob.Spec.PriorityName, paijob.Spec.QueueName
+	j.Config.Preempt = paijob.Spec.PriorityName == controller.PreemptPriorityClassName
 	j.Config.TTL = paijob.Spec.TTL
 	j.Status = JobStatus(paijob.Status)
 	j.Config.Roles = []JobRole{}
@@ -179,6 +185,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 
 type JobConfig struct {
 	Kind     JobKind          `json:"kind"`
+	Preempt  bool             `json:"preempt"`
 	Priority string           `json:"priority"`
 	Queue    string           `json:"queue"`
 	Paused   bool             `json:"paused"`
@@ -285,13 +292,13 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 		}
 		job.Config.Queue = tenant // tenant queue
 		if job.Config.Priority == "" {
-			job.Config.Priority = controller.DefaultInferenceQueueName
+			job.Config.Priority = controller.DefaultPriorityClassName
 		}
 	case JobKindInference:
 		// limit inference job to inference queue
 		job.Config.Queue = controller.DefaultInferenceQueueName
 		if job.Config.Priority == "" {
-			job.Config.Priority = controller.HighPriorityClassName
+			job.Config.Priority = controller.PreemptPriorityClassName
 		}
 	}
 	paijob := &paiv1beta1.Job{
