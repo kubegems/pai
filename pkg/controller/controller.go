@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"strconv"
 
@@ -14,6 +15,7 @@ import (
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 	batchv1alpha1 "volcano.sh/apis/pkg/apis/batch/v1alpha1"
@@ -35,16 +37,17 @@ func GetScheme() *runtime.Scheme {
 
 // nolint lll
 type Options struct {
-	MetricsAddr       string          `json:"metricsAddr,omitempty" description:"The address the metric endpoint binds to."`
-	ProbeAddr         string          `json:"probeAddr,omitempty" description:"The address the probe endpoint binds to."`
-	Namespace         string          `json:"namespace,omitempty" description:"Current namespace."`
-	Concurrent        int             `json:"concurrent,omitempty" description:"The number of concurrent workers to run."`
-	LeaderElection    bool            `json:"leaderElection,omitempty" description:"Enabled leader election"`
-	Ingress           *IngressOptions `json:"ingress,omitempty" description:"Ingress config"`
-	Images            *ImagesOptions  `json:"images,omitempty" description:"Images config"`
-	WebhookAddr       string          `json:"webhookAddr,omitempty" description:"The address the webhook endpoint binds to."`
-	EnebleWebhook     bool            `json:"enableWebhook,omitempty" description:"Enable webhook"`
-	RequestPercentage int             `json:"requestPercentage,omitempty" description:"The percentage of requests to be intercepted by the webhook"`
+	MetricsAddr       string           `json:"metricsAddr,omitempty" description:"The address the metric endpoint binds to."`
+	ProbeAddr         string           `json:"probeAddr,omitempty" description:"The address the probe endpoint binds to."`
+	Namespace         string           `json:"namespace,omitempty" description:"Current namespace."`
+	Concurrent        int              `json:"concurrent,omitempty" description:"The number of concurrent workers to run."`
+	LeaderElection    bool             `json:"leaderElection,omitempty" description:"Enabled leader election"`
+	Ingress           *IngressOptions  `json:"ingress,omitempty" description:"Ingress config"`
+	Images            *ImagesOptions   `json:"images,omitempty" description:"Images config"`
+	WebhookAddr       string           `json:"webhookAddr,omitempty" description:"The address the webhook endpoint binds to."`
+	EnebleWebhook     bool             `json:"enableWebhook,omitempty" description:"Enable webhook"`
+	RequestPercentage int              `json:"requestPercentage,omitempty" description:"The percentage of requests to be intercepted by the webhook"`
+	Schedule          *ScheduleOptions `json:"schedule,omitempty" description:"Schedule config"`
 }
 
 type ImagesOptions struct {
@@ -58,6 +61,10 @@ type IngressOptions struct {
 	SecretName string `json:"secretName,omitempty"`
 	ClassName  string `json:"className,omitempty"`
 	BaseHost   string `json:"baseHost,omitempty"`
+}
+
+type ScheduleOptions struct {
+	CommonSelector map[string]string `json:"commonSelector,omitempty"`
 }
 
 func NewDefaultOptions() *Options {
@@ -75,6 +82,11 @@ func NewDefaultOptions() *Options {
 		},
 		WebhookAddr:       ":8443",
 		RequestPercentage: 80,
+		Schedule: &ScheduleOptions{
+			CommonSelector: map[string]string{
+				pai.LabelNodeRole: pai.NodeRoleCompute, // only schedule to compute node
+			},
+		},
 	}
 }
 
@@ -94,7 +106,18 @@ func Run(ctx context.Context, options *Options) error {
 		ctrloptions.Host = webhookHost
 		ctrloptions.Port, _ = strconv.Atoi(webhookportstr)
 	}
-	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrloptions)
+	cfg, err := ctrl.GetConfig()
+	if err != nil {
+		return fmt.Errorf("failed to get config: %w", err)
+	}
+	cli, err := client.New(cfg, client.Options{Scheme: GetScheme()})
+	if err != nil {
+		return fmt.Errorf("failed to create client: %w", err)
+	}
+	if err := InitResources(ctx, cli, options); err != nil {
+		return fmt.Errorf("failed to init resources: %w", err)
+	}
+	mgr, err := ctrl.NewManager(cfg, ctrloptions)
 	if err != nil {
 		setupLog.Error(err, "unable to create manager")
 		return err
@@ -139,7 +162,7 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 		&JobReconciler{
 			Client:          cli,
 			NetworkProvider: &IngressNetworkProvider{Client: cli, Options: options.Ingress},
-			JobProvider:     &VolcanoJobProvider{Client: cli, Images: options.Images},
+			JobProvider:     &VolcanoJobProvider{Client: cli, Images: options.Images, ScheduleOptions: options.Schedule},
 		},
 		&QueueReconciler{Client: cli, PaiNamespace: options.Namespace},
 		&SkuReconciler{Client: cli, RequestPercentage: options.RequestPercentage},

@@ -17,7 +17,7 @@ func (a *API) ListPriority(resp http.ResponseWriter, req *http.Request) {
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, prioritys)
+	response.OK(resp, SortBase(req, prioritys))
 }
 
 func (a *API) CreateUpdatePriority(resp http.ResponseWriter, req *http.Request) {

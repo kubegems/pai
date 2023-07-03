@@ -258,10 +258,25 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 	if err != nil {
 		return err
 	}
+	switch job.Config.Kind {
+	case JobKindModeling:
+		// limit modeling job to modeling queue
+		job.Config.Queue = controller.DefaultModelingQueueName
+		job.Config.Priority = controller.LowPriorityClassName
 	// only training job need output now
-	if job.Config.Kind == JobKindTraining {
+	case JobKindTraining:
 		if err := m.applyJobOutPut(ctx, cli, region, tenant, job); err != nil {
 			return err
+		}
+		job.Config.Queue = tenant // tenant queue
+		if job.Config.Priority == "" {
+			job.Config.Priority = controller.DefaultInferenceQueueName
+		}
+	case JobKindInference:
+		// limit inference job to inference queue
+		job.Config.Queue = controller.DefaultInferenceQueueName
+		if job.Config.Priority == "" {
+			job.Config.Priority = controller.HighPriorityClassName
 		}
 	}
 	paijob := &paiv1beta1.Job{

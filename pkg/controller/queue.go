@@ -48,12 +48,7 @@ func (r *QueueReconciler) Sync(ctx context.Context, obj *paiv1beta1.Queue) error
 			obj.Spec.Weight = 1 // default weight
 		}
 		volcanoQueue.Spec.Weight = obj.Spec.Weight
-		volcanoQueue.Spec.Reclaimable = func() *bool {
-			if obj.Spec.ReclaimPolicy == nil {
-				return nil
-			}
-			return pointer.Bool(*obj.Spec.ReclaimPolicy == paiv1beta1.ReclaimPolicyAllowEviction)
-		}()
+		volcanoQueue.Spec.Reclaimable = pointer.Bool(obj.Spec.ReclaimPolicy == paiv1beta1.ReclaimPolicyAllow)
 		volcanoQueue.Spec.Capability = obj.Spec.Capability
 		return nil
 	})

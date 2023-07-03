@@ -1,0 +1,66 @@
+package controller
+
+import (
+	"context"
+
+	schedulingv1 "k8s.io/api/scheduling/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+const (
+	DefaultModelingQueueName  = "global-modeling"
+	DefaultInferenceQueueName = "global-inference"
+)
+
+const (
+	LowPriorityClassName     = "low-priority"
+	DefaultPriorityClassName = "default-priority"
+	HighPriorityClassName    = "high-priority"
+)
+
+func InitResources(ctx context.Context, cli client.Client, options *Options) error {
+	objects := []client.Object{
+		&paiv1beta1.Queue{
+			ObjectMeta: v1.ObjectMeta{
+				Name:      DefaultModelingQueueName,
+				Namespace: options.Namespace,
+			},
+			Spec: paiv1beta1.QueueSpec{
+				Weight:        1,
+				ReclaimPolicy: paiv1beta1.ReclaimPolicyAllow,
+			},
+		},
+		&paiv1beta1.Queue{
+			ObjectMeta: v1.ObjectMeta{
+				Name:      DefaultInferenceQueueName,
+				Namespace: options.Namespace,
+			},
+			Spec: paiv1beta1.QueueSpec{
+				Weight:        1,
+				ReclaimPolicy: paiv1beta1.ReclaimPolicyDeny,
+			},
+		},
+		&schedulingv1.PriorityClass{
+			ObjectMeta: metav1.ObjectMeta{Name: LowPriorityClassName},
+			Value:      100,
+		},
+		&schedulingv1.PriorityClass{
+			ObjectMeta: metav1.ObjectMeta{Name: DefaultPriorityClassName},
+			Value:      10000,
+		},
+		&schedulingv1.PriorityClass{
+			ObjectMeta: metav1.ObjectMeta{Name: HighPriorityClassName},
+			Value:      10000000,
+		},
+	}
+	for _, obj := range objects {
+		// create if not exist
+		if err := client.IgnoreAlreadyExists(cli.Create(ctx, obj)); err != nil {
+			return err
+		}
+	}
+	return nil
+}

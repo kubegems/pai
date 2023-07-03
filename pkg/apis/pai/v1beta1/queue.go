@@ -20,14 +20,14 @@ type QueueSpec struct {
 	// +kubebuilder:validation:Minimum=1
 	Weight        int32               `json:"weight,omitempty"`
 	Capability    corev1.ResourceList `json:"capability,omitempty"`
-	ReclaimPolicy *ReclaimPolicy      `json:"reclaimPolicy,omitempty"`
+	ReclaimPolicy ReclaimPolicy       `json:"reclaimPolicy,omitempty"`
 }
 
 type ReclaimPolicy string
 
 const (
-	ReclaimPolicyDefault       ReclaimPolicy = "Default"
-	ReclaimPolicyAllowEviction ReclaimPolicy = "AllowEviction" // allow eviction of pods using this queue
+	ReclaimPolicyDeny  ReclaimPolicy = "Deny"
+	ReclaimPolicyAllow ReclaimPolicy = "Allow"
 )
 
 type QueueStatus struct {

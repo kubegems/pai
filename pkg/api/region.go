@@ -20,7 +20,7 @@ func (a *API) ListRegions(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, err)
 		return
 	}
-	response.OK(w, regions)
+	response.OK(w, SortBase(r, regions))
 }
 
 func (a *API) CreateRegion(resp http.ResponseWriter, req *http.Request) {

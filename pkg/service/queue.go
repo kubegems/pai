@@ -24,8 +24,7 @@ func (q *Queue) From(paiqueue *paiv1beta1.Queue, region string) {
 	q.Base.From(paiqueue)
 	q.Region = region
 	q.Weight = paiqueue.Spec.Weight
-	q.Reclaimable = paiqueue.Spec.ReclaimPolicy != nil &&
-		*paiqueue.Spec.ReclaimPolicy == paiv1beta1.ReclaimPolicyAllowEviction
+	q.Reclaimable = paiqueue.Spec.ReclaimPolicy == paiv1beta1.ReclaimPolicyAllow
 	q.Capability = paiqueue.Spec.Capability
 	q.Status = paiqueue.Status
 }
@@ -35,12 +34,11 @@ func (q Queue) To(paiqueue *paiv1beta1.Queue, ns string) {
 	paiqueue.Namespace = ns
 	paiqueue.Spec = paiv1beta1.QueueSpec{
 		Weight: q.Weight,
-		ReclaimPolicy: func() *paiv1beta1.ReclaimPolicy {
+		ReclaimPolicy: func() paiv1beta1.ReclaimPolicy {
 			if q.Reclaimable {
-				policy := paiv1beta1.ReclaimPolicyAllowEviction
-				return &policy
+				return paiv1beta1.ReclaimPolicyAllow
 			}
-			return nil
+			return paiv1beta1.ReclaimPolicyDeny
 		}(),
 		Capability: q.Capability,
 	}
@@ -104,7 +102,9 @@ func (s *CoreService) DeleteQueue(ctx context.Context, region, name string) erro
 	if err != nil {
 		return err
 	}
-	paiqueue := &paiv1beta1.Queue{}
-	Queue{}.To(paiqueue, region)
+	paiqueue := &paiv1beta1.Queue{ObjectMeta: v1.ObjectMeta{
+		Namespace: s.options.Namespace,
+		Name:      Queue{Base: Base{Name: name}, Region: region}.ObjectName(),
+	}}
 	return client.IgnoreNotFound(cli.Delete(ctx, paiqueue))
 }

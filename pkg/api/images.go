@@ -44,7 +44,7 @@ func (a *API) ListImages(resp http.ResponseWriter, req *http.Request) {
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, list)
+	response.OK(resp, SortBase(req, list))
 }
 
 func (a *API) GetImage(resp http.ResponseWriter, req *http.Request) {

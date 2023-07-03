@@ -25,7 +25,7 @@ func (a *API) ListJobs(resp http.ResponseWriter, req *http.Request) {
 		}
 		options := request.GetListOptions(req)
 		if options.Sort == "" {
-			options.Sort = "time-"
+			options.Sort = DefaultSort
 		}
 		pickfunc := func(t Job) bool {
 			if phase != "" && string(t.Status.State.Phase) != phase {

@@ -30,8 +30,9 @@ const DefaultHistoryLimit = 10
 var _ JobProvider = &VolcanoJobProvider{}
 
 type VolcanoJobProvider struct {
-	Client client.Client
-	Images *ImagesOptions
+	Client          client.Client
+	Images          *ImagesOptions
+	ScheduleOptions *ScheduleOptions
 }
 
 func (r *JobReconciler) volcanoPodGroupPhaseChanges() predicate.Predicate {
@@ -237,7 +238,7 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 	if err != nil {
 		return fmt.Errorf("invalid priority: %w", err)
 	}
-	vjob.Spec.PriorityClassName = priorityClassName
+	vjob.Spec.PriorityClassName = priorityClassName // used on pod group only
 
 	// queue
 	queuename, err := r.convertQueue(ctx, job)
@@ -252,6 +253,10 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 		task := batchv1alpha1.TaskSpec{Name: role.Name}
 		if role.PodSpec != nil {
 			task.Template.Spec = *role.PodSpec
+		}
+		// apply priority class on pod spec
+		if task.Template.Spec.PriorityClassName == "" {
+			task.Template.Spec.PriorityClassName = vjob.Spec.PriorityClassName
 		}
 		if err := r.applyBasic(ctx, job, &role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid basic: %w", role.Name, err)
@@ -318,7 +323,7 @@ func (r *VolcanoJobProvider) applyBasic(ctx context.Context,
 
 	task.Replicas = int32(role.Replicas)
 	task.Template.Spec.ImagePullSecrets = append(task.Template.Spec.ImagePullSecrets, role.ImagePullSecrets...)
-
+	task.Template.Spec.NodeSelector = pai.MergeMap(task.Template.Spec.NodeSelector, r.ScheduleOptions.CommonSelector)
 	task.Template.Spec.RestartPolicy = v1.RestartPolicyNever
 	c := getOrCreateContainer(task, role.Name)
 	if role.Image != "" {
@@ -436,7 +441,7 @@ func getOrCreateInitContainer(task *batchv1alpha1.TaskSpec, name string) *corev1
 
 func (r *VolcanoJobProvider) convertPriorityClass(ctx context.Context, name string) (string, error) {
 	if name == "" {
-		return "default", nil
+		return DefaultPriorityClassName, nil
 	}
 	prio := &schedulingv1.PriorityClass{ObjectMeta: metav1.ObjectMeta{Name: name}}
 	if err := r.Client.Get(ctx, client.ObjectKeyFromObject(prio), prio); err != nil {

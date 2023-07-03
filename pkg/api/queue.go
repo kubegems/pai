@@ -17,7 +17,7 @@ func (a *API) ListQueues(resp http.ResponseWriter, req *http.Request) {
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, queues)
+	response.OK(resp, SortBase(req, queues))
 }
 
 func (a *API) CreateUpdateQueue(resp http.ResponseWriter, req *http.Request) {

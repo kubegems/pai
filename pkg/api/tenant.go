@@ -16,7 +16,7 @@ func (a *API) ListTenants(resp http.ResponseWriter, req *http.Request) {
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, tenants)
+	response.OK(resp, SortBase(req, tenants))
 }
 
 func (a *API) CreateTenant(resp http.ResponseWriter, req *http.Request) {
