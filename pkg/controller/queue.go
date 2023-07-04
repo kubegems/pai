@@ -35,12 +35,16 @@ type QueueReconciler struct {
 	Client       client.Client
 }
 
+const (
+	QueueFinalizer = "queue.finalizers.pai.kubegems.io"
+)
+
 func (r *QueueReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Queue{}).
 		Watches(&source.Kind{Type: &schedulingv1beta1.Queue{}}, handler.EnqueueRequestsFromMapFunc(r.mapQueueTofunc)).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.Queue](r, mgr),
+			NewBetterReconciler[*paiv1beta1.Queue](r, mgr, WithFinalizer(QueueFinalizer)),
 		)
 }
 
