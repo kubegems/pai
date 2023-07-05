@@ -210,3 +210,13 @@ func (r *JobReconciler) Remove(ctx context.Context, job *paiv1beta1.Job) error {
 	}
 	return nil
 }
+
+func GetOrCreateRoleStatus(job *paiv1beta1.Job, name string) *paiv1beta1.JobRoleStatus {
+	for i := range job.Status.Roles {
+		if job.Status.Roles[i].Name == name {
+			return &job.Status.Roles[i]
+		}
+	}
+	job.Status.Roles = append(job.Status.Roles, paiv1beta1.JobRoleStatus{Name: name})
+	return &job.Status.Roles[len(job.Status.Roles)-1]
+}

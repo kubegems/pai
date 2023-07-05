@@ -51,6 +51,7 @@ type JobRole struct {
 	ImagePullSecrets     []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
 	Replicas             int64                         `json:"replicas,omitempty"`
 	StockKeepingUnitName string                        `json:"stockKeepingUnitName,omitempty"`
+	Resources            corev1.ResourceRequirements   `json:"resources,omitempty"`
 	NodeSelector         map[string]string             `json:"nodeSelector,omitempty"`
 	SHMSize              resource.Quantity             `json:"shmSize,omitempty"`
 	Command              []string                      `json:"command,omitempty"`
@@ -140,7 +141,9 @@ type JobStatusState struct {
 }
 
 type JobRoleStatus struct {
-	Ports []JobRolPortStatus `json:"ports,omitempty"`
+	Name      string                      `json:"name,omitempty"`
+	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
+	Ports     []JobRolPortStatus          `json:"ports,omitempty"`
 }
 
 type JobRolPortStatus struct {

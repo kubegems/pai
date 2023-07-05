@@ -30,7 +30,8 @@ type Queue struct {
 	Base        `json:",inline"`
 	Weight      int32                  `json:"weight"`
 	Region      string                 `json:"region"`
-	Capability  corev1.ResourceList    `json:"capability"`
+	Request     corev1.ResourceList    `json:"request"`
+	Capability  corev1.ResourceList    `json:"capability"` // like resources limit
 	Reclaimable bool                   `json:"reclaimable"`
 	Status      paiv1beta1.QueueStatus `json:"status"`
 }
@@ -40,7 +41,11 @@ func (q *Queue) From(paiqueue *paiv1beta1.Queue, region string) {
 	q.Region = region
 	q.Weight = paiqueue.Spec.Weight
 	q.Reclaimable = paiqueue.Spec.ReclaimPolicy == paiv1beta1.ReclaimPolicyAllow
-	q.Capability = paiqueue.Spec.Capability
+	q.Capability = paiqueue.Spec.Limit
+	if len(q.Capability) == 0 { // for backward compatibility
+		q.Capability = paiqueue.Spec.Capability
+	}
+	q.Request = paiqueue.Spec.Request
 	q.Status = paiqueue.Status
 }
 
@@ -55,7 +60,8 @@ func (q Queue) To(paiqueue *paiv1beta1.Queue, ns string) {
 			}
 			return paiv1beta1.ReclaimPolicyDeny
 		}(),
-		Capability: q.Capability,
+		Request: q.Request,
+		Limit:   q.Capability,
 	}
 }
 

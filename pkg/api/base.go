@@ -42,12 +42,7 @@ func SetCreatorFromContext(ctx context.Context, into any) {
 	}
 }
 
-type NameTimed interface {
-	GetName() string
-	GetTime() time.Time
-}
-
-var _ NameTimed = service.Base{}
+type NameTimed = service.NameTimed
 
 func PageBase[T NameTimed](r *http.Request, list []T) response.Page[T] {
 	options := request.GetListOptions(r)

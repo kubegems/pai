@@ -170,8 +170,8 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 		}
 		regionnode := Node{
 			Name:        node.Name,
-			Labels:      node.Labels,
-			Annotations: node.Annotations,
+			Labels:      node.Status.Labels,
+			Annotations: node.Status.Annotations,
 			Usage: map[string]string{
 				"phase": func() string {
 					switch node.Status.Ready {

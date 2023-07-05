@@ -33,7 +33,10 @@ type Queue struct {
 
 type QueueSpec struct {
 	// +kubebuilder:validation:Minimum=1
-	Weight        int32               `json:"weight,omitempty"`
+	Weight  int32               `json:"weight,omitempty"`
+	Request corev1.ResourceList `json:"request,omitempty"`
+	Limit   corev1.ResourceList `json:"limit,omitempty"`
+	// Deprecated: Use Limit instead
 	Capability    corev1.ResourceList `json:"capability,omitempty"`
 	ReclaimPolicy ReclaimPolicy       `json:"reclaimPolicy,omitempty"`
 }

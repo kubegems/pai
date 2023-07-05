@@ -201,6 +201,18 @@ func (r *VolcanoJobProvider) SyncJob(ctx context.Context, job *paiv1beta1.Job) e
 	if err := client.IgnoreAlreadyExists(r.Client.Create(ctx, volcanoJob)); err != nil {
 		return err
 	}
+	// fille job role status's resources
+	for _, task := range volcanoJob.Spec.Tasks {
+		resources := corev1.ResourceRequirements{
+			Limits:   corev1.ResourceList{},
+			Requests: corev1.ResourceList{},
+		}
+		for _, c := range task.Template.Spec.Containers {
+			AddResourceList(resources.Requests, c.Resources.Requests)
+			AddResourceList(resources.Limits, c.Resources.Limits)
+		}
+		GetOrCreateRoleStatus(job, task.Name).Resources = resources
+	}
 	if job.Status.State.Phase == "" {
 		job.Status.State.Phase = paiv1beta1.JobPhasePending
 	}
@@ -341,6 +353,7 @@ func (r *VolcanoJobProvider) applyBasic(ctx context.Context,
 	task.Template.Spec.NodeSelector = pai.MergeMap(task.Template.Spec.NodeSelector, r.ScheduleOptions.CommonSelector)
 	task.Template.Spec.RestartPolicy = v1.RestartPolicyNever
 	c := getOrCreateContainer(task, role.Name)
+	c.Resources = role.Resources
 	if role.Image != "" {
 		c.Image = role.Image
 	}

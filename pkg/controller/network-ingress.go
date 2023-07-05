@@ -67,11 +67,11 @@ func (p *IngressNetworkProvider) RemoveJobNetwork(ctx context.Context, job *paiv
 func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1beta1.Job) error {
 	baseoptions := GetBaseIngressSetting(p.Options)
 
-	var rolePortsStatus []paiv1beta1.JobRoleStatus
 	for _, role := range job.Spec.Roles {
 		if len(role.Ports) == 0 {
 			continue
 		}
+
 		roleitemname := job.Name + "-" + role.Name
 		svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: roleitemname, Namespace: job.Namespace}}
 		_, err := controllerutil.CreateOrUpdate(ctx, p.Client, svc, func() error {
@@ -155,9 +155,7 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 							},
 						})
 					}
-					rolePortsStatus = append(rolePortsStatus, paiv1beta1.JobRoleStatus{
-						Ports: portsStatus,
-					})
+					GetOrCreateRoleStatus(job, role.Name).Ports = portsStatus
 					return paths
 				}(),
 			}}
@@ -166,6 +164,5 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 			return err
 		}
 	}
-	job.Status.Roles = rolePortsStatus
 	return nil
 }

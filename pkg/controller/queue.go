@@ -62,13 +62,17 @@ func (r *QueueReconciler) mapQueueTofunc(obj client.Object) []reconcile.Request 
 func (r *QueueReconciler) Sync(ctx context.Context, obj *paiv1beta1.Queue) error {
 	volcanoQueue := &schedulingv1beta1.Queue{ObjectMeta: metav1.ObjectMeta{Name: obj.Name}}
 
+	if len(obj.Spec.Limit) == 0 { // for backward compatibility
+		obj.Spec.Limit = obj.Spec.Capability
+	}
+
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, volcanoQueue, func() error {
 		if obj.Spec.Weight <= 0 {
 			obj.Spec.Weight = 1 // default weight
 		}
 		volcanoQueue.Spec.Weight = obj.Spec.Weight
 		volcanoQueue.Spec.Reclaimable = pointer.Bool(obj.Spec.ReclaimPolicy == paiv1beta1.ReclaimPolicyAllow)
-		volcanoQueue.Spec.Capability = obj.Spec.Capability
+		volcanoQueue.Spec.Capability = obj.Spec.Limit
 		return nil
 	})
 

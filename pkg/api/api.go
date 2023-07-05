@@ -518,11 +518,11 @@ func (a *API) RegisterRoute(r *route.Group) {
 						Parameters(
 							route.PathParameter("output", "output name")),
 				),
-				route.NewGroup("/job-resources").Tag("Tenant Job Resources").AddRoutes(
-					route.GET("").Doc("list job resources").
-						To(a.ListJobResources).
-						Paged().
-						Response([]JobResource{}),
+				route.NewGroup("/summary").Tag("Tenant Statistics").AddRoutes(
+					route.GET("").To(a.Summary).Response(Summary{}),
+					route.GET("/{resource}").To(a.SummaryResource).
+						Parameters(route.PathParameter("resource", "resource name").In("cpu", "memory", "gpu", "job")).
+						Response(ResourceSummary{}),
 				),
 				route.NewGroup("/jobs").Tag("Tenant Job").
 					AddRoutes(

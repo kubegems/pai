@@ -22,11 +22,15 @@ import (
 	"time"
 	"unicode"
 
+	"golang.org/x/exp/slices"
+	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/apis/pai"
 	"kubegems.io/pai/pkg/controller"
 	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+var _ NameTimed = Base{}
 
 type Base struct {
 	Name        string            `json:"name"`
@@ -70,6 +74,17 @@ func (b *Base) From(metadata client.Object) {
 			}
 		}
 	}
+}
+
+type NameTimed interface {
+	GetName() string
+	GetTime() time.Time
+}
+
+func SortBase[T NameTimed](list []T) {
+	slices.SortFunc(list, response.SortByFunc("time-",
+		func(t T) string { return t.GetName() },
+		func(t T) time.Time { return t.GetTime() }))
 }
 
 // EncodeToK8sName encode a raw name to a k8s name, it escapes all illegal characters and limit the length to 63
