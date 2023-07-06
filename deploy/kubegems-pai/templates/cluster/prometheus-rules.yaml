@@ -1,0 +1,48 @@
+{{- if .Values.api.metrics.prometheusRules.enabled -}}
+
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  labels:
+    prometheusrule.kubegems.io/name: kubegems-pai-record-rule
+  name: kubegems-pai-record-rule 
+  namespace: kubegems-monitoring
+spec:
+  groups:
+    - name: pai 
+      rules:
+        #将pvc标签转为为pai job标签
+        - record: pai_job_info
+          expr: |
+            sum (label_replace(label_replace(label_replace(kube_pod_info{namespace="kubegems-pai"} * on (namespace, pod) group_left(annotation_pai_kubegems_io_sku_raw_name,annotation_volcano_sh_queue_name,annotation_pai_kubegems_io_creator) kube_pod_annotations,"sku","$1","annotation_pai_kubegems_io_sku_raw_name","(.*)"),"queue","$1","annotation_volcano_sh_queue_name","(.*)"),"user","$1","annotation_pai_kubegems_io_creator","(.*)"))
+            by (host_ip,namespace,node,pod,pod_ip,sku,queue,user)
+        # pai job的gpu使用情况
+        - record: pai_job_gpu_utils
+          expr: |
+            sum by (pod,pod_ip,node,host_ip,sku,queue,namespace,device,modelName,UUID,user) (DCGM_FI_DEV_GPU_UTIL * on (namespace, pod) group_left(host_ip,node,pod_ip,sku,queue,user)
+            pai_job_info)
+        - record: pai_job_gpu_mem_utils
+          expr: |
+            sum by (pod,pod_ip,node,host_ip,sku,queue,namespace,device,modelName,UUID,user) (DCGM_FI_DEV_MEM_COPY_UTIL * on (namespace, pod) group_left(host_ip,node,pod_ip,sku,queue,user)
+            pai_job_info)
+        - record: pai_job_gpu_power
+          expr: |
+            sum by (pod,pod_ip,node,host_ip,sku,queue,namespace,device,modelName,UUID,user) (DCGM_FI_DEV_POWER_USAGE * on (namespace, pod) group_left(host_ip,node,pod_ip,sku,queue,user)
+            pai_job_info)
+        - record: pai_job_gpu_temp
+          expr: |
+            sum by (pod,pod_ip,node,host_ip,sku,queue,namespace,device,modelName,UUID,user) (DCGM_FI_DEV_GPU_TEMP * on (namespace, pod) group_left(host_ip,node,pod_ip,sku,queue,user)
+            pai_job_info)
+        #将storageset的扩展标签转化为pai的pvc标签
+        - record: pai_pvc_info
+          expr: |
+            sum(label_replace(label_replace(label_replace(label_replace(kube_persistentvolumeclaim_labels * on (persistentvolumeclaim) group_left (annotation_pai_kubegems_io_creator) kube_persistentvolumeclaim_annotations,"user","$1","annotation_pai_kubegems_io_creator","(.*)"),"tenant","$1","label_pai_kubegems_io_tenant","(.*)"),"storageset_kind","$1","label_pai_kubegems_io_storageset_kind","(.*)"),"bucket","$1","persistentvolumeclaim","(.*)")) 
+            by (tenant,user,storageset_kind,persistentvolumeclaim,namespace,bucket)
+        #统计juicefs的详细使用情况
+        - record: pai_storageset_total_files
+          expr: |
+            juicefs_total_files * on (bucket) group_left (tenant,user,storageset_kind,persistentvolumeclaim) pai_pvc_info
+        - record: pai_storageset_total_capability
+          expr: |
+            juicefs_total_bytes * on (bucket) group_left (tenant,user,storageset_kind,persistentvolumeclaim) pai_pvc_info         
+{{- end -}}

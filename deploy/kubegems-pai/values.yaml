@@ -123,6 +123,8 @@ api:
     serviceMonitor:
       enabled: true
       jobLabel: app.kubernetes.io/name
+    prometheusRules:
+      enabled: true
 
   ingress:
     enabled: false
