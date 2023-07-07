@@ -27,14 +27,23 @@ type SomeCaches struct {
 	regionstenantenabled sync.Map
 }
 
-func (m *CoreService) CheckSync(ctx context.Context, regionname, tenantname string) error {
+func (m *CoreService) CheckEnabled(ctx context.Context, regionname, tenantname string) (bool, error) {
+	_, ok := m.someCache.regionstenantenabled.Load(regionname + "@" + tenantname)
+	if ok {
+		return true, nil
+	}
 	if err := m.CheckSyncTenant(ctx, tenantname); err != nil {
-		return err
+		return false, err
 	}
-	if err := m.CheckSyncTenantRegion(ctx, regionname, tenantname); err != nil {
-		return err
+	ok, err := m.IsRegionEnabledForTenant(ctx, regionname, tenantname)
+	if err != nil {
+		return false, err
 	}
-	return nil
+	if !ok {
+		return false, nil
+	}
+	m.someCache.regionstenantenabled.Store(regionname+"@"+tenantname, struct{}{})
+	return true, nil
 }
 
 // check if the tenant is sync from the kubegems

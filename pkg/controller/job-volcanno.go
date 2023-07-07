@@ -336,6 +336,7 @@ func (r *VolcanoJobProvider) applyBasic(ctx context.Context,
 	job *paiv1beta1.Job, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
 ) error {
 	rolelabels := map[string]string{}
+	maps.Copy(rolelabels, job.Labels)
 	maps.Copy(rolelabels, role.Labels)
 	maps.Copy(rolelabels, JobRolePodLabel(job, *role))
 	rolelabels[pai.AnnotationSKUName] = role.StockKeepingUnitName // also add sku name in labels
@@ -343,6 +344,7 @@ func (r *VolcanoJobProvider) applyBasic(ctx context.Context,
 	roleannotations := map[string]string{
 		pai.AnnotationSKUName: role.StockKeepingUnitName,
 	}
+	maps.Copy(roleannotations, job.Annotations)
 	maps.Copy(roleannotations, role.Annotations)
 
 	task.Template.Labels = pai.MergeMap(task.Template.Labels, rolelabels)

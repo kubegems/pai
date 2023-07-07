@@ -20,7 +20,6 @@ import (
 
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
-	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/service"
 )
 
@@ -71,20 +70,16 @@ func (a *API) RemoveRegion(resp http.ResponseWriter, req *http.Request) {
 	response.OK(resp, "ok")
 }
 
-type RegionStatus = paiv1beta1.Tenant
+type RegionStatus struct {
+	Enabled bool `json:"enabled"`
+}
 
 func (a *API) GetRegionTenantStatus(resp http.ResponseWriter, req *http.Request) {
 	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
-	ctx := req.Context()
-
-	if err := a.service.CheckSync(ctx, region, tenant); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	status, err := a.service.GetRegionTenant(ctx, region, tenant)
+	enabled, err := a.service.CheckEnabled(req.Context(), region, tenant)
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, status)
+	response.OK(resp, RegionStatus{Enabled: enabled})
 }

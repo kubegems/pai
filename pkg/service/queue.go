@@ -19,6 +19,7 @@ import (
 	"context"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -89,6 +90,12 @@ func (s *CoreService) ApplyQueue(ctx context.Context, region string, queue *Queu
 	if err != nil {
 		return err
 	}
+
+	// when a tenant queue is created, we need to check if the tenant region is synced
+	if err := s.CheckSyncTenantRegion(ctx, region, queue.Name); err != nil {
+		return err
+	}
+
 	paiqueue := &paiv1beta1.Queue{
 		ObjectMeta: v1.ObjectMeta{
 			Name:      queue.ObjectName(),
@@ -128,4 +135,19 @@ func (s *CoreService) DeleteQueue(ctx context.Context, region, name string) erro
 		Name:      Queue{Base: Base{Name: name}, Region: region}.ObjectName(),
 	}}
 	return client.IgnoreNotFound(cli.Delete(ctx, paiqueue))
+}
+
+func (s *CoreService) HasQueue(ctx context.Context, region, name string) (bool, error) {
+	cli, err := s.c.ClientOf(region)
+	if err != nil {
+		return false, err
+	}
+	paiqueue := &paiv1beta1.Queue{}
+	if err := cli.Get(ctx, types.NamespacedName{Namespace: s.options.Namespace, Name: name}, paiqueue); err != nil {
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }

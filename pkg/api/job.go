@@ -147,4 +147,3 @@ func (a *API) ListJobMounts(resp http.ResponseWriter, req *http.Request) {
 		return a.service.GetJobStorageSets(ctx, region, tenant, job)
 	})
 }
-

@@ -131,6 +131,8 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 
 	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: ss.Name, Namespace: ss.Namespace}}
 	if _, err := controllerutil.CreateOrUpdate(ctx, p.Cli, pvc, func() error {
+		// merge labels and annotations
+		pai.MergeLabelsAnnotations(pvc, ss.Labels, ss.Annotations)
 		// set owner reference
 		if err := controllerutil.SetControllerReference(ss, pvc, p.Cli.Scheme()); err != nil {
 			return err
@@ -260,8 +262,8 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 			`/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|\w+\.json|users|buckets(/%s(/.*)?)?)$`, ssname)
 		s3path := "/" + ssname
 		// if isPublic {
-			// consolePathRegexp = `/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|\w+\.json|users|buckets(/.*)?)$`
-			// s3path = "/"
+		// consolePathRegexp = `/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|\w+\.json|users|buckets(/.*)?)$`
+		// s3path = "/"
 		// }
 		if ingress.Spec.IngressClassName == nil && basesetting.IngressClassName != "" {
 			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
