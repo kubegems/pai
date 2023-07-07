@@ -14,24 +14,24 @@ spec:
         #将pvc标签转为为pai job标签
         - record: pai_job_info
           expr: |
-            sum (label_replace(label_replace(label_replace(kube_pod_info{namespace="kubegems-pai"} * on (namespace, pod) group_left(annotation_pai_kubegems_io_sku_raw_name,annotation_volcano_sh_queue_name,annotation_pai_kubegems_io_creator) kube_pod_annotations,"sku","$1","annotation_pai_kubegems_io_sku_raw_name","(.*)"),"queue","$1","annotation_volcano_sh_queue_name","(.*)"),"user","$1","annotation_pai_kubegems_io_creator","(.*)"))
-            by (host_ip,namespace,node,pod,pod_ip,sku,queue,user,priority_class)
+            sum(kube_pod_status_phase{namespace="kubegems-pai",pod!~"kubegems.*"} * on (pod) group_left(host_ip,node,pod_ip,user,queue,node,host_ip,priority_class,tenant,sku) label_replace(kube_pod_labels{namespace="kubegems-pai",pod!~"kubegems.*"} * on (pod) group_left(host_ip,node,pod_ip,user,queue,node,host_ip,priority_class,sku) label_replace(label_replace(label_replace(kube_pod_info{namespace="kubegems-pai",pod!~"kubegems.*"} * on (namespace, pod) group_left(annotation_pai_kubegems_io_sku_raw_name,annotation_volcano_sh_queue_name,annotation_pai_kubegems_io_creator) kube_pod_annotations,"sku","$1","annotation_pai_kubegems_io_sku_raw_name","(.*)"),"queue","$1","annotation_volcano_sh_queue_name","(.*)"),"user","$1","annotation_pai_kubegems_io_creator","(.*)"),"tenant","$1","label_pai_kubegems_io_tenant","(.*)")>0)
+            by (host_ip,namespace,node,pod,pod_ip,sku,queue,user,priority_class,phase,tenant)
         # pai job的gpu使用情况
         - record: pai_job_gpu_utils
           expr: |
-            sum by (pod,pod_ip,node,host_ip,sku,queue,namespace,device,modelName,UUID,user,priority_class) (DCGM_FI_DEV_GPU_UTIL * on (namespace, pod) group_left(host_ip,node,pod_ip,sku,queue,user,priority_class)
+            sum by (pod,pod_ip,node,host_ip,sku,queue,namespace,device,modelName,UUID,user,priority_class,phase,tenant) (DCGM_FI_DEV_GPU_UTIL * on (namespace, pod) group_left(host_ip,node,pod_ip,sku,queue,user,priority_class,phase,tenant)
             pai_job_info)
         - record: pai_job_gpu_mem_utils
           expr: |
-            sum by (pod,pod_ip,node,host_ip,sku,queue,namespace,device,modelName,UUID,user,priority_class) (DCGM_FI_DEV_MEM_COPY_UTIL * on (namespace, pod) group_left(host_ip,node,pod_ip,sku,queue,user,priority_class)
+            sum by (pod,pod_ip,node,host_ip,sku,queue,namespace,device,modelName,UUID,user,priority_class,phase,tenant) (DCGM_FI_DEV_MEM_COPY_UTIL * on (namespace, pod) group_left(host_ip,node,pod_ip,sku,queue,user,priority_class,phase,tenant)
             pai_job_info)
         - record: pai_job_gpu_power
           expr: |
-            sum by (pod,pod_ip,node,host_ip,sku,queue,namespace,device,modelName,UUID,user,priority_class) (DCGM_FI_DEV_POWER_USAGE * on (namespace, pod) group_left(host_ip,node,pod_ip,sku,queue,user,priority_class)
+            sum by (pod,pod_ip,node,host_ip,sku,queue,namespace,device,modelName,UUID,user,priority_class,phase,tenant) (DCGM_FI_DEV_POWER_USAGE * on (namespace, pod) group_left(host_ip,node,pod_ip,sku,queue,user,priority_class,phase,tenant)
             pai_job_info)
         - record: pai_job_gpu_temp
           expr: |
-            sum by (pod,pod_ip,node,host_ip,sku,queue,namespace,device,modelName,UUID,user,priority_class) (DCGM_FI_DEV_GPU_TEMP * on (namespace, pod) group_left(host_ip,node,pod_ip,sku,queue,user,priority_class)
+            sum by (pod,pod_ip,node,host_ip,sku,queue,namespace,device,modelName,UUID,user,priority_class,phase,tenant) (DCGM_FI_DEV_GPU_TEMP * on (namespace, pod) group_left(host_ip,node,pod_ip,sku,queue,user,priority_class,phase,tenant)
             pai_job_info)
         #将storageset的扩展标签转化为pai的pvc标签
         - record: pai_pvc_info
