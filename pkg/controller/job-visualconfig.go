@@ -17,7 +17,9 @@ package controller
 
 import (
 	"context"
+	"errors"
 
+	"github.com/go-logr/logr"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -39,6 +41,7 @@ type VisualConfigReconciler struct {
 	PaiNamespace  string
 	Client        client.Client
 	EventRecorder record.EventRecorder
+	logr.Logger
 	*IngressOptions
 }
 
@@ -111,7 +114,7 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 		job paiv1beta1.Job
 	)
 	if err := r.Client.Get(ctx, client.ObjectKey{
-		Name:      obj.Spec.PVCRef.Name,
+		Name:      obj.Spec.PVCRef.PVCName(),
 		Namespace: r.PaiNamespace,
 	}, &pvc); err != nil {
 		obj.Status.TensorBoardStatus.Reason = "no matching pvc found"
@@ -146,9 +149,13 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 	// 如果vc没有job这个owner, 就将job添加到vc的owner中, 这样job删除的时候，vc也会被gc
 	var exist bool
 	for _, owr := range obj.GetOwnerReferences() {
-		if owr.APIVersion == obj.APIVersion && owr.Name == job.Name && owr.Kind == job.Kind {
-			exist = true
-			break
+		if *owr.Controller {
+			if owr.APIVersion == obj.APIVersion && owr.Name == job.Name && owr.Kind == job.Kind {
+				exist = true
+				break
+			} else {
+				return errors.New("visualconfig should not have more than one controller owner")
+			}
 		}
 	}
 	if !exist {

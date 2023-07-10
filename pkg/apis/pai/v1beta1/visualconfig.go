@@ -50,10 +50,18 @@ type OwnerRef struct {
 }
 
 type PVCRef struct {
+	Kind string `json:"kind,omitempty"`
 	// +kubebuilder:validation:Required
 	Name string `json:"name,omitempty"`
 	// +kubebuilder:validation:Required
 	MountPath string `json:"mountPath,omitempty"`
+}
+
+func (ref PVCRef) PVCName() string {
+	if ref.Kind != "" {
+		return ref.Kind + "-" + ref.Name
+	}
+	return ref.Name
 }
 
 type TensorBoardSpec struct {
@@ -77,6 +85,7 @@ type TensorBoardSpec struct {
 
 type VisualConfigStatus struct {
 	Phase             corev1.PodPhase   `json:"phase,omitempty"`
+	Message           string            `json:"message,omitempty"`
 	TensorBoardStatus TensorBoardStatus `json:"tensorboard,omitempty"`
 }
 

@@ -165,6 +165,7 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 	if err != nil {
 		return err
 	}
+	mgr.GetLogger()
 	reconcilers := []SetupController{
 		&StorageSetReconciler{
 			provider:     juicestorageprovider,
@@ -182,7 +183,13 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 		&SkuReconciler{Client: cli, RequestPercentage: options.RequestPercentage},
 		&QuotaReconciler{Client: cli, AdminssionDec: dec},
 		&NodeReconciler{Client: cli},
-		&VisualConfigReconciler{Client: cli, EventRecorder: mgr.GetEventRecorderFor("visualconfig-controller"), PaiNamespace: options.Namespace, IngressOptions: options.Ingress},
+		&VisualConfigReconciler{
+			Client:         cli,
+			EventRecorder:  mgr.GetEventRecorderFor("visualconfig-controller"),
+			PaiNamespace:   options.Namespace,
+			IngressOptions: options.Ingress,
+			Logger:         mgr.GetLogger().WithName("visualconfig-controller"),
+		},
 	}
 	for _, r := range reconcilers {
 		if err := r.SetupController(ctx, mgr); err != nil {
