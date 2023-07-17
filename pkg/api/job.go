@@ -34,7 +34,10 @@ type (
 func (a *API) ListJobs(resp http.ResponseWriter, req *http.Request) {
 	phase, creator := request.Query(req, "phase", ""), request.Query(req, "creator", "")
 	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, _ string, kind JobKind) (any, error) {
-		list, err := a.service.ListJobs(ctx, region, tenant, kind)
+		list, err := a.service.ListJobs(ctx, region, tenant, service.ListJobOptions{
+			WithSKUDetails: true,
+			Kind:           kind,
+		})
 		if err != nil {
 			return nil, err
 		}

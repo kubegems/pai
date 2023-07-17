@@ -202,6 +202,7 @@ type JobRole struct {
 	Image           string                   `json:"image"  validate:"required"`
 	Replicas        int64                    `json:"replicas"  validate:"required"`
 	SKU             string                   `json:"sku"  validate:"required"`
+	SKUDtails       *SKU                     `json:"skuDetails"` // 用于展示
 	Env             []corev1.EnvVar          `json:"env"`
 	Command         []string                 `json:"command"  validate:"required"`
 	NodeSelector    map[string]string        `json:"nodeSelector" `
@@ -247,7 +248,12 @@ func (v *VolumeMountSet) From(mount paiv1beta1.StorageSetMount, tenant string) {
 	v.TargetPath = mount.Path
 }
 
-func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, kind JobKind) ([]Job, error) {
+type ListJobOptions struct {
+	Kind           JobKind
+	WithSKUDetails bool
+}
+
+func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, opts ListJobOptions) ([]Job, error) {
 	joblist := &paiv1beta1.JobList{}
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
@@ -256,8 +262,8 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 	labelselector := client.MatchingLabels{
 		pai.LabelTenant: tenant,
 	}
-	if kind != "" {
-		labelselector[LabelJobKind] = string(kind)
+	if opts.Kind != "" {
+		labelselector[LabelJobKind] = string(opts.Kind)
 	}
 	if err = cli.List(ctx, joblist,
 		client.InNamespace(m.options.Namespace),
@@ -265,13 +271,39 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 	); err != nil {
 		return nil, err
 	}
-	list := []Job{}
+	list := make([]Job, 0, len(joblist.Items))
 	for _, item := range joblist.Items {
 		job := Job{Tenant: tenant, Region: region}
 		job.From(&item)
 		list = append(list, job)
 	}
+	if opts.WithSKUDetails {
+		if err := m.completeSKUDetails(ctx, region, list); err != nil {
+			return nil, err
+		}
+	}
 	return list, nil
+}
+
+func (m *CoreService) completeSKUDetails(ctx context.Context, region string, list []Job) error {
+	skus, err := m.ListSKUs(ctx, region, ListSKUOptions{WithDisabled: true})
+	if err != nil {
+		return err
+	}
+	skusMap := make(map[string]SKU)
+	for _, sku := range skus {
+		skusMap[sku.Name] = sku
+	}
+	for i := range list {
+		job := &list[i]
+		for j := range job.Config.Roles {
+			role := &job.Config.Roles[j]
+			if sku, ok := skusMap[role.SKU]; ok {
+				role.SKUDtails = &sku
+			}
+		}
+	}
+	return nil
 }
 
 func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string, job *Job, upsert bool) error {
@@ -455,6 +487,11 @@ func (m *CoreService) GetJob(ctx context.Context, region string, tenant string, 
 		return nil, err
 	}
 	job.From(paijob)
+
+	jobs := []Job{*job}
+	_ = m.completeSKUDetails(ctx, region, jobs)
+	job = &jobs[0]
+
 	return job, nil
 }
 

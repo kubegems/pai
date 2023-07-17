@@ -21,30 +21,45 @@ type ResourceUsage struct {
 	Declared resource.Quantity `json:"declared"` // declared by may not be used
 }
 
+// nolint funlen
 func (m *CoreService) Summary(ctx context.Context, region string, tenant string) (*ResourcesSummary, error) {
-	jobs, err := m.ListJobs(ctx, region, tenant, "")
+	jobs, err := m.ListJobs(ctx, region, tenant, ListJobOptions{})
 	if err != nil {
 		return nil, err
 	}
-
-	declared := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
-	inuse := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
+	// total is hard limit of tenant
 	total := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
+	// declared is the resource declared by jobs but may not be in use
+	declared := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
+	// inuse is the resource used by running jobs
+	inuse := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
 
-	inuseJobCount, jobCount := 0, len(jobs)
 	for _, job := range jobs {
+		jobkindresoruce := corev1.ResourceName("job." + job.Config.Kind)
+		controller.AddResourceList(declared.Limits, corev1.ResourceList{
+			jobkindresoruce: *resource.NewQuantity(1, resource.DecimalSI),
+			ResourceNameJob: *resource.NewQuantity(1, resource.DecimalSI),
+		})
+		// tenant hard limit is not set, so total is same as declared
+		controller.AddResourceList(total.Limits, corev1.ResourceList{
+			jobkindresoruce: *resource.NewQuantity(1, resource.DecimalSI),
+			ResourceNameJob: *resource.NewQuantity(1, resource.DecimalSI),
+		})
+		if job.Status.State.Phase == paiv1beta1.JobPhaseRunning {
+			controller.AddResourceList(inuse.Limits, corev1.ResourceList{
+				jobkindresoruce: *resource.NewQuantity(1, resource.DecimalSI),
+				ResourceNameJob: *resource.NewQuantity(1, resource.DecimalSI),
+			})
+		}
 		for _, role := range job.Status.Roles {
 			controller.AddResourceList(declared.Limits, role.Resources.Limits)
 			controller.AddResourceList(declared.Requests, role.Resources.Requests)
 			if job.Status.State.Phase == paiv1beta1.JobPhaseRunning {
-				inuseJobCount++
 				controller.AddResourceList(inuse.Limits, role.Resources.Limits)
 				controller.AddResourceList(inuse.Requests, role.Resources.Requests)
 			}
 		}
 	}
-	declared.Limits[ResourceNameJob] = *resource.NewQuantity(int64(jobCount), resource.DecimalSI)
-	inuse.Limits[ResourceNameJob] = *resource.NewQuantity(int64(inuseJobCount), resource.DecimalSI)
 
 	// job limit currently is not configurable, so total is same as declared
 	total.Limits[ResourceNameJob] = declared.Limits[ResourceNameJob]
@@ -92,7 +107,7 @@ type ResourceRequirement struct {
 func (m *CoreService) SummaryResource(
 	ctx context.Context, region string, tenant string, resourceName string,
 ) (*ResourceSummary, error) {
-	jobs, err := m.ListJobs(ctx, region, tenant, "")
+	jobs, err := m.ListJobs(ctx, region, tenant, ListJobOptions{})
 	if err != nil {
 		return nil, err
 	}
