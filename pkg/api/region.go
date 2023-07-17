@@ -83,3 +83,18 @@ func (a *API) GetRegionTenantStatus(resp http.ResponseWriter, req *http.Request)
 	}
 	response.OK(resp, RegionStatus{Enabled: enabled})
 }
+
+func (a *API) LabelRegionNode(resp http.ResponseWriter, req *http.Request) {
+	region, node := request.Path(req, "region", ""), request.Path(req, "node", "")
+
+	labels := map[string]string{}
+	if err := request.Body(req, labels); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	if err := a.service.LabelNode(req.Context(), region, node, labels); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, "ok")
+}

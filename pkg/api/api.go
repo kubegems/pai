@@ -200,7 +200,18 @@ func (a *API) RegisterRoute(r *route.Group) {
 					Parameters(
 						route.PathParameter("region", "region name"),
 					),
+			).AddSubGroup(
+			route.NewGroup("/nodes").Tag("Region Node").AddRoutes(
+				route.GET("").Doc("list region nodes"),
+				route.POST("/{node}:label").Doc("label region node").
+					To(a.LabelRegionNode).
+					Parameters(
+						route.PathParameter("node", "node name"),
+						route.BodyParameter("labels", map[string]string{}).
+							Desc("to remove label with a - suffix in key: {\"label1-\": null} "),
+					),
 			),
+		),
 		route.NewGroup("/regions/{region}").
 			Parameters(route.PathParameter("region", "region name")).
 			AddSubGroup(

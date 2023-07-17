@@ -18,12 +18,16 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"golang.org/x/exp/slices"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 const (
@@ -232,4 +236,22 @@ func GetMapVal(kvs map[string]string, key string) string {
 func (m *CoreService) DeleteRegion(ctx context.Context, name string) error {
 	region := &Region{}
 	return m.s.Delete(ctx, name, region)
+}
+
+func (m *CoreService) LabelNode(ctx context.Context, region string, nodename string, labels map[string]string) error {
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
+		return err
+	}
+	patches := []string{}
+	for k, v := range labels {
+		if strings.HasSuffix(k, "-") {
+			patches = append(patches, fmt.Sprintf(`{"op":"remove","path":"/metadata/labels/%s"}`, strings.TrimSuffix(k, "-")))
+		} else {
+			patches = append(patches, fmt.Sprintf(`{"op":"replace","path":"/metadata/labels/%s","value":"%s"}`, k, v))
+		}
+	}
+	return cli.Patch(ctx,
+		&corev1.Node{ObjectMeta: v1.ObjectMeta{Name: nodename}},
+		client.RawPatch(types.JSONPatchType, []byte(fmt.Sprintf("[%s]", strings.Join(patches, ",")))))
 }
