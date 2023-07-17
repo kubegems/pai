@@ -17,14 +17,15 @@ package service
 
 import (
 	"context"
+	"os"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 type PVC struct {
-	Kind      string `json:"kind"`
 	Name      string `json:"name"`
 	MountPath string `json:"mountPath"`
 }
@@ -56,8 +57,16 @@ func (m *CoreService) ListVisualConfig(ctx context.Context, region, tenant strin
 	if err != nil {
 		return nil, err
 	}
-	var crlist paiv1beta1.VisualConfigList
-	if err := cli.List(ctx, &crlist, client.InNamespace(m.options.Namespace)); err != nil {
+	var (
+		crlist paiv1beta1.VisualConfigList
+	)
+	opts := []client.ListOption{client.InNamespace(m.options.Namespace)}
+	if tenant != "" {
+		opts = append(opts, client.MatchingLabels(map[string]string{
+			pai.LabelTenant: tenant,
+		}))
+	}
+	if err := cli.List(ctx, &crlist, opts...); err != nil {
 		return nil, err
 	}
 	list := []*VisualConfig{}
@@ -93,7 +102,7 @@ func (m *CoreService) CreateVisualConfig(ctx context.Context, region, tenant str
 	if err != nil {
 		return err
 	}
-	vcCR := vc.ToCR()
+	vcCR := vc.ToCR(tenant)
 	vcCR.Namespace = m.options.Namespace
 	return cli.Create(ctx, vcCR)
 }
@@ -110,7 +119,7 @@ func (m *CoreService) UpdateVisualConfig(ctx context.Context, region, tenant str
 	}, &exist); err != nil {
 		return err
 	}
-	vcCR := vc.ToCR()
+	vcCR := vc.ToCR(tenant)
 	vcCR.Namespace = m.options.Namespace
 	vcCR.ResourceVersion = exist.ResourceVersion
 	return cli.Update(ctx, vcCR)
@@ -130,11 +139,30 @@ func (m *CoreService) DeleteVisualConfig(ctx context.Context, region, tenant, na
 	return cli.Delete(ctx, vcCR)
 }
 
-func (vc *VisualConfig) ToCR() *paiv1beta1.VisualConfig {
+func (vc *VisualConfig) ToCR(tenant string) *paiv1beta1.VisualConfig {
+	if vc.Tensorboard.Image == "" {
+		if img_fromenv := os.Getenv("TENSORBOARD_IMAGE"); img_fromenv != "" {
+			vc.Tensorboard.Image = img_fromenv
+		} else {
+			vc.Tensorboard.Image = "harbor.cloudminds.com/pai/tensorflow:2.12.0"
+		}
+	}
+	if vc.Tensorboard.Port == 0 {
+		vc.Tensorboard.Port = 6006
+	}
+	if vc.Tensorboard.Command == nil {
+		vc.Tensorboard.Command = []string{"tensorboard", "--logdir", vc.Tensorboard.Logdir, "--port", "6006"}
+	}
+	if vc.Tensorboard.Logdir == "" {
+		vc.Tensorboard.Logdir = vc.PVC.MountPath
+	}
 	return &paiv1beta1.VisualConfig{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      vc.Name,
 			Namespace: vc.Namespace,
+			Labels: map[string]string{
+				pai.LabelTenant: tenant,
+			},
 		},
 		Spec: paiv1beta1.VisualConfigSpec{
 			Paused: vc.Paused,
@@ -143,7 +171,6 @@ func (vc *VisualConfig) ToCR() *paiv1beta1.VisualConfig {
 			},
 			PVCRef: paiv1beta1.PVCRef{
 				Name:      vc.PVC.Name,
-				Kind:      vc.PVC.Kind,
 				MountPath: vc.PVC.MountPath,
 			},
 			TensorBoardSpec: paiv1beta1.TensorBoardSpec{
@@ -163,7 +190,6 @@ func (vc *VisualConfig) fromCR(vccr *paiv1beta1.VisualConfig) {
 	vc.Namespace = vccr.Namespace
 	vc.Job = vccr.Spec.OwnerRef.Name
 	vc.PVC = PVC{
-		Kind:      vccr.Spec.PVCRef.Kind,
 		Name:      vccr.Spec.PVCRef.Name,
 		MountPath: vccr.Spec.PVCRef.MountPath,
 	}

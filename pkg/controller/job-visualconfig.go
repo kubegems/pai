@@ -27,6 +27,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/tools/record"
+	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -113,18 +114,15 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 		pvc corev1.PersistentVolumeClaim
 		job paiv1beta1.Job
 	)
-	if err := r.Client.Get(ctx, client.ObjectKey{
-		Name:      obj.Spec.PVCRef.PVCName(),
-		Namespace: r.PaiNamespace,
-	}, &pvc); err != nil {
-		obj.Status.TensorBoardStatus.Reason = "no matching pvc found"
-		r.Client.Status().Update(ctx, obj)
-		return err
+	tenant, existTenant := obj.GetLabels()[pai.LabelTenant]
+	if !existTenant {
+		return errors.New("visualconfig should have tenant label")
 	}
-
+	// TODO: jobname is tenant-jobname format, this may should not be hardcode
+	jobName := tenant + "-" + obj.Spec.OwnerRef.Name
 	if obj.Spec.OwnerRef != nil {
 		if err := r.Client.Get(ctx, client.ObjectKey{
-			Name:      obj.Spec.OwnerRef.Name,
+			Name:      jobName,
 			Namespace: r.PaiNamespace,
 		}, &job); err != nil {
 			obj.Status.TensorBoardStatus.Reason = "no matching job found"
@@ -132,6 +130,16 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 			return err
 		}
 	}
+
+	if err := r.Client.Get(ctx, client.ObjectKey{
+		Name:      obj.Spec.PVCRef.Name,
+		Namespace: r.PaiNamespace,
+	}, &pvc); err != nil {
+		obj.Status.TensorBoardStatus.Reason = "no matching pvc found"
+		r.Client.Status().Update(ctx, obj)
+		return err
+	}
+
 	needUpdate := false
 	// 为vc生成ingress host， 保存在annotations 中
 	if obj.Annotations == nil {
@@ -195,7 +203,7 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 		Name:      obj.Name,
 		Namespace: r.PaiNamespace,
 	}, &pg); err != nil {
-		updateReason("not ready", ingressHost)
+		updateReason("pod group is not ready", ingressHost)
 		return nil
 	}
 	if pg.Status.Phase != schedulingv1beta1.PodGroupRunning {
@@ -203,6 +211,22 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 	} else {
 		// require event rabc
 		// r.EventRecorder.AnnotatedEventf(obj, nil, "Normal", "Ready", "VisualConfig %s is ready", obj.Name)
+		updateReason("podgroup ready", ingressHost)
+	}
+	var dep appsv1.Deployment
+	if err := r.Client.Get(ctx, client.ObjectKey{
+		Name:      obj.Name,
+		Namespace: r.PaiNamespace,
+	}, &dep); err != nil {
+		return err
+	}
+	if dep.Status.ReadyReplicas == 0 {
+		updateReason("workload is creating", ingressHost)
+	} else {
+		if dep.Status.ReadyReplicas != dep.Status.Replicas {
+			updateReason("workload is not ready", ingressHost)
+			return nil
+		}
 		updateReason("ready", ingressHost)
 	}
 	return nil

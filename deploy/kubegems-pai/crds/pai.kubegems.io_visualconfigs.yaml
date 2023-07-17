@@ -55,8 +55,6 @@ spec:
                 type: boolean
               pvcRef:
                 properties:
-                  kind:
-                    type: string
                   mountPath:
                     type: string
                   name:
