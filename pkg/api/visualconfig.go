@@ -95,8 +95,9 @@ func (a *API) DeleteVisualConfig(resp http.ResponseWriter, req *http.Request) {
 func (a *API) GetVisualConfig(resp http.ResponseWriter, req *http.Request) {
 	a.VisualConfigFunc(resp, req, func(ctx context.Context, region, tenant, name string) (any, error) {
 		vc, err := a.service.GetVisualConfig(ctx, region, tenant, name)
+		// 前端有统一的statuscode处理机制，如果返回404，会引起错误的动作，和前端协商后，不返回错误的情况，而是返回空对象
 		if err != nil {
-			return nil, err
+			return nil, nil
 		}
 		return vc, nil
 	})
