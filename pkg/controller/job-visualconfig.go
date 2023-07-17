@@ -18,6 +18,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/go-logr/logr"
 	appsv1 "k8s.io/api/apps/v1"
@@ -46,6 +47,9 @@ type VisualConfigReconciler struct {
 	*IngressOptions
 }
 
+const VisualConfigIngressHostAnnotation = "visualconfig.kubegems.io/ingress-host"
+const VisualConfigForJobLabel = "visualconfig.kubegems.io/for-job"
+
 func (r *VisualConfigReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.VisualConfig{}).
@@ -68,7 +72,7 @@ func (r *VisualConfigReconciler) mapJobFn(obj client.Object) []reconcile.Request
 	}
 	var vcList paiv1beta1.VisualConfigList
 	r.Client.List(context.TODO(), &vcList, client.MatchingLabels(map[string]string{
-		"visualconfig.kubegems.io/for-job": job.Name,
+		VisualConfigForJobLabel: job.Name,
 	}))
 	reqs := []reconcile.Request{}
 	for _, vc := range vcList.Items {
@@ -112,6 +116,9 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 
 	updateReason := func(reason, host string) {
 		obj.Status.TensorBoardStatus.Reason = reason
+		if !strings.HasPrefix(host, "http://") {
+			host = "http://" + host
+		}
 		obj.Status.TensorBoardStatus.Host = host
 		r.Client.Status().Update(ctx, obj)
 	}
@@ -157,12 +164,12 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 	if obj.Annotations == nil {
 		obj.Annotations = make(map[string]string)
 	}
-	if obj.Annotations["visualconfig.kubegems.io/ingress-host"] == "" {
-		obj.Annotations["visualconfig.kubegems.io/ingress-host"] = IngressHost("vc", obj.Name, r.IngressOptions.BaseHost)
+	if obj.Annotations[VisualConfigIngressHostAnnotation] == "" {
+		obj.Annotations[VisualConfigIngressHostAnnotation] = IngressHost("vc", obj.Name, r.IngressOptions.BaseHost)
 		needUpdate = true
 	}
-	if obj.Labels["visualconfig.kubegems.io/for-job"] != job.Name {
-		obj.Labels = labels.Merge(obj.Labels, map[string]string{"visualconfig.kubegems.io/for-job": job.Name})
+	if obj.Labels[VisualConfigForJobLabel] != job.Name {
+		obj.Labels = labels.Merge(obj.Labels, map[string]string{VisualConfigForJobLabel: job.Name})
 		needUpdate = true
 	}
 
@@ -188,7 +195,7 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 		return r.Client.Update(ctx, obj)
 	}
 
-	ingressHost := obj.Annotations["visualconfig.kubegems.io/ingress-host"]
+	ingressHost := obj.Annotations[VisualConfigIngressHostAnnotation]
 
 	if _, err := r.syncPodGroup(ctx, obj, &job); err != nil {
 		updateReason("apply podgroup failed", "")
