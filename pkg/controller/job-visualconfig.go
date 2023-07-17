@@ -84,9 +84,21 @@ func (r *VisualConfigReconciler) mapJobFn(obj client.Object) []reconcile.Request
 
 func commonLabels(obj *paiv1beta1.VisualConfig) map[string]string {
 	return map[string]string{
-		"visualconfig": obj.Name,
+		"visualconfig": scopedName(obj),
 		"app":          "tensorboard",
 	}
+}
+
+func tenantName(obj *paiv1beta1.VisualConfig) string {
+	return obj.GetLabels()[pai.LabelTenant]
+}
+
+func scopedName(obj *paiv1beta1.VisualConfig) string {
+	str := "vc-" + tenantName(obj) + "-" + obj.Name
+	if len(str) > 64 {
+		return str[:64]
+	}
+	return str
 }
 
 func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.VisualConfig) error {
@@ -114,12 +126,12 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 		pvc corev1.PersistentVolumeClaim
 		job paiv1beta1.Job
 	)
-	tenant, existTenant := obj.GetLabels()[pai.LabelTenant]
-	if !existTenant {
+	tenantName := tenantName(obj)
+	if tenantName == "" {
 		return errors.New("visualconfig should have tenant label")
 	}
 	// TODO: jobname is tenant-jobname format, this may should not be hardcode
-	jobName := tenant + "-" + obj.Spec.OwnerRef.Name
+	jobName := tenantName + "-" + obj.Spec.OwnerRef.Name
 	if obj.Spec.OwnerRef != nil {
 		if err := r.Client.Get(ctx, client.ObjectKey{
 			Name:      jobName,
@@ -200,7 +212,7 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 
 	var pg schedulingv1beta1.PodGroup
 	if err := r.Client.Get(ctx, client.ObjectKey{
-		Name:      obj.Name,
+		Name:      scopedName(obj),
 		Namespace: r.PaiNamespace,
 	}, &pg); err != nil {
 		updateReason("pod group is not ready", ingressHost)
@@ -215,7 +227,7 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 	}
 	var dep appsv1.Deployment
 	if err := r.Client.Get(ctx, client.ObjectKey{
-		Name:      obj.Name,
+		Name:      scopedName(obj),
 		Namespace: r.PaiNamespace,
 	}, &dep); err != nil {
 		return err
@@ -246,7 +258,7 @@ func (r *VisualConfigReconciler) RemoveSubResources(ctx context.Context, obj *pa
 
 	if e := client.IgnoreNotFound(r.Client.Delete(ctx, &networkingv1.Ingress{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      obj.Name,
+			Name:      scopedName(obj),
 			Namespace: r.PaiNamespace,
 		},
 	})); e != nil {
@@ -254,7 +266,7 @@ func (r *VisualConfigReconciler) RemoveSubResources(ctx context.Context, obj *pa
 	}
 	if e := client.IgnoreNotFound(r.Client.Delete(ctx, &corev1.Service{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      obj.Name,
+			Name:      scopedName(obj),
 			Namespace: r.PaiNamespace,
 		},
 	})); e != nil {
@@ -262,7 +274,7 @@ func (r *VisualConfigReconciler) RemoveSubResources(ctx context.Context, obj *pa
 	}
 	if e := client.IgnoreNotFound(r.Client.Delete(ctx, &appsv1.Deployment{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      obj.Name,
+			Name:      scopedName(obj),
 			Namespace: r.PaiNamespace,
 		},
 	})); e != nil {
@@ -270,7 +282,7 @@ func (r *VisualConfigReconciler) RemoveSubResources(ctx context.Context, obj *pa
 	}
 	if e := client.IgnoreNotFound(r.Client.Delete(ctx, &schedulingv1beta1.PodGroup{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      obj.Name,
+			Name:      scopedName(obj),
 			Namespace: r.PaiNamespace,
 		},
 	})); e != nil {
@@ -298,7 +310,7 @@ func (r *VisualConfigReconciler) syncPodGroup(ctx context.Context, obj *paiv1bet
 	}
 	pg := &schedulingv1beta1.PodGroup{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      obj.Name,
+			Name:      scopedName(obj),
 			Namespace: r.PaiNamespace,
 		},
 	}
@@ -312,7 +324,7 @@ func (r *VisualConfigReconciler) syncPodGroup(ctx context.Context, obj *paiv1bet
 func (r *VisualConfigReconciler) syncWorkload(ctx context.Context, obj *paiv1beta1.VisualConfig, pvc *corev1.PersistentVolumeClaim, job *paiv1beta1.Job) (controllerutil.OperationResult, error) {
 	deploy := &appsv1.Deployment{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      obj.Name,
+			Name:      scopedName(obj),
 			Namespace: r.PaiNamespace,
 		},
 	}
@@ -326,12 +338,12 @@ func (r *VisualConfigReconciler) syncWorkload(ctx context.Context, obj *paiv1bet
 		},
 		Template: corev1.PodTemplateSpec{
 			ObjectMeta: metav1.ObjectMeta{
-				Name:      obj.Name,
+				Name:      scopedName(obj),
 				Namespace: r.PaiNamespace,
 				Labels:    commonLabels(obj),
 				Annotations: map[string]string{
 					schedulingv1beta1.QueueNameAnnotationKey: job.Spec.QueueName,
-					"scheduling.k8s.io/group-name":           obj.Name,
+					"scheduling.k8s.io/group-name":           scopedName(obj),
 				},
 			},
 			Spec: corev1.PodSpec{
@@ -388,7 +400,7 @@ func (r *VisualConfigReconciler) syncWorkload(ctx context.Context, obj *paiv1bet
 func (r *VisualConfigReconciler) syncService(ctx context.Context, obj *paiv1beta1.VisualConfig) (controllerutil.OperationResult, error) {
 	svc := &corev1.Service{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      obj.Name,
+			Name:      scopedName(obj),
 			Namespace: r.PaiNamespace,
 		},
 	}
@@ -411,7 +423,7 @@ func (r *VisualConfigReconciler) syncService(ctx context.Context, obj *paiv1beta
 func (r *VisualConfigReconciler) syncIngress(ctx context.Context, obj *paiv1beta1.VisualConfig, host string) (controllerutil.OperationResult, error) {
 	ing := &networkingv1.Ingress{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      obj.Name,
+			Name:      scopedName(obj),
 			Namespace: r.PaiNamespace,
 		},
 	}
@@ -430,7 +442,7 @@ func (r *VisualConfigReconciler) syncIngress(ctx context.Context, obj *paiv1beta
 								}(),
 								Backend: networkingv1.IngressBackend{
 									Service: &networkingv1.IngressServiceBackend{
-										Name: obj.Name,
+										Name: scopedName(obj),
 										Port: networkingv1.ServiceBackendPort{
 											Number: obj.Spec.TensorBoardSpec.Port,
 										},
