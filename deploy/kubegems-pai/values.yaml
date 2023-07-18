@@ -230,6 +230,9 @@ controller:
     secretKey: ""
     # @title 使用Path Style
     pathStyle: false
+    # @title 存储类型
+    # @schema enum=s3,oss
+    storage: s3
   # @title 节点选择器
   # @hidden controller.enabled=false
   nodeSelector: {}

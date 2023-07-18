@@ -214,6 +214,16 @@
               "title": "使用Path Style",
               "default": false,
               "form": true
+            },
+            "storage": {
+              "type": "string",
+              "title": "存储类型",
+              "default": "s3",
+              "enum": [
+                "s3",
+                "oss"
+              ],
+              "form": true
             }
           },
           "form": true,
