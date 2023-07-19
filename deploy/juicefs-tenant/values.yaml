@@ -42,7 +42,7 @@ redis:
     nodeSelector: '{{ include "juicefs-tenant.node-selector" . }}'
 
 s3:
-  endpoint: "example.com"
+  endpoint: "https://example.com"
   bucket: "bucket"
   accessKey: ""
   secretKey: ""

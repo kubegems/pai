@@ -47,7 +47,9 @@ app.kubernetes.io/instance: {{ include "juicefs-tenant.name" . }}
 {{- if .Values.s3.pathStyle -}}
 {{- printf "%s/%s" .Values.s3.endpoint .Values.s3.bucket  -}}
 {{- else -}}
-{{- printf "%s/%s" .Values.s3.endpoint .Values.s3.bucket  -}}
+{{- $url := urlParse .Values.s3.endpoint -}}
+{{- $_ := set $url "host" (printf "%s.%s" .Values.s3.bucket $url.host)  -}}
+{{- urlJoin $url  -}}
 {{- end -}}
 {{- end -}}
 
