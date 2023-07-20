@@ -1,4 +1,5 @@
 {{- if .Values.controller.enabled -}}
+{{- if .Values.controller.juicefs.enabled -}}
 
 apiVersion: v1
 kind: Namespace
@@ -36,4 +37,5 @@ spec:
         # repository: quay.io/k8scsi/csi-provisioner
         {{ include "common.images.repository" ( dict "registry" "quay.io" "repository" "k8scsi/csi-provisioner" "context" .) }}
 
+{{- end -}}
 {{- end -}}

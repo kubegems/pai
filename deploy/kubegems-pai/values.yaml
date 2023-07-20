@@ -185,6 +185,8 @@ controller:
   # @order 0
   enabled: false
   replicas: 1
+  juicefs:
+    enabled: true
   image:
     registry: registry.cn-beijing.aliyuncs.com
     repository: kubegems/kubegems-pai

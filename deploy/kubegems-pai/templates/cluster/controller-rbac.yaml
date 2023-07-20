@@ -37,6 +37,12 @@ rules:
     verbs:
       - '*'
   - apiGroups:
+      - ''
+    resources:
+      - 'deployments'
+    verbs:
+      - '*'
+  - apiGroups:
       - 'batch'
     resources:
       - 'jobs'

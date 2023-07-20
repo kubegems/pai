@@ -59,5 +59,7 @@ func init() {
 		&NodeList{},
 		&Quota{},
 		&QuotaList{},
+		&VisualConfig{},
+		&VisualConfigList{},
 	)
 }
