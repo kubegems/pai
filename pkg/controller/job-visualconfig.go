@@ -18,6 +18,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"net"
 	"strings"
 
 	"github.com/go-logr/logr"
@@ -47,8 +48,11 @@ type VisualConfigReconciler struct {
 	*IngressOptions
 }
 
-const VisualConfigIngressHostAnnotation = "visualconfig.kubegems.io/ingress-host"
-const VisualConfigForJobLabel = "visualconfig.kubegems.io/for-job"
+const (
+	VisualConfigIngressHostAnnotation     = "visualconfig.kubegems.io/ingress-host"
+	VisualConfigIngressHostPortAnnotation = "visualconfig.kubegems.io/ingress-host-port"
+	VisualConfigForJobLabel               = "visualconfig.kubegems.io/for-job"
+)
 
 func (r *VisualConfigReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
@@ -164,10 +168,22 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 	if obj.Annotations == nil {
 		obj.Annotations = make(map[string]string)
 	}
-	if obj.Annotations[VisualConfigIngressHostAnnotation] == "" {
-		obj.Annotations[VisualConfigIngressHostAnnotation] = IngressHost("vc", obj.Name, r.IngressOptions.BaseHost)
+	var ingHost, ingPort, ingRealHost string
+	if obj.Annotations[VisualConfigIngressHostAnnotation] == "" || obj.Annotations[VisualConfigIngressHostPortAnnotation] == "" {
+		baseHost, basePort, err := net.SplitHostPort(r.IngressOptions.BaseHost)
+		if err != nil {
+			return errors.New("invalid ingress basehost")
+		}
+		ingHost = IngressHost("vc", obj.Name, baseHost)
+		ingPort = basePort
+		obj.Annotations[VisualConfigIngressHostAnnotation] = ingHost
+		obj.Annotations[VisualConfigIngressHostPortAnnotation] = ingPort
 		needUpdate = true
+	} else {
+		ingHost = obj.Annotations[VisualConfigIngressHostAnnotation]
+		ingPort = obj.Annotations[VisualConfigIngressHostPortAnnotation]
 	}
+	ingRealHost = ingHost + ":" + ingPort
 	if obj.Labels[VisualConfigForJobLabel] != job.Name {
 		obj.Labels = labels.Merge(obj.Labels, map[string]string{VisualConfigForJobLabel: job.Name})
 		needUpdate = true
@@ -195,25 +211,23 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 		return r.Client.Update(ctx, obj)
 	}
 
-	ingressHost := obj.Annotations[VisualConfigIngressHostAnnotation]
-
 	if _, err := r.syncPodGroup(ctx, obj, &job); err != nil {
-		updateReason("apply podgroup failed", "")
+		updateReason("apply podgroup failed", ingRealHost)
 		return err
 	}
 
 	if _, err := r.syncWorkload(ctx, obj, &pvc, &job); err != nil {
-		updateReason("apply deployment failed", "")
+		updateReason("apply deployment failed", ingRealHost)
 		return err
 	}
 
 	if _, err := r.syncService(ctx, obj); err != nil {
-		updateReason("apply service failed", "")
+		updateReason("apply service failed", ingRealHost)
 		return err
 	}
 
-	if _, err := r.syncIngress(ctx, obj, ingressHost); err != nil {
-		updateReason("apply ingress failed", "")
+	if _, err := r.syncIngress(ctx, obj, ingHost); err != nil {
+		updateReason("apply ingress failed", ingRealHost)
 		return err
 	}
 
@@ -222,15 +236,15 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 		Name:      scopedName(obj),
 		Namespace: r.PaiNamespace,
 	}, &pg); err != nil {
-		updateReason("pod group is not ready", ingressHost)
+		updateReason("pod group is not ready", ingRealHost)
 		return nil
 	}
 	if pg.Status.Phase != schedulingv1beta1.PodGroupRunning {
-		updateReason("podgroup is "+string(pg.Status.Phase), ingressHost)
+		updateReason("podgroup is "+string(pg.Status.Phase), ingRealHost)
 	} else {
 		// require event rabc
 		// r.EventRecorder.AnnotatedEventf(obj, nil, "Normal", "Ready", "VisualConfig %s is ready", obj.Name)
-		updateReason("podgroup ready", ingressHost)
+		updateReason("podgroup ready", ingRealHost)
 	}
 	var dep appsv1.Deployment
 	if err := r.Client.Get(ctx, client.ObjectKey{
@@ -240,13 +254,13 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 		return err
 	}
 	if dep.Status.ReadyReplicas == 0 {
-		updateReason("workload is creating", ingressHost)
+		updateReason("workload is creating", ingRealHost)
 	} else {
 		if dep.Status.ReadyReplicas != dep.Status.Replicas {
-			updateReason("workload is not ready", ingressHost)
+			updateReason("workload is not ready", ingRealHost)
 			return nil
 		}
-		updateReason("ready", ingressHost)
+		updateReason("ready", ingRealHost)
 	}
 	return nil
 }
