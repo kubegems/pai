@@ -236,25 +236,24 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 		Name:      scopedName(obj),
 		Namespace: r.PaiNamespace,
 	}, &pg); err != nil {
-		updateReason("pod group is not ready", ingRealHost)
-		return nil
+		updateReason("PodGroup not ready", ingRealHost)
+		return errors.New("PodGroup not ready")
 	}
 	if pg.Status.Phase != schedulingv1beta1.PodGroupRunning {
-		updateReason("podgroup is "+string(pg.Status.Phase), ingRealHost)
-	} else {
-		// require event rabc
-		// r.EventRecorder.AnnotatedEventf(obj, nil, "Normal", "Ready", "VisualConfig %s is ready", obj.Name)
-		updateReason("podgroup ready", ingRealHost)
+		updateReason("PodGroup phase is not running, "+string(pg.Status.Phase), ingRealHost)
+		return nil
 	}
 	var dep appsv1.Deployment
 	if err := r.Client.Get(ctx, client.ObjectKey{
 		Name:      scopedName(obj),
 		Namespace: r.PaiNamespace,
 	}, &dep); err != nil {
+		updateReason("Deployment missing", ingRealHost)
 		return err
 	}
 	if dep.Status.ReadyReplicas == 0 {
 		updateReason("workload is creating", ingRealHost)
+		return nil
 	} else {
 		if dep.Status.ReadyReplicas != dep.Status.Replicas {
 			updateReason("workload is not ready", ingRealHost)
