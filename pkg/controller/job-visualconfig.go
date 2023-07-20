@@ -119,9 +119,13 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 	// 更新 visualconfig 的状态
 
 	updateReason := func(reason, host string) {
+		prefix := "http://"
+		if r.IngressOptions.SecretName != "" {
+			prefix = "https://"
+		}
 		obj.Status.TensorBoardStatus.Reason = reason
-		if !strings.HasPrefix(host, "http://") {
-			host = "http://" + host
+		if !strings.HasPrefix(host, prefix) {
+			host = prefix + host
 		}
 		obj.Status.TensorBoardStatus.Host = host
 		r.Client.Status().Update(ctx, obj)
