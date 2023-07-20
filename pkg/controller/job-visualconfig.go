@@ -461,7 +461,7 @@ func (r *VisualConfigReconciler) syncIngress(ctx context.Context, obj *paiv1beta
 							{
 								Path: "/",
 								PathType: func() *networkingv1.PathType {
-									pt := networkingv1.PathTypePrefix
+									pt := networkingv1.PathTypeImplementationSpecific
 									return &pt
 								}(),
 								Backend: networkingv1.IngressBackend{
@@ -486,7 +486,6 @@ func (r *VisualConfigReconciler) syncIngress(ctx context.Context, obj *paiv1beta
 				Hosts:      []string{host},
 			},
 		}
-
 	}
 	if ingClass != "" {
 		ingSpec.IngressClassName = &ingClass
