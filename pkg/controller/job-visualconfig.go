@@ -226,7 +226,7 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 		return err
 	}
 
-	if _, err := r.syncIngress(ctx, obj, ingHost); err != nil {
+	if _, err := r.syncIngress(ctx, obj, ingHost, r.IngressOptions.SecretName); err != nil {
 		updateReason("apply ingress failed", ingRealHost)
 		return err
 	}
@@ -440,7 +440,7 @@ func (r *VisualConfigReconciler) syncService(ctx context.Context, obj *paiv1beta
 	})
 }
 
-func (r *VisualConfigReconciler) syncIngress(ctx context.Context, obj *paiv1beta1.VisualConfig, host string) (controllerutil.OperationResult, error) {
+func (r *VisualConfigReconciler) syncIngress(ctx context.Context, obj *paiv1beta1.VisualConfig, host, tlsSecretName string) (controllerutil.OperationResult, error) {
 	ing := &networkingv1.Ingress{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      scopedName(obj),
@@ -474,6 +474,15 @@ func (r *VisualConfigReconciler) syncIngress(ctx context.Context, obj *paiv1beta
 				},
 			},
 		},
+	}
+	if tlsSecretName != "" {
+		ingSpec.TLS = []networkingv1.IngressTLS{
+			{
+				SecretName: tlsSecretName,
+				Hosts:      []string{host},
+			},
+		}
+
 	}
 	return controllerutil.CreateOrUpdate(ctx, r.Client, ing, func() error {
 		ing.Spec = ingSpec
