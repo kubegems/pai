@@ -151,7 +151,16 @@ func (vc *VisualConfig) ToCR(tenant string) *paiv1beta1.VisualConfig {
 		vc.Tensorboard.Port = 6006
 	}
 	if vc.Tensorboard.Command == nil {
-		vc.Tensorboard.Command = []string{"tensorboard", "--bind_all", "--logdir", vc.Tensorboard.Logdir, "--port", "6006"}
+		vc.Tensorboard.Command = []string{
+			"tensorboard",
+			"--bind_all",
+			"--detect_file_replacement",
+			"true",
+			"--logdir",
+			vc.Tensorboard.Logdir,
+			"--port",
+			"6006",
+		}
 	}
 	if vc.Tensorboard.Logdir == "" {
 		vc.Tensorboard.Logdir = vc.PVC.MountPath
