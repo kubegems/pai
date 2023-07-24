@@ -245,3 +245,7 @@ controller:
       http: 80
   webhook:
     enabled: true
+
+mongodb:
+  image:
+    repository: kubegems/mongodb # override mongodb image
