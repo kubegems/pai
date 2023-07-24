@@ -5,7 +5,7 @@ GIT_BRANCH?=$(shell git symbolic-ref --short HEAD 2>/dev/null)
 VERSION?=$(shell echo "${GIT_VERSION}" | sed -e 's/^v//')
 
 BIN_DIR?=bin
-IMAGE_REGISTRY?=harbor.cloudminds.com
+IMAGE_REGISTRY?=registry.cn-beijing.aliyuncs.com
 IMAGE_TAG=${GIT_VERSION}
 
 GOPACKAGE=$(shell go list -m)
@@ -80,8 +80,8 @@ HELM_REPO_PASSWORD?=
 CHARTMUSEUM_ADDR?=https://${HELM_REPO_USERNAME}:${HELM_REPO_PASSWORD}@charts.kubegems.io
 .PHONY: release-helm
 release-helm: helm ## Release helm chart.
-	curl -f --data-binary "@${BIN_DIR}/kubegems-pai-${VERSION}.tgz" ${CHARTMUSEUM_ADDR}/kubegems-pai/api/charts
-	curl -f --data-binary "@${BIN_DIR}/juicefs-tenant-${JUICE_TENANT_VERSION}.tgz" ${CHARTMUSEUM_ADDR}/kubegems-pai/api/charts
+	curl -f --data-binary "@${BIN_DIR}/kubegems-pai-${VERSION}.tgz" ${CHARTMUSEUM_ADDR}/kubegems/api/charts
+	curl -f --data-binary "@${BIN_DIR}/juicefs-tenant-${JUICE_TENANT_VERSION}.tgz" ${CHARTMUSEUM_ADDR}/kubegems/api/charts
 
 ##@ Tools
 CONTROLLER_GEN = ${BIN_DIR}/controller-gen

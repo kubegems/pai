@@ -335,7 +335,7 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 
 		tenantplugin.Spec.Kind = pluginv1beta1.BundleKindHelm
 		tenantplugin.Spec.Chart = "juicefs-tenant"
-		tenantplugin.Spec.URL = "https://charts.kubegems.io/kubegems-pai"
+		tenantplugin.Spec.URL = "https://charts.kubegems.io/kubegems"
 		tenantplugin.Spec.Version = "1.0.0"
 		tenantplugin.Spec.Values.Raw = nil // clear raw values to use object values
 		if tenantplugin.Spec.Values.Object == nil {
