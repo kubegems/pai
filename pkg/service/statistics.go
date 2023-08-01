@@ -108,7 +108,7 @@ type ResourceSummary struct {
 }
 type JobDetail struct {
 	Base     `json:",inline"`    // job name
-	Kind     JobKind             `json:"kind"`
+	Kind     string              `json:"kind"`
 	Priority string              `json:"priority"`
 	Queue    string              `json:"queue"`
 	Phase    string              `json:"phase"`

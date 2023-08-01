@@ -34,6 +34,9 @@ const (
 	LabelGeneration     = "pai.kubegems.io/generation"
 	LabelShared         = "pai.kubegems.io/shared"
 	LabelNodeRole       = "pai.kubegems.io/node-role"
+	LabelJobKind        = "pai.kubegems.io/job-kind"
+	LabelMountSource    = "pai.kubegems.io/mount-source"
+	LabelEnabled        = "pai.kubegems.io/enabled"
 
 	NodeRoleCompute    = "compute"
 	NodeRoleController = "controller"
@@ -43,11 +46,17 @@ const (
 	AnnotationDescription  = "pai.kubegems.io/description"
 	AnnotationOriginalName = "pai.kubegems.io/original-name"
 	AnnotationUpdateTime   = "pai.kubegems.io/update-time" // last update time
+	AnnotationProductName  = "pai.kubegems.io/product-name"
+	AnnotationSkuConfig    = "pai.kubegems.io/sku-config"
 
 	// image auth annotation is used to store image auth info
 	// the value is a base64 encoded basic auth string
 	// eg.  echo -n "username:password" | base64
 	AnnotationImageAuth = "pai.kubegems.io/image-auth"
+
+	JobKindModeling  = "modeling" // modeling
+	JobKindTraining  = "training" // job
+	JobKindInference = "inference"
 )
 
 func MergeLabelsAnnotations(obj client.Object, labels, annotations map[string]string) {

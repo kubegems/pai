@@ -31,16 +31,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
-const (
-	LabelJobKind             = "pai.kubegems.io/job-kind"
-	LabelMountSource         = "pai.kubegems.io/mount-source"
-	JobKindModeling  JobKind = "modeling" // modeling
-	JobKindTraining  JobKind = "training" // job
-	JobKindInference JobKind = "inference"
-)
-
-type JobKind string
-
 const RawSKUName = "pai.kubegems.io/sku-raw-name"
 
 const MountOutPutPath = "/mnt/output"
@@ -66,7 +56,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 		paijob.Labels = map[string]string{}
 	}
 	paijob.Labels[pai.LabelTenant] = j.Tenant
-	paijob.Labels[LabelJobKind] = string(j.Config.Kind)
+	paijob.Labels[pai.LabelJobKind] = string(j.Config.Kind)
 	paijob.Spec = paiv1beta1.JobSpec{
 		PriorityName: func() string {
 			if j.Config.Preempt {
@@ -116,7 +106,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 							}
 							mounts = append(mounts, paiv1beta1.StorageSetMount{
 								Annotations: map[string]string{
-									LabelMountSource:           string(v.Source),
+									pai.LabelMountSource:       string(v.Source),
 									pai.LabelStorageSetKind:    string(v.Kind),
 									pai.AnnotationOriginalName: v.Name,
 								},
@@ -139,8 +129,8 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 		if tenant := paijob.Labels[pai.LabelTenant]; tenant != "" {
 			j.Tenant = tenant
 		}
-		if kind := paijob.Labels[LabelJobKind]; kind != "" {
-			j.Config.Kind = JobKind(kind)
+		if kind := paijob.Labels[pai.LabelJobKind]; kind != "" {
+			j.Config.Kind = kind
 		}
 	}
 	j.Name = strings.TrimPrefix(paijob.Name, fmt.Sprintf("%s-", j.Tenant))
@@ -184,7 +174,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 }
 
 type JobConfig struct {
-	Kind     JobKind          `json:"kind"`
+	Kind     string
 	Preempt  bool             `json:"preempt"`
 	Priority string           `json:"priority"`
 	Queue    string           `json:"queue"`
@@ -224,7 +214,7 @@ func (v *VolumeMountSet) From(mount paiv1beta1.StorageSetMount, tenant string) {
 	name, kind := "", ""
 	source := tenant
 	if ano := mount.Annotations; ano != nil {
-		if s := ano[LabelMountSource]; s != "" {
+		if s := ano[pai.LabelMountSource]; s != "" {
 			source = s
 		}
 		if rawname := ano[pai.AnnotationOriginalName]; rawname != "" {
@@ -249,7 +239,7 @@ func (v *VolumeMountSet) From(mount paiv1beta1.StorageSetMount, tenant string) {
 }
 
 type ListJobOptions struct {
-	Kind           JobKind
+	Kind           string
 	WithSKUDetails bool
 }
 
@@ -263,7 +253,7 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 		pai.LabelTenant: tenant,
 	}
 	if opts.Kind != "" {
-		labelselector[LabelJobKind] = string(opts.Kind)
+		labelselector[pai.LabelJobKind] = string(opts.Kind)
 	}
 	if err = cli.List(ctx, joblist,
 		client.InNamespace(m.options.Namespace),
@@ -313,12 +303,12 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 		return err
 	}
 	switch job.Config.Kind {
-	case JobKindModeling:
+	case pai.JobKindModeling:
 		// limit modeling job to modeling queue
 		job.Config.Queue = controller.DefaultModelingQueueName
 		job.Config.Priority = controller.LowPriorityClassName
 	// only training job need output now
-	case JobKindTraining:
+	case pai.JobKindTraining:
 		if err := m.applyJobOutPut(ctx, cli, region, tenant, job); err != nil {
 			return err
 		}
@@ -326,7 +316,7 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 		if job.Config.Priority == "" {
 			job.Config.Priority = controller.DefaultPriorityClassName
 		}
-	case JobKindInference:
+	case pai.JobKindInference:
 		// limit inference job to inference queue
 		job.Config.Queue = controller.DefaultInferenceQueueName
 		if job.Config.Priority == "" {

@@ -106,6 +106,9 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 		}
 		// ingress
 		ingresshost := IngressHost("im", job.Name, baseoptions.BaseHost)
+		if job.Labels != nil && job.Labels[pai.LabelJobKind] == pai.JobKindInference {
+			ingresshost = IngressHost("inf", job.Name, baseoptions.BaseHost)
+		}
 		ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: roleitemname, Namespace: job.Namespace}}
 		if _, err = controllerutil.CreateOrUpdate(ctx, p.Client, ingress, func() error {
 			pai.MergeLabelsAnnotations(ingress, nil, map[string]string{

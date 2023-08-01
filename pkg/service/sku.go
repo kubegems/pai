@@ -34,12 +34,6 @@ import (
 
 const SKUPricePrecision = 10000
 
-const (
-	LabelEnabled          = "pai.kubegems.io/enabled"
-	AnnotationProductName = "pai.kubegems.io/product-name"
-	AnnotationSkuConfig   = "pai.kubegems.io/sku-config"
-)
-
 // SKU 为平台预设的资源单元
 type SKU struct {
 	Base      `json:",inline"`
@@ -58,10 +52,10 @@ func (s SKU) To(paisku *paiv1beta1.StockKeepingUnit, ns string) {
 	paisku.Spec.Price = int(s.Config.Price * SKUPricePrecision)
 	pai.MergeLabelsAnnotations(paisku,
 		map[string]string{
-			LabelEnabled: strconv.FormatBool(s.Enabled),
-			LabelJobKind: s.Kind,
+			pai.LabelEnabled: strconv.FormatBool(s.Enabled),
+			pai.LabelJobKind: s.Kind,
 		}, map[string]string{
-			AnnotationSkuConfig: jsonstr(s.Config),
+			pai.AnnotationSkuConfig: jsonstr(s.Config),
 		})
 }
 
@@ -73,8 +67,8 @@ func jsonstr(v interface{}) string {
 func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
 	s.Base.From(paisku)
 	if labels := paisku.Labels; labels != nil {
-		s.Enabled, _ = strconv.ParseBool(labels[LabelEnabled])
-		s.Kind = labels[LabelJobKind]
+		s.Enabled, _ = strconv.ParseBool(labels[pai.LabelEnabled])
+		s.Kind = labels[pai.LabelJobKind]
 	}
 	for _, resource := range paisku.Spec.Resources {
 		s.Resources = append(s.Resources, SKUResource{
@@ -84,14 +78,14 @@ func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
 			ResourceRequest:  resource.Request,
 			Name: func() string {
 				if annotations := resource.Annotations; annotations != nil {
-					return annotations[AnnotationProductName]
+					return annotations[pai.AnnotationProductName]
 				}
 				return ""
 			}(),
 		})
 	}
 	if paisku.Annotations != nil {
-		if configstr, ok := paisku.Annotations[AnnotationSkuConfig]; ok {
+		if configstr, ok := paisku.Annotations[pai.AnnotationSkuConfig]; ok {
 			_ = json.Unmarshal([]byte(configstr), &s.Config)
 		}
 	}
@@ -110,7 +104,7 @@ func (r SKUResources) PaiSKUResource() []paiv1beta1.StockKeepingUnitResource {
 			Limit:   resource.ResourceQuantity,
 			Labels:  resource.Labels,
 			Annotations: map[string]string{
-				AnnotationProductName: resource.Name,
+				pai.AnnotationProductName: resource.Name,
 			},
 		})
 	}
@@ -205,7 +199,7 @@ func (m *CoreService) ListSKUs(ctx context.Context, region string, opts ListSKUO
 		client.InNamespace(m.options.Namespace),
 	}
 	if !opts.WithDisabled {
-		listOpts = append(listOpts, client.MatchingLabels{LabelEnabled: "true"})
+		listOpts = append(listOpts, client.MatchingLabels{pai.LabelEnabled: "true"})
 	}
 	skulist := &paiv1beta1.StockKeepingUnitList{}
 	if err := cli.List(ctx, skulist, listOpts...); err != nil {
