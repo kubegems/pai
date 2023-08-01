@@ -28,7 +28,7 @@ import (
 
 type (
 	Job     = service.Job
-	JobKind = service.JobKind
+	JobKind = string
 )
 
 func (a *API) ListJobs(resp http.ResponseWriter, req *http.Request) {
