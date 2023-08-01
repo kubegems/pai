@@ -174,7 +174,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 }
 
 type JobConfig struct {
-	Kind     string
+	Kind     string           `json:"kind"`
 	Preempt  bool             `json:"preempt"`
 	Priority string           `json:"priority"`
 	Queue    string           `json:"queue"`
