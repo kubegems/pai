@@ -221,20 +221,34 @@ controller:
   # @title S3 配置
   # @hidden controller.enabled=false
   s3:
-    # @title 地址
+    # @title 存储类型
+    # @schema enum=s3,oss,ceph
     # @order 1
+    storage: s3
+    # @title 地址
+    # @order 2
     addr: ""
     # @title Access Key
-    # @order 2
+    # @order 4
+    # when storage=ceph https://juicefs.com/docs/community/how_to_setup_object_storage/#ceph-rados
+    # @hidden controller.s3.storage=ceph
     accessKey: ""
     # @title Secret Key
-    # @order 3
+    # @order 6
+    # @hidden controller.s3.storage=ceph
     secretKey: ""
     # @title 使用Path Style
+    # @hidden controller.s3.storage=ceph
     pathStyle: false
-    # @title 存储类型
-    # @schema enum=s3,oss
-    storage: s3
+    # @title ceph.conf
+    # @hidden controller.s3.storage!=ceph
+    # @render textArea
+    cephConfig: ""
+    # @title ceph.client.admin.keyring
+    # @hidden controller.s3.storage!=ceph
+    # @render textArea
+    cephKeyRing: ""
+
   # @title 节点选择器
   # @hidden controller.enabled=false
   nodeSelector: {}

@@ -45,6 +45,11 @@ spec:
                 secretKeyRef:
                   name: {{ include "juicefs-tenant.secret.name" . }}
                   key: secret-key
+          volumeMounts:
+            {{- if eq .Values.s3.storage "ceph" }}
+            - name: ceph-conf
+              mountPath: /etc/ceph
+            {{- end }}
       containers:
         - name: gateway
           image: {{ include "juicefs-tenant.images.image" ( dict "imageRoot" .Values.gateway.image "global" .Values.global "root" $) }}
@@ -88,6 +93,12 @@ spec:
           resources:
             {{- toYaml .Values.gateway.resources | nindent 12 }}
           {{- end }}
+      volumes:
+      {{- if eq .Values.s3.storage "ceph" }}
+      - name: ceph-conf
+        secret:
+          secretName: ceph-conf
+      {{- end }}
       nodeSelector: {{ include "juicefs-tenant.node-selector" . | nindent 8 }}
       {{- with .Values.affinity }}
       affinity:

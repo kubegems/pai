@@ -1,0 +1,11 @@
+{{- if eq .Values.controller.s3.storage "ceph" -}}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ceph-conf
+  namespace: juicefs-system
+type: Opaque
+data:
+  ceph.conf: {{ .Values.controller.s3.cephConfig | b64enc | quote }}
+  ceph.client.admin.keyring: {{ .Values.controller.s3.cephKeyRing | b64enc | quote }}
+{{- end -}}

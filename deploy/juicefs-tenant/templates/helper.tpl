@@ -44,12 +44,16 @@ app.kubernetes.io/instance: {{ include "juicefs-tenant.name" . }}
 {{- end -}}
 
 {{- define "juicefs-tenant.secret.bucket" -}}
+{{- if eq .Values.s3.storage "ceph" -}}
+{{ .Values.s3.endpoint }}
+{{- else -}}
 {{- if .Values.s3.pathStyle -}}
 {{- printf "%s/%s" .Values.s3.endpoint .Values.s3.bucket  -}}
 {{- else -}}
 {{- $url := urlParse .Values.s3.endpoint -}}
 {{- $_ := set $url "host" (printf "%s.%s" .Values.s3.bucket $url.host)  -}}
 {{- urlJoin $url  -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 
