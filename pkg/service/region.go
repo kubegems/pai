@@ -187,18 +187,11 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 						return "Unknown"
 					}
 				}(),
-				/*
-						nvidia.com/cuda.driver.major: "530"
-					    nvidia.com/cuda.driver.minor: "30"
-					    nvidia.com/cuda.driver.rev: "02"
-					    nvidia.com/cuda.runtime.major: "12"
-					    nvidia.com/cuda.runtime.minor: "1"
-				*/
-				"nvidiaCudaVersion": fmt.Sprintf("%s.%s.%s",
+				"nvidiaDriverVersion": fmt.Sprintf("%s.%s.%s",
 					node.Status.Labels["nvidia.com/cuda.driver.major"],
 					node.Status.Labels["nvidia.com/cuda.driver.minor"],
 					node.Status.Labels["nvidia.com/cuda.driver.rev"]),
-				"nvidiaDriverVersion": fmt.Sprintf("%s.%s",
+				"nvidiaCudaVersion": fmt.Sprintf("%s.%s",
 					node.Status.Labels["nvidia.com/cuda.runtime.major"],
 					node.Status.Labels["nvidia.com/cuda.runtime.minor"]),
 			},
