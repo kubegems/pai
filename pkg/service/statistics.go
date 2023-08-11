@@ -80,8 +80,7 @@ func (m *CoreService) Summary(ctx context.Context, region string, tenant string)
 	total.Limits[ResourceNameJob] = declared.Limits[ResourceNameJob]
 	// get tenant queue resource, ignore error
 	if queue, _ := m.GetQueue(ctx, region, tenant); queue != nil {
-		controller.AddResourceList(total.Limits, queue.Request)
-		// controller.AddResourceList(total.Limits, queue.Capability)
+		controller.AddResourceList(total.Limits, queue.Capability)
 	}
 	ret := ResourcesSummary{}
 
