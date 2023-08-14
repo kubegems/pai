@@ -15,7 +15,7 @@ spec:
   kind: helm
   url: https://juicedata.github.io/charts
   chart: juicefs-csi-driver
-  version: "0.15.0"
+  version: "0.17.2"
   values:
     storageClasses: [] # optional, default is empty
     controller:
@@ -24,8 +24,8 @@ spec:
       # repository: juicedata/juicefs-csi-driver
       {{ include "common.images.repository" ( dict "registry" "docker.io"  "repository" "juicedata/juicefs-csi-driver" "context" .) }}
     defaultMountImage:
-      # ce: juicedata/mount:ce-v1.0.4
-      {{ include "common.images.repository" ( dict "key" "ce" "registry" "docker.io" "repository" "juicedata/mount" "tag" "ce-v1.0.4" "context" .) }}
+      # ce: juicedata/mount:ce-v1.1.0-rc1
+      {{ include "common.images.repository" ( dict "key" "ce" "registry" "docker.io" "repository" "juicedata/mount" "tag" "v1.1.0-rc1" "context" .) }}
     sidecars:
       livenessProbeImage:
         # repository: quay.io/k8scsi/livenessprobe
