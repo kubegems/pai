@@ -342,6 +342,18 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 			tenantplugin.Spec.Values.Object = map[string]any{}
 		}
 		setPathIfEmpty(tenantplugin.Spec.Values.Object, TenantBucketName(tenantname), "s3", "bucket")
+		// Options for `juicefs format` or `juicefs auth` command, connected by `,`, such as `block-size=4096,capacity=10`.
+		// Refer to ["Community Edition document"](https://juicefs.com/docs/community/command_reference#format) or
+		// ["Cloud Service document"](https://juicefs.com/docs/cloud/reference/commands_reference#auth) for more information.
+		formatoptions := []string{}
+		// get number of GiB; 1GiB = 1024 * 1024 * 1024 = 1073741824 = 1 << 30
+		// attention: 2 ^ 30 is not 2^30, it is 2 XOR 30 in golang
+		if storagelimitGB := (paitenant.Spec.Resources.Limits.Storage().Value() / int64(1<<30)); storagelimitGB != 0 {
+			formatoptions = append(formatoptions, fmt.Sprintf("capacity=%d", storagelimitGB))
+		}
+		if len(formatoptions) != 0 {
+			setPath(tenantplugin.Spec.Values.Object, strings.Join(formatoptions, ","), "s3", "formatOptions")
+		}
 		ak = setPathIfEmpty(tenantplugin.Spec.Values.Object, ak, "gateway", "username")
 		sk = setPathIfEmpty(tenantplugin.Spec.Values.Object, sk, "gateway", "password")
 		setPath(tenantplugin.Spec.Values.Object, shared, "publicGateway", "enabled")

@@ -15,7 +15,10 @@
 
 package v1beta1
 
-import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+import (
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
 
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:scope=Namespaced
@@ -28,7 +31,9 @@ type Tenant struct {
 	Status TenantStatus `json:"status,omitempty"`
 }
 
-type TenantSpec struct{}
+type TenantSpec struct {
+	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
+}
 
 type TenantStatus struct {
 	Message string      `json:"message,omitempty"`
