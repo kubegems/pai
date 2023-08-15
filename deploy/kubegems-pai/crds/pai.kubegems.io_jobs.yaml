@@ -40,6 +40,8 @@ spec:
             properties:
               historyLimit:
                 type: integer
+              networkAttachmentName:
+                type: string
               paused:
                 type: boolean
               priorityName:

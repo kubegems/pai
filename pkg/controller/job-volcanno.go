@@ -346,6 +346,9 @@ func (r *VolcanoJobProvider) applyBasic(ctx context.Context,
 	}
 	maps.Copy(roleannotations, job.Annotations)
 	maps.Copy(roleannotations, role.Annotations)
+	if job.Spec.NetworkAttachmentName != "" {
+		roleannotations["k8s.v1.cni.cncf.io/networks"] = job.Spec.NetworkAttachmentName
+	}
 
 	task.Template.Labels = pai.MergeMap(task.Template.Labels, rolelabels)
 	task.Template.Annotations = pai.MergeMap(task.Template.Annotations, roleannotations)
