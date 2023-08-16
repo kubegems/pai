@@ -38,8 +38,20 @@ redis:
       repository: kubegems/bitnami-shell
   master:
     nodeSelector: '{{ include "juicefs-tenant.node-selector" . }}'
+    livenessProbe:
+      enabled: false
+    readinessProbe:
+      enabled: false
+    startupProbe:
+      enabled: false
   replica:
     nodeSelector: '{{ include "juicefs-tenant.node-selector" . }}'
+    livenessProbe:
+      enabled: false
+    readinessProbe:
+      enabled: false
+    startupProbe:
+      enabled: false
 
 s3:
   endpoint: "https://example.com"

@@ -1,7 +1,11 @@
+# @title 全局配置
+# @order 1
 global:
   imageRegistry: ""
   imageRepository: ""
   imagePullSecrets: []
+  # @title 存储类
+  # @schema type=null
   storageClass: ""
 
 # @title PAI API 配置

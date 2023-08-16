@@ -1,6 +1,22 @@
 {
   "type": "object",
   "properties": {
+    "global": {
+      "type": "object",
+      "title": "全局配置",
+      "properties": {
+        "storageClass": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "title": "存储类",
+          "form": true
+        }
+      },
+      "x-order": "1",
+      "form": true
+    },
     "api": {
       "type": "object",
       "title": "PAI API 配置",
