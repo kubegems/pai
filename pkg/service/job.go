@@ -48,12 +48,28 @@ func (j Job) ObjectName() string {
 }
 
 // nolint funlen
-func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
+func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 	j.Base.To(paijob)
 	paijob.Name = j.ObjectName()
 	paijob.Namespace = namespace
 	if paijob.Labels == nil {
 		paijob.Labels = map[string]string{}
+	}
+	var (
+		rdmaSpec              *paiv1beta1.JobDistributionSpec
+		networkAttachmentName string
+	)
+	if j.Config.RDMAEabaled {
+		networkAttachmentName = region.RDMANetworkAttachmentName
+		rdmaSpec = &paiv1beta1.JobDistributionSpec{
+			Enabled: true,
+			Env: []corev1.EnvVar{
+				{
+					Name:  "TARGET_CIDR",
+					Value: region.RDMANetworkCIDR,
+				},
+			},
+		}
 	}
 	paijob.Labels[pai.LabelTenant] = j.Tenant
 	paijob.Labels[pai.LabelJobKind] = string(j.Config.Kind)
@@ -65,8 +81,8 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 			return j.Config.Priority
 		}(),
 		QueueName:             j.Config.Queue,
-		NetworkAttachmentName: j.Config.NetworkAttachment,
-		DistributionSpec:      j.Config.DistributionSpec,
+		NetworkAttachmentName: networkAttachmentName,
+		DistributionSpec:      rdmaSpec,
 		TTL:                   j.Config.TTL,
 		Paused:                j.Config.Paused,
 		Roles: func() []paiv1beta1.JobRole {
@@ -140,8 +156,12 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 	j.Config.Priority, j.Config.Queue = paijob.Spec.PriorityName, paijob.Spec.QueueName
 	j.Config.Preempt = paijob.Spec.PriorityName == controller.PreemptPriorityClassName
 	j.Config.TTL = paijob.Spec.TTL
-	j.Config.NetworkAttachment = paijob.Spec.NetworkAttachmentName
-	j.Config.DistributionSpec = paijob.Spec.DistributionSpec
+	j.Config.RDMAEabaled = func() bool {
+		if paijob.Spec.DistributionSpec == nil {
+			return false
+		}
+		return paijob.Spec.DistributionSpec.Enabled
+	}()
 	j.Status = JobStatus(paijob.Status)
 	j.Config.Roles = []JobRole{}
 	for _, r := range paijob.Spec.Roles {
@@ -178,15 +198,14 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 }
 
 type JobConfig struct {
-	Kind              string                          `json:"kind"`
-	Preempt           bool                            `json:"preempt"`
-	Priority          string                          `json:"priority"`
-	Queue             string                          `json:"queue"`
-	Paused            bool                            `json:"paused"`
-	TTL               *metav1.Duration                `json:"ttl"`
-	NetworkAttachment string                          `json:"networkAttachment"`
-	DistributionSpec  *paiv1beta1.JobDistributionSpec `json:"distributionSpec"`
-	Roles             []JobRole                       `json:"roles"`
+	Kind        string           `json:"kind"`
+	Preempt     bool             `json:"preempt"`
+	Priority    string           `json:"priority"`
+	Queue       string           `json:"queue"`
+	Paused      bool             `json:"paused"`
+	TTL         *metav1.Duration `json:"ttl"`
+	RDMAEabaled bool             `json:"rdmaEnabled"`
+	Roles       []JobRole        `json:"roles"`
 }
 
 type JobStatus paiv1beta1.JobStatus
@@ -308,6 +327,10 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 	if err != nil {
 		return err
 	}
+	regionInstance := &Region{}
+	if err := m.s.Get(ctx, region, regionInstance); err != nil {
+		return err
+	}
 	switch job.Config.Kind {
 	case pai.JobKindModeling:
 		// limit modeling job to modeling queue
@@ -337,11 +360,11 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 	}
 	// if create job return exist error
 	if !upsert {
-		job.To(paijob, m.options.Namespace)
+		job.To(paijob, m.options.Namespace, regionInstance)
 		return cli.Create(ctx, paijob)
 	}
 	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paijob, func() error {
-		job.To(paijob, m.options.Namespace)
+		job.To(paijob, m.options.Namespace, regionInstance)
 		return nil
 	}); err != nil {
 		return err
@@ -496,12 +519,16 @@ func (m *CoreService) DeleteJob(ctx context.Context, region string, tenant strin
 	if err != nil {
 		return err
 	}
+	regionInstance := &Region{}
+	if err := m.s.Get(ctx, region, regionInstance); err != nil {
+		return err
+	}
 	job := &Job{Base: Base{Name: name}, Region: region, Tenant: tenant}
 	if err := m.removeJobOutPut(ctx, cli, region, tenant, job); err != nil {
 		return err
 	}
 	paijob := &paiv1beta1.Job{}
-	job.To(paijob, m.options.Namespace)
+	job.To(paijob, m.options.Namespace, regionInstance)
 	return client.IgnoreNotFound(cli.Delete(ctx, paijob))
 }
 
@@ -513,8 +540,12 @@ type JobVersion struct {
 func (m *CoreService) ListJobVersions(
 	ctx context.Context, region string, tenant string, jobname string,
 ) ([]JobVersion, error) {
+	regionInstance := &Region{}
+	if err := m.s.Get(ctx, region, regionInstance); err != nil {
+		return nil, err
+	}
 	paijob := &paiv1beta1.Job{}
-	Job{Base: Base{Name: jobname}, Region: region, Tenant: tenant}.To(paijob, m.options.Namespace)
+	Job{Base: Base{Name: jobname}, Region: region, Tenant: tenant}.To(paijob, m.options.Namespace, regionInstance)
 	paijobname := paijob.Name
 	_ = paijobname
 	return nil, nil
@@ -525,8 +556,12 @@ type JobPods []corev1.Pod
 func (m *CoreService) ListJobVersionPods(
 	ctx context.Context, region string, tenant string, jobname string, version string,
 ) (JobPods, error) {
+	regionInstance := &Region{}
+	if err := m.s.Get(ctx, region, regionInstance); err != nil {
+		return nil, err
+	}
 	paijob := &paiv1beta1.Job{}
-	Job{Base: Base{Name: jobname}, Region: region, Tenant: tenant}.To(paijob, m.options.Namespace)
+	Job{Base: Base{Name: jobname}, Region: region, Tenant: tenant}.To(paijob, m.options.Namespace, regionInstance)
 	paijobname := paijob.Name
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
@@ -552,8 +587,12 @@ func (m *CoreService) SetJobPause(ctx context.Context,
 	if err != nil {
 		return err
 	}
+	regionInstance := &Region{}
+	if err := m.s.Get(ctx, region, regionInstance); err != nil {
+		return err
+	}
 	paijob := &paiv1beta1.Job{}
-	Job{Base: Base{Name: jobname}, Region: region, Tenant: tenant}.To(paijob, m.options.Namespace)
+	Job{Base: Base{Name: jobname}, Region: region, Tenant: tenant}.To(paijob, m.options.Namespace, regionInstance)
 	patch := client.RawPatch(types.MergePatchType, []byte(fmt.Sprintf(`{"spec":{"paused":%t}}`, paused)))
 	return cli.Patch(ctx, paijob, patch)
 }
