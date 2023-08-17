@@ -66,6 +66,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string) {
 		}(),
 		QueueName:             j.Config.Queue,
 		NetworkAttachmentName: j.Config.NetworkAttachment,
+		DistributionSpec:      j.Config.DistributionSpec,
 		TTL:                   j.Config.TTL,
 		Paused:                j.Config.Paused,
 		Roles: func() []paiv1beta1.JobRole {
@@ -140,6 +141,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 	j.Config.Preempt = paijob.Spec.PriorityName == controller.PreemptPriorityClassName
 	j.Config.TTL = paijob.Spec.TTL
 	j.Config.NetworkAttachment = paijob.Spec.NetworkAttachmentName
+	j.Config.DistributionSpec = paijob.Spec.DistributionSpec
 	j.Status = JobStatus(paijob.Status)
 	j.Config.Roles = []JobRole{}
 	for _, r := range paijob.Spec.Roles {
@@ -176,14 +178,15 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 }
 
 type JobConfig struct {
-	Kind              string           `json:"kind"`
-	Preempt           bool             `json:"preempt"`
-	Priority          string           `json:"priority"`
-	Queue             string           `json:"queue"`
-	Paused            bool             `json:"paused"`
-	TTL               *metav1.Duration `json:"ttl"`
-	NetworkAttachment string           `json:"networkAttachment"`
-	Roles             []JobRole        `json:"roles"`
+	Kind              string                          `json:"kind"`
+	Preempt           bool                            `json:"preempt"`
+	Priority          string                          `json:"priority"`
+	Queue             string                          `json:"queue"`
+	Paused            bool                            `json:"paused"`
+	TTL               *metav1.Duration                `json:"ttl"`
+	NetworkAttachment string                          `json:"networkAttachment"`
+	DistributionSpec  *paiv1beta1.JobDistributionSpec `json:"distributionSpec"`
+	Roles             []JobRole                       `json:"roles"`
 }
 
 type JobStatus paiv1beta1.JobStatus
