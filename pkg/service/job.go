@@ -20,7 +20,7 @@ import (
 	"fmt"
 	"strings"
 
-	corev1 "k8s.io/api/core/v1"
+	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -58,17 +58,26 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 	var (
 		rdmaSpec              *paiv1beta1.JobDistributionSpec
 		networkAttachmentName string
+		resources             v1.ResourceRequirements
 	)
 	if j.Config.RDMAEabaled {
-		networkAttachmentName = region.RDMANetworkAttachmentName
 		rdmaSpec = &paiv1beta1.JobDistributionSpec{
 			Enabled: true,
-			Env: []corev1.EnvVar{
+		}
+		if region.RDMANetworkAttachmentName == "" {
+			networkAttachmentName = region.RDMANetworkAttachmentName
+		}
+		if region.RDMANetworkDeviceName != "" {
+			rdmaSpec.Env = []v1.EnvVar{
 				{
 					Name:  "TARGET_CIDR",
 					Value: region.RDMANetworkCIDR,
 				},
-			},
+			}
+		}
+		if region.RDMANetworkDeviceName != "" {
+			resources.Limits[v1.ResourceName(region.RDMANetworkDeviceName)] = resource.MustParse("1")
+			resources.Requests[v1.ResourceName(region.RDMANetworkDeviceName)] = resource.MustParse("1")
 		}
 	}
 	paijob.Labels[pai.LabelTenant] = j.Tenant
@@ -112,6 +121,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 					Labels:      r.Labels,
 					SHMSize:     r.SHMSize,
 					Env:         r.Env,
+					Resources:   resources,
 					Ports:       r.Ports,
 					Mounts: func() []paiv1beta1.StorageSetMount {
 						mounts := []paiv1beta1.StorageSetMount{}
@@ -218,7 +228,7 @@ type JobRole struct {
 	Replicas        int64                    `json:"replicas"  validate:"required"`
 	SKU             string                   `json:"sku"  validate:"required"`
 	SKUDtails       *SKU                     `json:"skuDetails"` // 用于展示
-	Env             []corev1.EnvVar          `json:"env"`
+	Env             []v1.EnvVar              `json:"env"`
 	Command         []string                 `json:"command"  validate:"required"`
 	NodeSelector    map[string]string        `json:"nodeSelector" `
 	VolumeMountSets []VolumeMountSet         `json:"volumeMountSets"`
@@ -551,7 +561,7 @@ func (m *CoreService) ListJobVersions(
 	return nil, nil
 }
 
-type JobPods []corev1.Pod
+type JobPods []v1.Pod
 
 func (m *CoreService) ListJobVersionPods(
 	ctx context.Context, region string, tenant string, jobname string, version string,
@@ -573,7 +583,7 @@ func (m *CoreService) ListJobVersionPods(
 	if version != "" {
 		labelsel[pai.LabelGeneration] = version
 	}
-	podlist := &corev1.PodList{}
+	podlist := &v1.PodList{}
 	if err := cli.List(ctx, podlist, client.InNamespace(m.options.Namespace), labelsel); err != nil {
 		return nil, err
 	}
