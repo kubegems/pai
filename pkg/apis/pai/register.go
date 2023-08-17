@@ -49,6 +49,8 @@ const (
 	AnnotationProductName  = "pai.kubegems.io/product-name"
 	AnnotationSkuConfig    = "pai.kubegems.io/sku-config"
 
+	AnnotationNetworkAttachmentName = "k8s.v1.cni.cncf.io/networks"
+
 	// image auth annotation is used to store image auth info
 	// the value is a base64 encoded basic auth string
 	// eg.  echo -n "username:password" | base64
@@ -73,4 +75,19 @@ func MergeMap[M ~map[K]V, K comparable, V any](dest, src M) M {
 	}
 	maps.Copy(dest, src)
 	return dest
+}
+
+func InjectArray[T any](dest *[]T, v T, keyFunc func(any) string) {
+	for _, d := range *dest {
+		if keyFunc(d) == keyFunc(v) {
+			return
+		}
+	}
+	*dest = append(*dest, v)
+}
+
+func MergeArray[T any](dest, src *[]T, keyFunc func(any) string) {
+	for _, v := range *src {
+		InjectArray(dest, v, keyFunc)
+	}
 }

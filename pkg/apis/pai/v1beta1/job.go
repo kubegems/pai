@@ -34,12 +34,14 @@ type Job struct {
 }
 
 type JobSpec struct {
-	Paused       bool             `json:"paused,omitempty"`
-	TTL          *metav1.Duration `json:"ttl,omitempty"` // max time to live
-	PriorityName string           `json:"priorityName,omitempty"`
-	QueueName    string           `json:"queueName,omitempty"`
-	Roles        []JobRole        `json:"roles,omitempty"`
-	HistoryLimit int              `json:"historyLimit,omitempty"`
+	Paused                bool                 `json:"paused,omitempty"`
+	TTL                   *metav1.Duration     `json:"ttl,omitempty"` // max time to live
+	PriorityName          string               `json:"priorityName,omitempty"`
+	QueueName             string               `json:"queueName,omitempty"`
+	Roles                 []JobRole            `json:"roles,omitempty"`
+	HistoryLimit          int                  `json:"historyLimit,omitempty"`
+	NetworkAttachmentName string               `json:"networkAttachmentName,omitempty"`
+	DistributionSpec      *JobDistributionSpec `json:"distributionSpec,omitempty"`
 }
 
 type JobRole struct {
@@ -60,6 +62,12 @@ type JobRole struct {
 	Env                  []corev1.EnvVar               `json:"env,omitempty"`
 	Ports                []JobSpecPort                 `json:"ports,omitempty"`
 	PodSpec              *corev1.PodSpec               `json:"podSpec,omitempty"` // override pod spec
+}
+
+type JobDistributionSpec struct {
+	Enabled bool            `json:"enabled,omitempty"`
+	Image   string          `json:"image,omitempty"`
+	Env     []corev1.EnvVar `json:"env,omitempty"`
 }
 
 type JobSpecPort struct {
