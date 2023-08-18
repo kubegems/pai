@@ -58,7 +58,10 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 	var (
 		rdmaSpec              *paiv1beta1.JobDistributionSpec
 		networkAttachmentName string
-		resources             v1.ResourceRequirements
+		resources             = v1.ResourceRequirements{
+			Limits:   v1.ResourceList{},
+			Requests: v1.ResourceList{},
+		}
 	)
 	if j.Config.RDMAEabaled {
 		rdmaSpec = &paiv1beta1.JobDistributionSpec{
