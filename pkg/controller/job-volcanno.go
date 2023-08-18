@@ -529,7 +529,9 @@ func (r *VolcanoJobProvider) applyDistributionInfo(ctx context.Context,
 		return nil
 	}
 
-	vl := v1.Volume{Name: "pai-distribution", VolumeSource: v1.VolumeSource{}}
+	vl := v1.Volume{Name: "pai-distribution", VolumeSource: v1.VolumeSource{
+		EmptyDir: &v1.EmptyDirVolumeSource{},
+	}}
 	pai.InjectArray[v1.Volume](&task.Template.Spec.Volumes, vl, func(v any) string {
 		return v.(v1.Volume).Name
 	})
