@@ -28,11 +28,9 @@ import (
 	"kubegems.io/library/log"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
-	"kubegems.io/modelx/cmd/modelx/model"
 	"kubegems.io/modelx/pkg/client"
 	"kubegems.io/modelx/pkg/types"
 	"kubegems.io/pai/pkg/index/repository"
-	"sigs.k8s.io/yaml"
 )
 
 const (
@@ -293,14 +291,14 @@ func (j *syncjob) syncAll(source repository.Source, kind string) {
 	}()
 
 	cli := client.NewRegistryClient(source.Address, source.Auth.Token)
-	globalindex, err := cli.GetGlobalIndex(ctx, "")
+	globalindex, err := cli.GetGlobalIndex(ctx, types.ListOptions{})
 	if err != nil {
 		j.errors[""] = err
 		return
 	}
-	j.total = len(globalindex.Manifests)
+	j.total = len(globalindex.Items)
 	j.processed = 0
-	for _, repo := range globalindex.Manifests {
+	for _, repo := range globalindex.Items {
 		log.Info("syncing model", "source", source.Name, "repo", repo.Name)
 		if err := syncone(ctx, source, kind, repo.Name, j.target); err != nil {
 			log.Error(err, "sync model failed", "source", source.Name, "repo", repo.Name)
@@ -313,40 +311,37 @@ func (j *syncjob) syncAll(source repository.Source, kind string) {
 func syncone(
 	ctx context.Context, source repository.Source, kind, repo string, dest *repository.ModelsRepository,
 ) error {
+	project := ""
+	if i := strings.Index(repo, "/"); i > 0 {
+		project, repo = repo[:i], repo[i+1:]
+	}
+
 	cli := client.NewClient(source.Address, source.Auth.Token)
-	index, err := cli.GetIndex(ctx, repo, "")
+	index, err := cli.ListManifests(ctx, project, repo, types.ListOptions{})
 	if err != nil {
 		return err
 	}
 	lastmod := time.Time{}
 	// sort by version creation time
-	slices.SortFunc(index.Manifests, func(i, j types.Descriptor) bool { return i.Modified.After(j.Modified) })
-	var mainConfig *model.ModelConfig
+	slices.SortFunc(index.Items, func(i, j types.Descriptor) int { return i.Modified.Compare(j.Modified) })
+	var mainConfig *types.Manifest
 	modelversions := []repository.ModelVersion{}
-	for _, version := range index.Manifests {
-		manifest, err := cli.GetManifest(ctx, repo, version.Name)
+	for _, version := range index.Items {
+		manifest, err := cli.GetManifest(ctx, project, repo, version.Name)
 		if err != nil {
 			return err
 		}
-		if manifest.Config.Modified.After(lastmod) {
-			lastmod = manifest.Config.Modified
+		if manifest.Modified.After(lastmod) {
+			lastmod = manifest.Modified
 		}
 		if mainConfig == nil {
-			content := bytes.NewBuffer(nil)
-			if err := cli.PullBlob(ctx, repo, manifest.Config, content); err != nil {
-				continue
-			}
-			thisconfig := &model.ModelConfig{}
-			if err := yaml.Unmarshal(content.Bytes(), thisconfig); err != nil {
-				continue
-			}
-			mainConfig = thisconfig
+			mainConfig = manifest
 		}
 		var files []repository.ModelFile
 		readmecontent := bytes.NewBuffer(nil)
 		for _, blob := range manifest.Blobs {
 			if strings.ToLower(blob.Name) == "readme.md" {
-				_ = cli.PullBlob(ctx, repo, blob, readmecontent)
+				_ = cli.PullBlob(ctx, project, repo, blob, readmecontent)
 			}
 			files = append(files, repository.ModelFile{Filename: blob.Name, Size: blob.Size, ModTime: blob.Modified})
 		}
@@ -354,8 +349,8 @@ func syncone(
 			Name:         version.Name,
 			Files:        files,
 			Intro:        readmecontent.String(),
-			CreationTime: manifest.Config.Modified,
-			UpdationTime: manifest.Config.Modified,
+			CreationTime: manifest.Created,
+			UpdationTime: manifest.Modified,
 		})
 	}
 	model := &repository.Model{
@@ -365,10 +360,10 @@ func syncone(
 		LastModified: &lastmod,
 	}
 	if mainConfig != nil {
-		model.Framework = mainConfig.FrameWork
-		model.Task = mainConfig.Task
-		model.Tags = mainConfig.Tags
-		model.Author = strings.Join(mainConfig.Mantainers, ",")
+		model.Framework = mainConfig.Annotations["framework"]
+		model.Task = mainConfig.Annotations["task"]
+		model.Tags = strings.Split(mainConfig.Annotations["tags"], ",")
+		model.Author = mainConfig.Annotations["authors"]
 	}
 	return dest.CreateOrUpdateFromSync(ctx, kind, model)
 }

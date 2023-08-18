@@ -19,18 +19,16 @@ import (
 	"context"
 	"fmt"
 
-	gormadapter "github.com/casbin/gorm-adapter/v3"
 	"github.com/go-logr/logr"
 	"golang.org/x/sync/errgroup"
 	liblog "kubegems.io/library/log"
 	libpprof "kubegems.io/library/pprof"
 	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/auth"
-	"kubegems.io/library/rest/filters"
-	"kubegems.io/library/rest/listen"
 	"kubegems.io/pai/pkg/index"
 	"kubegems.io/pai/pkg/service"
 	"kubegems.io/pai/pkg/storage"
+	"kubegems.io/pai/pkg/version"
 )
 
 type Options struct {
@@ -70,6 +68,7 @@ type Kubegems struct {
 // nolint: funlen
 func Run(ctx context.Context, options *Options) error {
 	ctx = logr.NewContext(ctx, liblog.Logger)
+	logger := liblog.Logger.WithName("api")
 	store, err := storage.NewGormStorage(ctx, options.Database)
 	if err != nil {
 		return fmt.Errorf("failed to create storage: %w", err)
@@ -79,60 +78,35 @@ func Run(ctx context.Context, options *Options) error {
 		StoragNamespace: options.StorageNamespace,
 		RegionsAddr:     options.Kubegems.Addr,
 	}))
-	apiprefix := "/v1"
-	routerapi := route.NewAPI(route.APIOptions{Prefix: apiprefix})
-	routerapi.RegisterModules(api)
 
-	if options.Mongo.Addr != "" {
-		indexapi, err := index.NewAPI(ctx, options.Mongo)
-		if err != nil {
-			return fmt.Errorf("failed to create index api: %w", err)
-		}
-		routerapi.RegisterModules(indexapi)
+	indexapi, err := index.NewAPI(ctx, options.Mongo)
+	if err != nil {
+		return fmt.Errorf("failed to create index api: %w", err)
 	}
 
-	apihandler := routerapi.BuildHandler()
-	handler := apihandler
-
-	// authz
-	if false {
-		casadapter, err := gormadapter.NewAdapterByDB(store.InnerDB())
-		if err != nil {
-			return err
-		}
-		permChecker, err := auth.NewCasbinPermissionChecker(ctx, casadapter)
-		if err != nil {
-			return fmt.Errorf("create permission checker: %w", err)
-		}
-		rwm := auth.PrefixedPathRewriteMatcher("/api/v1")
-		handler = auth.NewPermissionCheckerHandler(rwm, auth.DefaultSubjectExtractor(), permChecker, handler)
-	}
-
-	// audit
-	auditSink := auth.NewCachedAuditSink(ctx, NewStorageAuditSink(ctx, store), -1)
-	auditor := auth.NewSimpleAuditor(apiprefix, auth.NewDefaultAuditOptions())
-	handler = auth.NewHTTPAuditorHandler(auditor, auditSink, handler)
-
-	// authn
-	if options.OIDC.Issuer != "" {
-		tokenver, err := auth.NewOIDCTokenVerify(ctx, options.OIDC)
-		if err != nil {
-			return fmt.Errorf("create token verify: %w", err)
-		}
-		handler = auth.NewTokenVerifyHandler(tokenver, handler)
-	}
-
-	// whitelist
-	whitelist := []string{"/healthz", "/v1/docs"}
-	// on whitelist, goto apihandler directly
-	handler = auth.NewWhitelistMiddleware(whitelist, apihandler)(handler)
-
-	// cross origin
-	handler = filters.NewCORSFilter(handler)
+	routerapi := route.NewAPI().
+		APIDoc(nil).
+		HealthCheck(nil).
+		Version(version.Get()).
+		Register("/v1", api, indexapi).
+		Filter("",
+			route.LoggingFilter(logger),
+			route.CORSFilter(),
+		).
+		Filter("/v1",
+			route.OIDCAuthFilter(ctx, &route.OIDCClientOptions{
+				Issuer:         options.OIDC.Issuer,
+				Audience:       options.OIDC.Audience,
+				NoAuthPatterns: []string{"login"},
+			}),
+			auth.HTTPAuditorFilter(ctx, "/v1",
+				auth.NewDefaultAuditOptions(),
+				auth.NewCachedAuditSink(ctx, NewStorageAuditSink(ctx, store), -1)),
+		)
 
 	eg := errgroup.Group{}
 	eg.Go(func() error {
-		return listen.ListenAndServeContext(ctx, options.Listen, nil, handler)
+		return routerapi.Serve(ctx, options.Listen)
 	})
 	eg.Go(func() error {
 		return libpprof.Run(ctx)
@@ -150,6 +124,12 @@ func NewAPI(service *service.CoreService) *API {
 
 // nolint: funlen,maintidx
 func (a *API) RegisterRoute(r *route.Group) {
+	pagesParams := []route.Param{
+		route.QueryParameter("page", "page number").Optional(),
+		route.QueryParameter("size", "page size").Optional(),
+		route.QueryParameter("sort", "sort by field").Optional(),
+		route.QueryParameter("order", "sort order").Optional(),
+	}
 	r.AddSubGroup(
 		route.NewGroup("/images-selectors").Tag("Public Image").AddRoutes(
 			route.GET("").Doc("list public image selectors").
@@ -236,7 +216,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 					AddRoutes(
 						route.GET("").Doc("list skus").
 							To(a.ListRegionSKUs).
-							Paged().
+							Parameters(pagesParams...).
 							Parameters(
 								route.QueryParameter("device-name",
 									"filter by device name. e.g. device-name=A100").Optional(),
@@ -266,29 +246,11 @@ func (a *API) RegisterRoute(r *route.Group) {
 					),
 				route.NewGroup("/queues").Tag("Region Queue").
 					AddRoutes(
-						route.GET("").Doc("list queues").
-							To(a.ListQueues).
-							Response([]Queue{}),
 						route.GET("/{queue}").Doc("get queue").
 							To(a.GetRegionQueue).
 							Parameters(
 								route.PathParameter("queue", "queue name")).
 							Response(Queue{}),
-						route.POST("").Doc("create queue").
-							To(a.CreateUpdateQueue).
-							Parameters(
-								route.BodyParameter("queue", Queue{})).
-							Response(Queue{}),
-						route.PUT("/{queue}").Doc("update queue").
-							To(a.CreateUpdateQueue).
-							Parameters(
-								route.PathParameter("queue", "queue name"),
-								route.BodyParameter("queue", Queue{})).
-							Response(Queue{}),
-						route.DELETE("/{queue}").Doc("delete queue").
-							Parameters(
-								route.PathParameter("queue", "queue name")).
-							To(a.DeleteRegionQueue),
 					),
 				route.NewGroup("/priority").Tag("Region Queue").
 					AddRoutes(
@@ -326,7 +288,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 				route.NewGroup("/datasets").Tag("Region Public Dataset").
 					AddRoutes(
 						route.GET("").Doc("list datasets").To(a.ListPublicDataSets).
-							Paged().
+							Parameters(pagesParams...).
 							Response([]DataSet{}).
 							Parameters(
 								route.QueryParameter("search", "search dataset by name").Optional(),
@@ -345,7 +307,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 					),
 				route.NewGroup("/modelsets").Tag("Region Public Modelset").AddRoutes(
 					route.GET("").Doc("list modelsets").To(a.ListPublicModelSets).
-						Paged().
+						Parameters(pagesParams...).
 						Response([]ModelSet{}).
 						Parameters(
 							route.QueryParameter("search", "search modelset by name").Optional(),
@@ -358,6 +320,33 @@ func (a *API) RegisterRoute(r *route.Group) {
 							route.PathParameter("modelset", "modelset name"),
 						),
 				),
+				route.NewGroup("/tenants").Tag("Region Tenant").
+					AddRoutes(
+						route.GET("").Doc("list tenants").
+							To(a.ListRegionTenants).
+							Response([]RegionTenant{}),
+						route.POST("").Doc("create tenant").
+							To(a.CreateRegionTenant).
+							Parameters(
+								route.BodyParameter("tenant", RegionTenant{})).
+							Response(RegionTenant{}),
+						route.GET("/{tenant}").Doc("get tenant").
+							To(a.GetRegionTenant).
+							Response(RegionTenant{}).
+							Parameters(
+								route.PathParameter("tenant", "tenant name")).
+							Response(RegionTenant{}),
+						route.PUT("/{tenant}").Doc("update tenant").
+							To(a.UpdateRegionTenant).
+							Parameters(
+								route.PathParameter("tenant", "tenant name"),
+								route.BodyParameter("tenant", RegionTenant{})).
+							Response(RegionTenant{}),
+						route.DELETE("/{tenant}").Doc("delete tenant").
+							To(a.DeleteRegionTenant).
+							Parameters(
+								route.PathParameter("tenant", "tenant name")),
+					),
 			),
 		route.NewGroup("/tenants/{tenant}/regions/{region}").
 			Parameters(
@@ -373,7 +362,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 								route.QueryParameter("label-selector", "filter by label selector").Optional(),
 							).
 							Response([]CodeSet{}).
-							Paged(),
+							Parameters(pagesParams...),
 						route.GET("/{codeset}").Doc("get codeset").
 							To(a.GetCodeSet).
 							Parameters(
@@ -404,7 +393,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 								route.QueryParameter("label-selector", "filter by label selector").Optional(),
 							).
 							Response([]DataSet{}).
-							Paged(),
+							Parameters(pagesParams...),
 						route.GET("/{dataset}*").Doc("get dataset").
 							To(a.GetRegionDataSet).
 							Response(DataSet{}).
@@ -438,7 +427,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 								route.QueryParameter("search", "search modelset by name").Optional(),
 								route.QueryParameter("label-selector", "filter by label selector").Optional(),
 							).
-							Paged().
+							Parameters(pagesParams...).
 							Response([]ModelSet{}),
 						route.GET("/{modelset}*").Doc("get modelset").
 							To(a.GetModelSet).
@@ -469,7 +458,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 				route.NewGroup("/workspaces").Tag("Tenant Workspace").AddRoutes(
 					route.GET("").Doc("list workspaces").
 						To(a.ListWorkspaces).
-						Paged().
+						Parameters(pagesParams...).
 						Parameters(
 							route.QueryParameter("search", "search workspace by name").Optional(),
 							route.QueryParameter("label-selector", "filter by label selector").Optional(),
@@ -501,7 +490,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 				route.NewGroup("/outputs").Tag("Tenant Output").AddRoutes(
 					route.GET("").Doc("list outputs").
 						To(a.ListOutputs).
-						Paged().
+						Parameters(pagesParams...).
 						Parameters(
 							route.QueryParameter("search", "search workspace by name").Optional(),
 							route.QueryParameter("label-selector", "filter by label selector").Optional(),
@@ -544,7 +533,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 								route.QueryParameter("phase", "filter by job phase").In("Pending", "Running", "Completed", "Failed"),
 								route.QueryParameter("creator", "filter by job creator"),
 							).
-							Paged().
+							Parameters(pagesParams...).
 							Response(Job{}),
 						route.POST("").Doc("create job").
 							To(a.CreateJob).
@@ -594,7 +583,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 					AddRoutes(
 						route.GET("").Doc("list visualconfig").
 							To(a.ListVisualConfig).
-							Paged().
+							Parameters(pagesParams...).
 							Response(VisualConfig{}),
 						route.GET("/{name}").Doc("get visualconfig").
 							To(a.GetVisualConfig).
@@ -615,7 +604,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 				route.GET("").Doc("list tenants").
 					To(a.ListTenants).
 					Response([]Tenant{}).
-					Paged(),
+					Parameters(pagesParams...),
 				route.POST("").Doc("create tenant").
 					To(a.CreateTenant).
 					Parameters(

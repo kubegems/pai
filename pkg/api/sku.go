@@ -93,7 +93,7 @@ func (a *API) ListRegionSKUs(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if listopts := request.GetListOptions(req); listopts.Sort == "" {
-		response.OK(resp, PageBaseSort(list, listopts, func(a, b service.SKU) bool {
+		response.OK(resp, PageBaseSort(list, listopts, func(a, b service.SKU) int {
 			return cmpSKUResources(a, b, "cpu", "nvidia.com/gpu", "memory")
 		}))
 	} else {
@@ -101,14 +101,14 @@ func (a *API) ListRegionSKUs(resp http.ResponseWriter, req *http.Request) {
 	}
 }
 
-func cmpSKUResources(a, b service.SKU, resourceNames ...string) bool {
+func cmpSKUResources(a, b service.SKU, resourceNames ...string) int {
 	for _, name := range resourceNames {
 		ra, rb := getResource(a, name), getResource(b, name)
 		if cmp := ra.Cmp(rb); cmp != 0 {
-			return cmp < 0
+			return cmp
 		}
 	}
-	return false
+	return 0
 }
 
 func getResource(sku service.SKU, name string) resource.Quantity {

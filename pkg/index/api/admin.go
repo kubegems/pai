@@ -179,7 +179,8 @@ func (m *ModelsAPI) registerAdminRoute() *route.Group {
 							route.QueryParameter("task", "task").Optional(),
 							route.QueryParameter("search", "search keyword").Optional(),
 						).
-						Paged().Response([]SimpleModel{}),
+						Parameters(pagesParams...).
+						Response(response.Page[repository.ModelWithAddtional]{}),
 					route.PUT("/{model}").To(m.AdminUpdateModel).Doc("update model").Parameters(
 						route.PathParameter("model", "model name"),
 						route.BodyParameter("body", SimpleModel{}),

@@ -18,9 +18,13 @@ package controller
 import (
 	"context"
 
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
 const (
@@ -44,6 +48,40 @@ func (r *TenantReconciler) SetupController(_ context.Context, mgr ctrl.Manager) 
 
 func (r *TenantReconciler) Sync(ctx context.Context, tenant *paiv1beta1.Tenant) error {
 	if err := r.provider.SyncTenant(ctx, tenant); err != nil {
+		return err
+	}
+	if err := r.syncQueue(ctx, tenant); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (r *TenantReconciler) syncQueue(ctx context.Context, tenant *paiv1beta1.Tenant) error {
+	queue := &paiv1beta1.Queue{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      tenant.Name,
+			Namespace: tenant.Namespace,
+		},
+	}
+	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, queue, func() error {
+		queue.Annotations = tenant.Annotations
+		queue.Labels = tenant.Labels
+
+		if queue.Spec.Request == nil {
+			queue.Spec.Request = make(map[corev1.ResourceName]resource.Quantity)
+		}
+		if queue.Spec.Limit == nil {
+			queue.Spec.Limit = make(map[corev1.ResourceName]resource.Quantity)
+		}
+		for name, quality := range tenant.Spec.Resources.Requests {
+			queue.Spec.Request[name] = quality
+		}
+		for name, quality := range tenant.Spec.Resources.Limits {
+			queue.Spec.Limit[name] = quality
+		}
+		return controllerutil.SetControllerReference(tenant, queue, r.Client.Scheme())
+	})
+	if err != nil {
 		return err
 	}
 	return nil

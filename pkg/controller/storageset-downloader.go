@@ -174,7 +174,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			tryKeys(downloader.Config, "name"),
 		}
 	case paiv1beta1.StorageDownloaderKindModelx:
-		// do nothing
+		c.Args = []string{"true"} // TODO: implement modelx downloader
 	default:
 		return fmt.Errorf("unknown downloader kind: %s", downloader.Kind)
 	}

@@ -55,7 +55,6 @@ func InitResources(ctx context.Context, cli client.Client, options *Options) err
 				},
 			},
 			Spec: paiv1beta1.QueueSpec{
-				Weight:        1,
 				ReclaimPolicy: paiv1beta1.ReclaimPolicyAllow,
 			},
 		},
@@ -68,7 +67,6 @@ func InitResources(ctx context.Context, cli client.Client, options *Options) err
 				},
 			},
 			Spec: paiv1beta1.QueueSpec{
-				Weight:        1,
 				ReclaimPolicy: paiv1beta1.ReclaimPolicyDeny,
 			},
 		},

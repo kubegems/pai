@@ -18,6 +18,8 @@ package controller
 import (
 	"context"
 
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/pointer"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -39,6 +41,8 @@ const (
 	QueueFinalizer = "queue.finalizers.pai.kubegems.io"
 )
 
+const GPUResourceName = corev1.ResourceName("nvidia.com/gpu")
+
 func (r *QueueReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Queue{}).
@@ -53,29 +57,21 @@ func (r *QueueReconciler) mapQueueTofunc(obj client.Object) []reconcile.Request 
 	if !ok {
 		return nil
 	}
-	return []reconcile.Request{{NamespacedName: client.ObjectKey{
-		Name:      queue.Name,
-		Namespace: r.PaiNamespace,
-	}}}
+	return []reconcile.Request{{NamespacedName: client.ObjectKey{Name: queue.Name, Namespace: r.PaiNamespace}}}
 }
 
 func (r *QueueReconciler) Sync(ctx context.Context, obj *paiv1beta1.Queue) error {
 	volcanoQueue := &schedulingv1beta1.Queue{ObjectMeta: metav1.ObjectMeta{Name: obj.Name}}
-
-	if len(obj.Spec.Limit) == 0 { // for backward compatibility
-		obj.Spec.Limit = obj.Spec.Capability
-	}
-
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, volcanoQueue, func() error {
-		if obj.Spec.Weight <= 0 {
-			obj.Spec.Weight = 1 // default weight
+		// 按照 GPU 设置权重
+		limitGPU := obj.Spec.Limit.Name(GPUResourceName, resource.BinarySI).Value()
+		if limitGPU > 0 {
+			volcanoQueue.Spec.Weight = int32(limitGPU)
 		}
-		volcanoQueue.Spec.Weight = obj.Spec.Weight
 		volcanoQueue.Spec.Reclaimable = pointer.Bool(obj.Spec.ReclaimPolicy == paiv1beta1.ReclaimPolicyAllow)
 		volcanoQueue.Spec.Capability = obj.Spec.Limit
 		return nil
 	})
-
 	obj.Status.Allocated = volcanoQueue.Status.Allocated
 	return err
 }

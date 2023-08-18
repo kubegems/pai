@@ -165,8 +165,8 @@ func (r *SkuReconciler) checkAvailable(ctx context.Context, obj *paiv1beta1.Stoc
 		return err
 	}
 	// sort by node name
-	slices.SortFunc(nodelist.Items, func(i, j paiv1beta1.Node) bool {
-		return strings.Compare(i.Name, j.Name) < 0
+	slices.SortFunc(nodelist.Items, func(i, j paiv1beta1.Node) int {
+		return strings.Compare(i.Name, j.Name)
 	})
 	details := []paiv1beta1.SkuMatchDetail{}
 	for _, node := range nodelist.Items {

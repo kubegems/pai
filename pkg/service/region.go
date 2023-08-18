@@ -216,8 +216,8 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 		regionnodes = append(regionnodes, regionnode)
 	}
 	// sort
-	slices.SortFunc(regionnodes, func(i, j Node) bool {
-		return i.Name < j.Name
+	slices.SortFunc(regionnodes, func(i, j Node) int {
+		return strings.Compare(i.Name, j.Name)
 	})
 	return &RegionDetail{Nodes: regionnodes}, nil
 }

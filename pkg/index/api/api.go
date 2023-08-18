@@ -71,6 +71,13 @@ func ParseCommonListOptions(r *http.Request) repository.CommonListOptions {
 	}
 }
 
+var pagesParams = []route.Param{
+	route.QueryParameter("page", "page number").Optional(),
+	route.QueryParameter("size", "page size").Optional(),
+	route.QueryParameter("sort", "sort by field").Optional(),
+	route.QueryParameter("order", "sort order").Optional(),
+}
+
 // nolint funlen
 func (m *ModelsAPI) RegisterRoute(rg *route.Group) {
 	rg.AddSubGroup(
@@ -118,7 +125,8 @@ func (m *ModelsAPI) RegisterRoute(rg *route.Group) {
 						Doc("create or update model info"),
 					route.GET("").
 						To(m.ListModels).
-						Paged().Doc("list models").
+						Parameters(pagesParams...).
+						Doc("list models").
 						Parameters(
 							route.QueryParameter("framework", "framework name").Optional(),
 							route.QueryParameter("license", "license name").Optional(),
@@ -158,7 +166,7 @@ func (m *ModelsAPI) RegisterRoute(rg *route.Group) {
 							route.GET("").To(m.ListComments).
 								Doc("list comments").
 								Response([]repository.Comment{}).
-								Paged().
+								Parameters(pagesParams...).
 								Parameters(
 									route.QueryParameter("reply", "reply id,list comments reply to the id").Optional(),
 									route.QueryParameter("withReplies", "with replies in list result").Optional().DataType("boolean"),

@@ -25,6 +25,7 @@ import (
 
 type (
 	Region           = service.Region
+	RegionTenant     = service.RegionTenant
 	RegionWithDetail = service.RegionWithDetail
 )
 
@@ -93,6 +94,68 @@ func (a *API) LabelRegionNode(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if err := a.service.LabelNode(req.Context(), region, node, labels); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, "ok")
+}
+
+func (a *API) ListRegionTenants(resp http.ResponseWriter, req *http.Request) {
+	region := request.Path(req, "region", "")
+	tenants, err := a.service.ListRegionTenants(req.Context(), region)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, SortBase(req, tenants))
+}
+
+func (a *API) GetRegionTenant(resp http.ResponseWriter, req *http.Request) {
+	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
+	rt, err := a.service.GetRegionTenant(req.Context(), region, tenant)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, rt)
+}
+
+func (a *API) CreateRegionTenant(resp http.ResponseWriter, req *http.Request) {
+	region := request.Path(req, "region", "")
+	rt := &service.RegionTenant{Region: region}
+	if err := request.Body(req, rt); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	if rt.Name == "" {
+		response.BadRequest(resp, "name cannot be empty")
+		return
+	}
+	SetCreatorFromContext(req.Context(), rt)
+	if err := a.service.CreateRegionTenant(req.Context(), rt); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, rt)
+}
+
+func (a *API) UpdateRegionTenant(resp http.ResponseWriter, req *http.Request) {
+	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
+	rt := &service.RegionTenant{Region: region, Base: service.Base{Name: tenant}}
+	if err := request.Body(req, rt); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	if err := a.service.UpdateRegionTenant(req.Context(), rt); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, rt)
+}
+
+func (a *API) DeleteRegionTenant(resp http.ResponseWriter, req *http.Request) {
+	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
+	if err := a.service.DeleteRegionTenant(req.Context(), region, tenant); err != nil {
 		response.Error(resp, err)
 		return
 	}

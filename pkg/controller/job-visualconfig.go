@@ -267,6 +267,7 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 	}
 	return nil
 }
+
 func (r *VisualConfigReconciler) Remove(ctx context.Context, obj *paiv1beta1.VisualConfig) error {
 	if e := r.RemoveSubResources(ctx, obj); e != nil {
 		return e

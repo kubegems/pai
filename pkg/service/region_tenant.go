@@ -26,32 +26,69 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
+type RegionTenant struct {
+	Base   `json:",inline"`
+	Region string                  `json:"region"`
+	Spec   paiv1beta1.TenantSpec   `json:"spec"`
+	Status paiv1beta1.TenantStatus `json:"status"`
+}
+
+func (rt *RegionTenant) From(tenant *paiv1beta1.Tenant, region string) {
+	rt.Base.From(tenant)
+	rt.Region = region
+	rt.Spec = tenant.Spec
+	rt.Status = tenant.Status
+}
+
+func (rt RegionTenant) To(tenant *paiv1beta1.Tenant) {
+	rt.Base.To(tenant)
+	tenant.Spec = *rt.Spec.DeepCopy()
+	tenant.Status = *rt.Status.DeepCopy()
+}
+
 func (m *CoreService) IsRegionEnabledForTenant(ctx context.Context, region, tenant string) (bool, error) {
-	paitenant, err := m.GetRegionTenant(ctx, region, tenant)
-	if err != nil {
+	if _, err := m.GetRegionTenant(ctx, region, tenant); err != nil {
 		if apierrors.IsNotFound(err) {
 			return false, nil
 		}
 		return false, err
 	}
-	return paitenant.DeletionTimestamp == nil, nil
+	return true, nil
 }
 
-func (m *CoreService) GetRegionTenant(ctx context.Context, region, tenant string) (*paiv1beta1.Tenant, error) {
+func (m *CoreService) ListRegionTenants(ctx context.Context, region string) ([]RegionTenant, error) {
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return nil, err
 	}
-	paitenant := &paiv1beta1.Tenant{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      tenant,
-			Namespace: m.options.Namespace,
-		},
+	paitenantList := &paiv1beta1.TenantList{}
+	if err := cli.List(ctx, paitenantList); err != nil {
+		return nil, err
 	}
+	list := []RegionTenant{}
+	for _, paitenant := range paitenantList.Items {
+		rt := &RegionTenant{Region: region}
+		rt.From(&paitenant, region)
+		list = append(list, *rt)
+	}
+	return list, nil
+}
+
+func (m *CoreService) GetRegionTenant(ctx context.Context, region, tenant string) (*RegionTenant, error) {
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
+		return nil, err
+	}
+
+	paitenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Namespace: m.options.Namespace}}
+	rt := &RegionTenant{Region: region, Base: Base{Name: tenant}}
+	rt.To(paitenant)
+
 	if err := cli.Get(ctx, client.ObjectKeyFromObject(paitenant), paitenant); err != nil {
 		return nil, err
 	}
-	return paitenant, nil
+	rt.From(paitenant, region)
+	return rt, nil
 }
 
 // check region and tenant exists
@@ -71,6 +108,33 @@ func (m *CoreService) CheckRegionTenant(ctx context.Context, region, tenant stri
 	return nil
 }
 
+func (m *CoreService) CreateRegionTenant(ctx context.Context, rt *RegionTenant) error {
+	cli, err := m.c.ClientOf(rt.Region)
+	if err != nil {
+		return err
+	}
+	paitenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Namespace: m.options.Namespace}}
+	rt.To(paitenant)
+	return cli.Create(ctx, paitenant)
+}
+
+func (m *CoreService) UpdateRegionTenant(ctx context.Context, rt *RegionTenant) error {
+	cli, err := m.c.ClientOf(rt.Region)
+	if err != nil {
+		return err
+	}
+	paitenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Namespace: m.options.Namespace}}
+	rt.To(paitenant)
+	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paitenant, func() error {
+		rt.To(paitenant)
+		return nil
+	}); err != nil {
+		return err
+	}
+	return nil
+}
+
+// @Deprecated
 func (m *CoreService) EnableRegionForTenant(ctx context.Context, region, tenant string) error {
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
@@ -90,16 +154,13 @@ func (m *CoreService) EnableRegionForTenant(ctx context.Context, region, tenant 
 	return nil
 }
 
-func (m *CoreService) DisableRegionForTenant(ctx context.Context, region, tenant string) error {
-	paitenant := &paiv1beta1.Tenant{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      tenant,
-			Namespace: m.options.Namespace,
-		},
-	}
+func (m *CoreService) DeleteRegionTenant(ctx context.Context, region, tenant string) error {
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return err
 	}
+	paitenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Namespace: m.options.Namespace}}
+	rt := &RegionTenant{Region: region, Base: Base{Name: tenant}}
+	rt.To(paitenant)
 	return client.IgnoreNotFound(cli.Delete(ctx, paitenant))
 }

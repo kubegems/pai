@@ -103,14 +103,16 @@ func (a *API) GetVisualConfig(resp http.ResponseWriter, req *http.Request) {
 	})
 }
 
-func (a *API) VisualConfigFunc(resp http.ResponseWriter, req *http.Request, fn func(ctx context.Context, region, tenant, name string) (any, error)) {
+func (a *API) VisualConfigFunc(resp http.ResponseWriter, req *http.Request,
+	fn func(ctx context.Context, region, tenant, name string) (any, error),
+) {
 	ctx := req.Context()
 	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
 	name := request.Path(req, "name", "")
-	any, err := fn(ctx, region, tenant, name)
+	val, err := fn(ctx, region, tenant, name)
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, any)
+	response.OK(resp, val)
 }

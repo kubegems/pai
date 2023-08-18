@@ -60,7 +60,7 @@ func PageBaseOptions[T NameTimed](list []T, options request.ListOptions) respons
 		func(t T) time.Time { return t.GetTime() })
 }
 
-func PageBaseSort[T NameTimed](list []T, options request.ListOptions, sortfun func(a, b T) bool) response.Page[T] {
+func PageBaseSort[T NameTimed](list []T, options request.ListOptions, sortfun func(a, b T) int) response.Page[T] {
 	getname := func(job T) string { return job.GetName() }
 	filter := response.SearchNameFunc(options.Search, getname)
 	return response.PageFrom(list, options.Page, options.Size, filter, sortfun)
