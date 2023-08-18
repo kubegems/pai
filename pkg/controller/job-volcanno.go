@@ -23,7 +23,6 @@ import (
 
 	"github.com/go-logr/logr"
 	"golang.org/x/exp/maps"
-	corev1 "k8s.io/api/core/v1"
 	v1 "k8s.io/api/core/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -141,7 +140,7 @@ func (r *VolcanoJobProvider) updateJobStatus(ctx context.Context,
 		job.Status.Message = ""
 		// fill reason and message
 		for _, cond := range podgroup.Status.Conditions {
-			if cond.Status == corev1.ConditionTrue && cond.Type == schedulingv1beta1.PodGroupUnschedulableType {
+			if cond.Status == v1.ConditionTrue && cond.Type == schedulingv1beta1.PodGroupUnschedulableType {
 				job.Status.Message = cond.Reason + ": " + cond.Message
 				break
 			}
@@ -203,9 +202,9 @@ func (r *VolcanoJobProvider) SyncJob(ctx context.Context, job *paiv1beta1.Job) e
 	}
 	// fille job role status's resources
 	for _, task := range volcanoJob.Spec.Tasks {
-		resources := corev1.ResourceRequirements{
-			Limits:   corev1.ResourceList{},
-			Requests: corev1.ResourceList{},
+		resources := v1.ResourceRequirements{
+			Limits:   v1.ResourceList{},
+			Requests: v1.ResourceList{},
 		}
 		for _, c := range task.Template.Spec.Containers {
 			AddResourceList(resources.Requests, c.Resources.Requests)
@@ -300,17 +299,25 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 		if err := r.applySku(ctx, job, &role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid sku: %w", role.Name, err)
 		}
+		if err := r.applyDistributionInfo(ctx, job, &role, &task); err != nil {
+			return fmt.Errorf("job role [%s] invalid distribution info: %w", role.Name, err)
+		}
 		tasks = append(tasks, task)
 	}
 	vjob.Spec.Tasks = tasks
+	svcPluginParams := []string{
+		"--disable-network-policy",
+	}
+	if job.Spec.DistributionSpec != nil && job.Spec.DistributionSpec.Enabled {
+		svcPluginParams = append(svcPluginParams, "--publish-not-ready-addresses")
+	}
+
 	vjob.Spec.Plugins = map[string][]string{
 		"ssh": {
 			// "--ssh-private-key=", // x509 encode private key string
 			// "--ssh-public-key=",  // x509 encode public key string
 		},
-		"svc": {
-			"--disable-network-policy",
-		},
+		"svc": svcPluginParams,
 	}
 	if len(vjob.Spec.Tasks) > 1 {
 		master, worker := vjob.Spec.Tasks[0], vjob.Spec.Tasks[1]
@@ -348,6 +355,10 @@ func (r *VolcanoJobProvider) applyBasic(ctx context.Context,
 	maps.Copy(roleannotations, role.Annotations)
 
 	task.Template.Labels = pai.MergeMap(task.Template.Labels, rolelabels)
+	if job.Spec.NetworkAttachmentName != "" {
+		roleannotations[pai.AnnotationNetworkAttachmentName] = job.Spec.NetworkAttachmentName
+	}
+
 	task.Template.Annotations = pai.MergeMap(task.Template.Annotations, roleannotations)
 
 	task.Replicas = int32(role.Replicas)
@@ -459,13 +470,13 @@ func getOrCreateContainer(task *batchv1alpha1.TaskSpec, name string) *v1.Contain
 	return &task.Template.Spec.Containers[len(task.Template.Spec.Containers)-1]
 }
 
-func getOrCreateInitContainer(task *batchv1alpha1.TaskSpec, name string) *corev1.Container {
+func getOrCreateInitContainer(task *batchv1alpha1.TaskSpec, name string) *v1.Container {
 	for i := range task.Template.Spec.InitContainers {
 		if task.Template.Spec.InitContainers[i].Name == name {
 			return &task.Template.Spec.InitContainers[i]
 		}
 	}
-	task.Template.Spec.InitContainers = append(task.Template.Spec.InitContainers, corev1.Container{Name: name})
+	task.Template.Spec.InitContainers = append(task.Template.Spec.InitContainers, v1.Container{Name: name})
 	return &task.Template.Spec.InitContainers[len(task.Template.Spec.InitContainers)-1]
 }
 
@@ -495,16 +506,56 @@ func (r *VolcanoJobProvider) applySku(ctx context.Context,
 	container := getOrCreateContainer(task, role.Name)
 	for _, resource := range sku.Spec.Resources {
 		if container.Resources.Requests == nil {
-			container.Resources.Requests = corev1.ResourceList{}
+			container.Resources.Requests = v1.ResourceList{}
 		}
 		if container.Resources.Limits == nil {
-			container.Resources.Limits = corev1.ResourceList{}
+			container.Resources.Limits = v1.ResourceList{}
 		}
 		container.Resources.Limits[v1.ResourceName(resource.Name)] = resource.Limit
 		container.Resources.Requests[v1.ResourceName(resource.Name)] = resource.Request
 
 		task.Template.Spec.NodeSelector = pai.MergeMap(task.Template.Spec.NodeSelector, resource.Labels)
 	}
+	return nil
+}
+
+func (r *VolcanoJobProvider) applyDistributionInfo(ctx context.Context,
+	job *paiv1beta1.Job, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
+) error {
+	if job.Spec.DistributionSpec == nil {
+		return nil
+	}
+	if !job.Spec.DistributionSpec.Enabled {
+		return nil
+	}
+
+	vl := v1.Volume{Name: "pai-distribution", VolumeSource: v1.VolumeSource{
+		EmptyDir: &v1.EmptyDirVolumeSource{},
+	}}
+	pai.InjectArray[v1.Volume](&task.Template.Spec.Volumes, vl, func(v any) string {
+		return v.(v1.Volume).Name
+	})
+
+	vm := v1.VolumeMount{Name: "pai-distribution", MountPath: "/distribution"}
+	container := getOrCreateContainer(task, role.Name)
+	initContainer := getOrCreateInitContainer(task, "pai-distribution")
+
+	initContainer.Image = job.Spec.DistributionSpec.Image
+	if initContainer.Image == "" {
+		initContainer.Image = r.Images.DistributionInitializer
+	}
+
+	pai.MergeArray[v1.EnvVar](&initContainer.Env, &job.Spec.DistributionSpec.Env, func(v any) string {
+		return v.(v1.EnvVar).Name
+	})
+
+	pai.InjectArray[v1.VolumeMount](&container.VolumeMounts, vm, func(v any) string {
+		return v.(v1.VolumeMount).Name
+	})
+
+	pai.InjectArray[v1.VolumeMount](&initContainer.VolumeMounts, vm, func(v any) string {
+		return v.(v1.VolumeMount).Name
+	})
 	return nil
 }
 
@@ -528,7 +579,7 @@ func (r *VolcanoJobProvider) injectGitInitContainer(ctx context.Context,
 ) error {
 	initcontainer := getOrCreateInitContainer(task, "git-init")
 	initcontainer.WorkingDir = GitInitCloneDir
-	initcontainer.VolumeMounts = append(initcontainer.VolumeMounts, corev1.VolumeMount{
+	initcontainer.VolumeMounts = append(initcontainer.VolumeMounts, v1.VolumeMount{
 		Name: intovolname, MountPath: GitInitCloneDir,
 	})
 	return completedGitContainer(initcontainer, config, r.Images.Git)

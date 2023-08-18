@@ -66,10 +66,11 @@ type Options struct {
 }
 
 type ImagesOptions struct {
-	HuggingFace string `json:"huggingFace,omitempty"`
-	Modelx      string `json:"modelx,omitempty"`
-	Git         string `json:"git,omitempty"`
-	Base        string `json:"base,omitempty"`
+	HuggingFace             string `json:"huggingFace,omitempty"`
+	Modelx                  string `json:"modelx,omitempty"`
+	Git                     string `json:"git,omitempty"`
+	Base                    string `json:"base,omitempty"`
+	DistributionInitializer string `json:"distributionInitializer,omitempty"`
 }
 
 type IngressOptions struct {
@@ -90,10 +91,11 @@ func NewDefaultOptions() *Options {
 		Concurrent:  ControllerConcurrency,
 		Ingress:     &IngressOptions{},
 		Images: &ImagesOptions{
-			Base:        "library/busybox:latest",
-			HuggingFace: "kubegems/huggingface-downloader:latest",
-			Modelx:      "kubegems/modelx-dl:latest",
-			Git:         "alpine/git:latest",
+			Base:                    "library/busybox:latest",
+			HuggingFace:             "kubegems/huggingface-downloader:latest",
+			Modelx:                  "kubegems/modelx-dl:latest",
+			Git:                     "alpine/git:latest",
+			DistributionInitializer: "kubegems/distribution-initializer:latest",
 		},
 		WebhookAddr:       ":8443",
 		RequestPercentage: 80,
