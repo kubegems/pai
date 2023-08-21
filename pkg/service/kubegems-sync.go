@@ -69,7 +69,7 @@ func (m *CoreService) CheckSyncTenant(ctx context.Context, tenantname string) er
 	return nil
 }
 
-func (m *CoreService) CheckSyncTenantRegion(ctx context.Context, regionname string, tenantname string) error {
+func (m *CoreService) CheckSyncRegionVirtualTenant(ctx context.Context, regionname string, tenantname string) error {
 	_, ok := m.someCache.regionstenantenabled.Load(regionname + "@" + tenantname)
 	if ok {
 		return nil
@@ -79,7 +79,7 @@ func (m *CoreService) CheckSyncTenantRegion(ctx context.Context, regionname stri
 		return err
 	}
 	if !ok {
-		if err := m.EnableRegionForTenant(ctx, regionname, tenantname); err != nil {
+		if err := m.EnableRegionVirtualTenant(ctx, regionname, tenantname); err != nil {
 			return err
 		}
 	}

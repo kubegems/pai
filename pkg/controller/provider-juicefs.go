@@ -24,7 +24,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/pointer"
@@ -229,12 +228,7 @@ func (m *StorageApplyer) removePerTenantStorage(ctx context.Context, tenatname s
 			Namespace: m.namespace,
 		},
 	}
-	if err := m.client.Delete(ctx, plugin); err != nil {
-		if !apierrors.IsNotFound(err) {
-			return err
-		}
-	}
-	return nil
+	return client.IgnoreNotFound(m.client.Delete(ctx, plugin))
 }
 
 var pt = networkingv1.PathTypeImplementationSpecific

@@ -17,10 +17,12 @@ package controller
 
 import (
 	"context"
+	"strconv"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -50,10 +52,22 @@ func (r *TenantReconciler) Sync(ctx context.Context, tenant *paiv1beta1.Tenant) 
 	if err := r.provider.SyncTenant(ctx, tenant); err != nil {
 		return err
 	}
-	if err := r.syncQueue(ctx, tenant); err != nil {
-		return err
+	if isVirtual, _ := strconv.ParseBool(tenant.Annotations[pai.AnnotationTenanIsVirtual]); isVirtual {
+		// remove qeueu
+		if err := r.removeQueue(ctx, tenant); err != nil {
+			return err
+		}
+	} else {
+		if err := r.syncQueue(ctx, tenant); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+func (r *TenantReconciler) removeQueue(ctx context.Context, tenant *paiv1beta1.Tenant) error {
+	queue := &paiv1beta1.Queue{ObjectMeta: metav1.ObjectMeta{Name: tenant.Name, Namespace: tenant.Namespace}}
+	return client.IgnoreNotFound(r.Client.Delete(ctx, queue))
 }
 
 func (r *TenantReconciler) syncQueue(ctx context.Context, tenant *paiv1beta1.Tenant) error {

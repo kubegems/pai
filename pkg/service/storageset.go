@@ -388,7 +388,7 @@ func makeSureVirtualTenant(ctx context.Context, m *CoreService, region, tenant s
 		"modelx",
 	} {
 		if vt == tenant {
-			return m.CheckSyncTenantRegion(ctx, region, tenant)
+			return m.CheckSyncRegionVirtualTenant(ctx, region, tenant)
 		}
 	}
 	return nil

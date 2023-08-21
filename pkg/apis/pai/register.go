@@ -51,6 +51,9 @@ const (
 
 	AnnotationNetworkAttachmentName = "k8s.v1.cni.cncf.io/networks"
 
+	// is virtual tenant which is not create related resources
+	AnnotationTenanIsVirtual = "tenant.pai.kubegems.io/is-virtual"
+
 	// image auth annotation is used to store image auth info
 	// the value is a base64 encoded basic auth string
 	// eg.  echo -n "username:password" | base64
