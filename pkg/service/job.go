@@ -67,7 +67,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 		rdmaSpec = &paiv1beta1.JobDistributionSpec{
 			Enabled: true,
 		}
-		if region.RDMANetworkAttachmentName == "" {
+		if region.RDMANetworkAttachmentName != "" {
 			networkAttachmentName = region.RDMANetworkAttachmentName
 		}
 		if region.RDMANetworkDeviceName != "" {
@@ -77,8 +77,6 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 					Value: region.RDMANetworkCIDR,
 				},
 			}
-		}
-		if region.RDMANetworkDeviceName != "" {
 			resources.Limits[v1.ResourceName(region.RDMANetworkDeviceName)] = resource.MustParse("1")
 			resources.Requests[v1.ResourceName(region.RDMANetworkDeviceName)] = resource.MustParse("1")
 		}
