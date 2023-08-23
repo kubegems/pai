@@ -260,6 +260,7 @@ func (nodes Nodes) genForDeepSpeed() {
 	if err != nil {
 		log.Println(err.Error())
 	}
+	defer fd.Close()
 	fd.Write([]byte(strings.Join(lines, "\n")))
 }
 
