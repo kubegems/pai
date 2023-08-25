@@ -64,6 +64,7 @@ type KubegemsClients struct {
 	KubegemsAddr string
 	regionsStore storage.Storage
 
+	regionCache    sync.Map
 	transportCache map[string]http.RoundTripper
 	mu             sync.Mutex
 }
@@ -100,11 +101,20 @@ func (k *KubegemsClients) RawClientOf(clusterName string) (client.Client, error)
 }
 
 func (k *KubegemsClients) ClientOf(region string) (client.Client, error) {
+	if val, ok := k.regionCache.Load(region); ok {
+		// nolint:forcetypeassert
+		return val.(client.Client), nil
+	}
 	regiondata := &Region{}
 	if err := k.regionsStore.Get(context.Background(), region, regiondata); err != nil {
 		return nil, err
 	}
-	return k.RawClientOf(regiondata.ClusterName)
+	cli, err := k.RawClientOf(regiondata.ClusterName)
+	if err != nil {
+		return nil, err
+	}
+	k.regionCache.Store(region, cli)
+	return cli, nil
 }
 
 func (k *KubegemsClients) ListClusters(ctx context.Context) ([]string, error) {
