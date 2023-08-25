@@ -124,8 +124,10 @@ func (m *CoreService) UpdateRegionTenant(ctx context.Context, rt *RegionTenant) 
 	if err != nil {
 		return err
 	}
-	paitenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Namespace: m.options.Namespace}}
-	rt.To(paitenant)
+	paitenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{
+		Namespace: m.options.Namespace,
+		Name:      rt.ObjectName(),
+	}}
 	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paitenant, func() error {
 		rt.To(paitenant)
 		return nil
@@ -144,12 +146,13 @@ func (m *CoreService) EnableRegionVirtualTenant(ctx context.Context, region, ten
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      tenant,
 			Namespace: m.options.Namespace,
-			Annotations: map[string]string{
-				pai.AnnotationTenanIsVirtual: "true",
-			},
 		},
 	}
 	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paitenant, func() error {
+		if paitenant.Annotations == nil {
+			paitenant.Annotations = map[string]string{}
+		}
+		paitenant.Annotations[pai.AnnotationTenanIsVirtual] = "true"
 		return nil
 	}); err != nil {
 		return err
