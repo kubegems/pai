@@ -79,6 +79,8 @@ spec:
                       type: string
                   type: object
                 type: array
+              message:
+                type: string
               state:
                 properties:
                   kind:

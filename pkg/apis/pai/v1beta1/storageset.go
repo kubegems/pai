@@ -37,8 +37,8 @@ type StorageSetSpec struct {
 }
 
 type StorageSetStatus struct {
-	State StorageProviderState `json:"state,omitempty"`
-
+	State   StorageProviderState `json:"state,omitempty"`
+	Message string               `json:"message,omitempty"`
 	// +patchMergeKey=name
 	// +patchStrategy=merge
 	DownloaderStates []StorageDownloaderState `json:"downloaderStates,omitempty"`

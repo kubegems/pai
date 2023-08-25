@@ -15,6 +15,8 @@ parameters:
   csi.storage.k8s.io/node-publish-secret-namespace: {{ .Release.Namespace }}
   csi.storage.k8s.io/provisioner-secret-name: {{ include "juicefs-tenant.secret.name" . }}
   csi.storage.k8s.io/provisioner-secret-namespace: {{ .Release.Namespace }}
+  csi.storage.k8s.io/controller-expand-secret-name: {{ include "juicefs-tenant.secret.name" . }}
+  csi.storage.k8s.io/controller-expand-secret-namespace: {{ .Release.Namespace }}
   {{- if .Values.storageClass.pathPattern }}
   pathPattern: {{ .Values.storageClass.pathPattern | quote }}
   {{- end }}

@@ -35,11 +35,12 @@ import (
 )
 
 const (
-	StorageSetStatusKeyPersistentVolumeClaim = "pvc"
-	StorageSetStatusKeyS3Endpoint            = "s3.endpoint"
-	StorageSetStatusKeyS3AccessKey           = "s3.accessKey"
-	StorageSetStatusKeyS3SecretKey           = "s3.secretKey"
-	StorageSetStatusKeyS3Bucket              = "s3.bucket"
+	StorageSetStatusKeyPersistentVolumeClaim     = "pvc"
+	StorageSetStatusKeyPersistentVolumeClaimSize = "pvc.size"
+	StorageSetStatusKeyS3Endpoint                = "s3.endpoint"
+	StorageSetStatusKeyS3AccessKey               = "s3.accessKey"
+	StorageSetStatusKeyS3SecretKey               = "s3.secretKey"
+	StorageSetStatusKeyS3Bucket                  = "s3.bucket"
 
 	StorageSetStatusKeyPublicS3AccessKey = "s3-public.accessKey"
 	StorageSetStatusKeyPublicS3SecretKey = "s3-public.secretKey"
@@ -149,6 +150,7 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 		ss.Status.State.Status = map[string]string{}
 	}
 	ss.Status.State.Status[StorageSetStatusKeyPersistentVolumeClaim] = pvc.Name
+	ss.Status.State.Status[StorageSetStatusKeyPersistentVolumeClaimSize] = pvc.Status.Capacity.Storage().String()
 	meta, err := p.StorageApplyer.applyStorageSetIngress(ctx, ingressPrefix(ss), tenantname, ss, isPublic)
 	if err != nil {
 		return err
