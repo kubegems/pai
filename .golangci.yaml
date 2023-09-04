@@ -12,6 +12,7 @@ linters:
     - forbidigo
     - nolintlint
     - gomnd
+    - depguard
   presets:
     - complexity
     - format

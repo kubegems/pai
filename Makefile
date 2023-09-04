@@ -8,6 +8,7 @@ BIN_DIR?=bin
 IMAGE_REGISTRY?=registry.cn-beijing.aliyuncs.com
 IMAGE_TAG=${GIT_VERSION}
 
+GOPRIVATE=kubegems.io/*
 GOPACKAGE=$(shell go list -m)
 ldflags+=-w -s
 ldflags+=-X '${GOPACKAGE}/pkg/version.gitVersion=${GIT_VERSION}'
@@ -48,7 +49,7 @@ lint: ## Static code check.
 
 define go-build
 	@echo "Building ${1}/${2}"
-	@CGO_ENABLED=0 GOOS=${1} GOARCH=$(2) go build -gcflags=all="-N -l" -ldflags="${ldflags}" -o ${BIN_DIR}/kubegems-pai-$(1)-$(2) cmd/kubegems-pai/main.go
+	@CGO_ENABLED=0 GOOS=${1} GOARCH=$(2) GOPRIVATE=${GOPRIVATE} go build -gcflags=all="-N -l" -ldflags="${ldflags}" -o ${BIN_DIR}/kubegems-pai-$(1)-$(2) cmd/kubegems-pai/main.go
 endef
 ##@ Build
 build: ## Build local binary.
