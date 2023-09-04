@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"golang.org/x/exp/slices"
-	"kubegems.io/library/rest/auth"
+	"kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
@@ -38,7 +38,7 @@ func SetCreatorFromContext(ctx context.Context, into any) {
 		}
 	}
 	if setter, ok := into.(interface{ SetCreator(string) }); ok {
-		setter.SetCreator(auth.UsernameFromContext(ctx))
+		setter.SetCreator(api.UsernameFromContext(ctx))
 	}
 }
 
