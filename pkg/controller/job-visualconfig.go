@@ -17,7 +17,9 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"strings"
 
@@ -49,9 +51,19 @@ type VisualConfigReconciler struct {
 }
 
 const (
-	VisualConfigIngressHostAnnotation     = "visualconfig.kubegems.io/ingress-host"
+	// VisualConfigIngressHostAnnotation     = "visualconfig.kubegems.io/ingress-host"
+	VisualConfigIngressHostsAnnotation    = "visualconfig.kubegems.io/ingress-hosts"
 	VisualConfigIngressHostPortAnnotation = "visualconfig.kubegems.io/ingress-host-port"
 	VisualConfigForJobLabel               = "visualconfig.kubegems.io/for-job"
+
+	HostForTFBoard      = "tensorboard"
+	HostForPortExposure = "portExposure"
+
+	StatusPaused    = "paused"
+	StatusPartReady = "part-ready"
+	StatusReady     = "ready"
+	StatusPending   = "pending"
+	StatusFailed    = "failed"
 )
 
 func (r *VisualConfigReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
@@ -92,179 +104,301 @@ func (r *VisualConfigReconciler) mapJobFn(obj client.Object) []reconcile.Request
 
 func commonLabels(obj *paiv1beta1.VisualConfig) map[string]string {
 	return map[string]string{
-		"visualconfig": scopedName(obj),
+		"visualconfig": scopedTfboardName(obj),
 		"app":          "tensorboard",
 	}
 }
 
-func tenantName(obj *paiv1beta1.VisualConfig) string {
+func getTenantName(obj *paiv1beta1.VisualConfig) string {
 	return obj.GetLabels()[pai.LabelTenant]
 }
 
-func scopedName(obj *paiv1beta1.VisualConfig) string {
-	str := "vc-" + tenantName(obj) + "-" + obj.Name
+func scopedTfboardName(obj *paiv1beta1.VisualConfig) string {
+	str := "vc-" + getTenantName(obj) + "-" + obj.Name
 	if len(str) > 64 {
 		return str[:64]
 	}
 	return str
 }
 
+func scopedPortExposureName(obj *paiv1beta1.VisualConfig) string {
+	str := "vcp-" + getTenantName(obj) + "-" + obj.Name
+	if len(str) > 64 {
+		return str[:64]
+	}
+	return str
+}
+
+func (r *VisualConfigReconciler) hostWithPrefix(host string) string {
+	prefix := "http://"
+	if r.IngressOptions.SecretName != "" {
+		prefix = "https://"
+	}
+	if !strings.HasPrefix(host, prefix) {
+		return prefix + host
+	}
+	return host
+}
+
+func (r *VisualConfigReconciler) isTfBoard(obj *paiv1beta1.VisualConfig) bool {
+	if obj.Spec.TensorBoardSpec != nil {
+		return obj.Spec.TensorBoardSpec.Enabled
+	}
+	return false
+}
+
+func (r *VisualConfigReconciler) isPortExposure(obj *paiv1beta1.VisualConfig) bool {
+	if obj.Spec.PortExposureSpec != nil {
+		return obj.Spec.PortExposureSpec.Enabled
+	}
+	return false
+}
+
+func (r *VisualConfigReconciler) getOwnerJob(ctx context.Context, obj *paiv1beta1.VisualConfig) (*paiv1beta1.Job, error) {
+	var job paiv1beta1.Job
+	jobName := getTenantName(obj) + "-" + obj.Spec.Owner.Name
+	err := r.Client.Get(ctx, client.ObjectKey{
+		Name:      jobName,
+		Namespace: r.PaiNamespace,
+	}, &job)
+	return &job, err
+}
+
+func (r *VisualConfigReconciler) getPvc(ctx context.Context, obj *paiv1beta1.VisualConfig) (*corev1.PersistentVolumeClaim, error) {
+	pvc := corev1.PersistentVolumeClaim{}
+	err := r.Client.Get(ctx, client.ObjectKey{
+		Name:      obj.Spec.TensorBoardSpec.PVCReference.Name,
+		Namespace: r.PaiNamespace,
+	}, &pvc)
+	return &pvc, err
+}
+
+func (r *VisualConfigReconciler) setOwnerReference(owner *paiv1beta1.Job, obj *paiv1beta1.VisualConfig) (modified bool, err error) {
+	var exist bool
+	for _, owr := range obj.GetOwnerReferences() {
+		if *owr.Controller {
+			if owr.APIVersion == obj.APIVersion && owr.Name == owner.GetName() && owr.Kind == owner.Kind {
+				exist = true
+				break
+			} else {
+				err = errors.New("visualconfig should not have more than one controller owner")
+			}
+		}
+	}
+	if !exist {
+		err = controllerutil.SetControllerReference(owner, obj, r.Client.Scheme())
+		modified = true
+	}
+	return
+}
+
 func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.VisualConfig) error {
-	// 首先回去关联的pvc，如果不存在关联的pvc，则直接返回
-	// 然后去找owner关联的job, 如果job不存在，则直接返回
+	// 找owner关联的job, 如果job不存在，则直接返回
+
+	// TENSORBOARD 流程
+	// 找到job关联的pvc, 如果pvc不存在，则直接返回
 	// 创建podgroup, 使用job的queueName和priorityName
 	// 创建或者更新 deployment
 	// 创建或者更新 tensorboard service
 	// 创建或者更新 tensorboard ingress
 	// 更新 visualconfig 的状态
 
-	updateReason := func(reason, host string) {
-		prefix := "http://"
-		if r.IngressOptions.SecretName != "" {
-			prefix = "https://"
+	// PORTEXPOSURE 流程
+	// 2023-09-08: update add portExposure
+	// 创建或者更新 service，通过selector关联
+	// 创建或者更新 ingress
+	// 更新 portExposure状态
+
+	tenantName := getTenantName(obj)
+	if tenantName == "" {
+		return fmt.Errorf("visualconfig should have tenant label, %s", pai.LabelTenant)
+	}
+	logger := r.Logger.WithValues("visualconfig", obj.Name)
+
+	updateReason := func(status, reason string, tfReady, peReady bool, hosts map[string]ingressInfo) {
+		obj.Status.Status = status
+		obj.Status.Message = reason
+		if r.isTfBoard(obj) {
+			if vhost, ok := hosts[HostForTFBoard]; ok {
+				obj.Status.TensorBoardStatus.Host = r.hostWithPrefix(vhost.host)
+				obj.Status.TensorBoardStatus.Ready = tfReady
+			} else {
+				obj.Status.TensorBoardStatus.Host = ""
+				obj.Status.TensorBoardStatus.Ready = tfReady
+			}
 		}
-		obj.Status.TensorBoardStatus.Reason = reason
-		if !strings.HasPrefix(host, prefix) {
-			host = prefix + host
+		if r.isPortExposure(obj) {
+			if vhost, ok := hosts[HostForPortExposure]; ok {
+				var states []paiv1beta1.PortExposureState
+				if len(vhost.paths) > 0 {
+					for name, path := range vhost.paths {
+						states = append(states, paiv1beta1.PortExposureState{
+							Name: name,
+							URL:  r.hostWithPrefix(vhost.host) + path,
+						})
+					}
+				} else {
+					states = append(states, paiv1beta1.PortExposureState{
+						Name: "default",
+						URL:  r.hostWithPrefix(vhost.host),
+					})
+				}
+				obj.Status.PortExposureStatus.PortStates = states
+				obj.Status.PortExposureStatus.Ready = peReady
+			} else {
+				obj.Status.PortExposureStatus.PortStates = []paiv1beta1.PortExposureState{}
+				obj.Status.PortExposureStatus.Ready = peReady
+			}
 		}
-		obj.Status.TensorBoardStatus.Host = host
 		r.Client.Status().Update(ctx, obj)
 	}
 
 	if obj.Spec.Paused {
-		updateReason("paused", "")
+		updateReason(StatusPaused, "", false, false, nil)
 		// require event rabc
 		// r.EventRecorder.AnnotatedEventf(obj, nil, "Normal", "Paused", "VisualConfig %s is paused", obj.Name)
 		return r.RemoveSubResources(ctx, obj)
 	}
-	var (
-		pvc corev1.PersistentVolumeClaim
-		job paiv1beta1.Job
-	)
-	tenantName := tenantName(obj)
-	if tenantName == "" {
-		return errors.New("visualconfig should have tenant label")
-	}
-	// TODO: jobname is tenant-jobname format, this may should not be hardcode
-	jobName := tenantName + "-" + obj.Spec.OwnerRef.Name
-	if obj.Spec.OwnerRef != nil {
-		if err := r.Client.Get(ctx, client.ObjectKey{
-			Name:      jobName,
-			Namespace: r.PaiNamespace,
-		}, &job); err != nil {
-			obj.Status.TensorBoardStatus.Reason = "no matching job found"
-			r.Client.Status().Update(ctx, obj)
-			return err
-		}
-	}
+	var tfpvc *corev1.PersistentVolumeClaim
 
-	if err := r.Client.Get(ctx, client.ObjectKey{
-		Name:      obj.Spec.PVCRef.Name,
-		Namespace: r.PaiNamespace,
-	}, &pvc); err != nil {
-		obj.Status.TensorBoardStatus.Reason = "no matching pvc found"
-		r.Client.Status().Update(ctx, obj)
+	owner, err := r.getOwnerJob(ctx, obj)
+	if err != nil || owner == nil {
+		updateReason(StatusFailed, "no matching owner job found", false, false, nil)
 		return err
 	}
 
-	needUpdate := false
-	// 为vc生成ingress host， 保存在annotations 中
-	if obj.Annotations == nil {
-		obj.Annotations = make(map[string]string)
-	}
-	var ingHost, ingPort, ingRealHost string
-	if obj.Annotations[VisualConfigIngressHostAnnotation] == "" || obj.Annotations[VisualConfigIngressHostPortAnnotation] == "" {
-		baseHost, basePort, err := net.SplitHostPort(r.IngressOptions.BaseHost)
+	if r.isTfBoard(obj) {
+		pvc, err := r.getPvc(ctx, obj)
 		if err != nil {
-			return errors.New("invalid ingress basehost")
-		}
-		ingHost = IngressHost("vc", obj.Name, baseHost)
-		ingPort = basePort
-		obj.Annotations[VisualConfigIngressHostAnnotation] = ingHost
-		obj.Annotations[VisualConfigIngressHostPortAnnotation] = ingPort
-		needUpdate = true
-	} else {
-		ingHost = obj.Annotations[VisualConfigIngressHostAnnotation]
-		ingPort = obj.Annotations[VisualConfigIngressHostPortAnnotation]
-	}
-	ingRealHost = ingHost + ":" + ingPort
-	if obj.Labels[VisualConfigForJobLabel] != job.Name {
-		obj.Labels = labels.Merge(obj.Labels, map[string]string{VisualConfigForJobLabel: job.Name})
-		needUpdate = true
-	}
-
-	// 如果vc没有job这个owner, 就将job添加到vc的owner中, 这样job删除的时候，vc也会被gc
-	var exist bool
-	for _, owr := range obj.GetOwnerReferences() {
-		if *owr.Controller {
-			if owr.APIVersion == obj.APIVersion && owr.Name == job.Name && owr.Kind == job.Kind {
-				exist = true
-				break
-			} else {
-				return errors.New("visualconfig should not have more than one controller owner")
-			}
-		}
-	}
-	if !exist {
-		if err := controllerutil.SetControllerReference(&job, obj, r.Client.Scheme()); err != nil {
+			updateReason(StatusFailed, "tensorboard spec enabled, but no matching pvc found", false, false, nil)
 			return err
 		}
-		needUpdate = true
+		tfpvc = pvc
 	}
-	if needUpdate {
+
+	// 为obj注入关联的job的label
+	labelChanged := false
+	if obj.Labels[VisualConfigForJobLabel] != owner.GetName() {
+		obj.Labels = labels.Merge(obj.Labels, map[string]string{VisualConfigForJobLabel: owner.GetName()})
+		labelChanged = true
+	}
+
+	// 为obj注入owner reference
+	ownerChanged, err := r.setOwnerReference(owner, obj)
+	if err != nil {
+		return err
+	}
+
+	// 为obj注入ingress信息
+	ingressInfos, annotationChanged, err := r.generateIngress(obj, r.IngressOptions.ClassName, r.IngressOptions.SecretName)
+	if err != nil {
+		logger.Info("generate ingress faield", "err", err)
+		return err
+	}
+
+	if labelChanged || ownerChanged || annotationChanged {
+		logger.Info("update visualconfig info", "labelChanged", labelChanged, "ownerChanged", ownerChanged, "annotationChanged", annotationChanged)
 		return r.Client.Update(ctx, obj)
 	}
 
-	if _, err := r.syncPodGroup(ctx, obj, &job); err != nil {
-		updateReason("apply podgroup failed", ingRealHost)
-		return err
-	}
+	if r.isTfBoard(obj) {
+		peReady := obj.Status.PortExposureStatus.Ready
+		if _, err := r.syncPodGroup(ctx, obj, owner); err != nil {
+			logger.Info("sync podgroup failed", "err", err)
+			updateReason(StatusFailed, "apply podgroup for tensorboard failed", false, peReady, ingressInfos)
+			return err
+		}
 
-	if _, err := r.syncWorkload(ctx, obj, &pvc, &job); err != nil {
-		updateReason("apply deployment failed", ingRealHost)
-		return err
+		if _, err := r.syncWorkload(ctx, obj, tfpvc, owner); err != nil {
+			logger.Info("sync workload failed", "err", err)
+			updateReason(StatusFailed, "apply deployment for tensorboard failed", false, peReady, ingressInfos)
+			return err
+		}
 	}
 
 	if _, err := r.syncService(ctx, obj); err != nil {
-		updateReason("apply service failed", ingRealHost)
+		logger.Info("sync service failed", "err", err)
+		updateReason(StatusFailed, "apply service failed", false, false, ingressInfos)
 		return err
 	}
 
-	if _, err := r.syncIngress(ctx, obj, ingHost, r.IngressOptions.SecretName, r.IngressOptions.ClassName); err != nil {
-		updateReason("apply ingress failed", ingRealHost)
+	if _, err := r.syncIngress(ctx, obj, ingressInfos); err != nil {
+		logger.Info("sync ingress failed", err, err)
+		updateReason(StatusFailed, "apply ingress failed", false, false, ingressInfos)
 		return err
 	}
 
-	var pg schedulingv1beta1.PodGroup
-	if err := r.Client.Get(ctx, client.ObjectKey{
-		Name:      scopedName(obj),
-		Namespace: r.PaiNamespace,
-	}, &pg); err != nil {
-		updateReason("PodGroup not ready", ingRealHost)
-		return errors.New("PodGroup not ready")
+	peReadyz := false
+	tfReadyz := false
+	tfReason := ""
+	if r.isPortExposure(obj) {
+		peReadyz = true
 	}
-	if pg.Status.Phase != schedulingv1beta1.PodGroupRunning {
-		updateReason("PodGroup phase is not running, "+string(pg.Status.Phase), ingRealHost)
-		return nil
-	}
-	var dep appsv1.Deployment
-	if err := r.Client.Get(ctx, client.ObjectKey{
-		Name:      scopedName(obj),
-		Namespace: r.PaiNamespace,
-	}, &dep); err != nil {
-		updateReason("Deployment missing", ingRealHost)
-		return err
-	}
-	if dep.Status.ReadyReplicas == 0 {
-		updateReason("workload is creating", ingRealHost)
-		return nil
-	} else {
-		if dep.Status.ReadyReplicas != dep.Status.Replicas {
-			updateReason("workload is not ready", ingRealHost)
-			return nil
+	if r.isTfBoard(obj) {
+		reason, err := func() (string, error) {
+			var pg schedulingv1beta1.PodGroup
+			if err := r.Client.Get(ctx, client.ObjectKey{
+				Name:      scopedTfboardName(obj),
+				Namespace: r.PaiNamespace,
+			}, &pg); err != nil {
+				return "PodGroup for tensorboard not ready", errors.New("PodGroup for tensorboard not ready")
+			}
+			if pg.Status.Phase != schedulingv1beta1.PodGroupRunning {
+				return "tensorboard's PodGroup phase is not running, now is " + string(pg.Status.Phase), nil
+			}
+			var dep appsv1.Deployment
+			if err := r.Client.Get(ctx, client.ObjectKey{
+				Name:      scopedTfboardName(obj),
+				Namespace: r.PaiNamespace,
+			}, &dep); err != nil {
+				return "tensorboard's Deployment is missing", err
+			}
+			if dep.Status.ReadyReplicas == 0 {
+				return "tensorboard's workload is creating", nil
+			} else {
+				if dep.Status.ReadyReplicas != dep.Status.Replicas {
+					return "tensorboard's workload is not ready", nil
+				}
+			}
+			return "ready", nil
+		}()
+		if err != nil {
+			tfReadyz = false
+			tfReason = reason
+		} else {
+			tfReadyz = reason == "ready"
+			tfReason = reason
 		}
-		updateReason("ready", ingRealHost)
 	}
+	st := StatusPending
+	switch {
+	case !r.isTfBoard(obj) && !r.isPortExposure(obj):
+		st = StatusPending
+	case r.isTfBoard(obj) && !r.isPortExposure(obj):
+		if tfReadyz {
+			st = StatusReady
+		} else {
+			st = StatusPending
+		}
+	case !r.isTfBoard(obj) && r.isPortExposure(obj):
+		if peReadyz {
+			st = StatusReady
+		} else {
+			st = StatusPending
+		}
+	case r.isTfBoard(obj) && r.isPortExposure(obj):
+		switch {
+		case !tfReadyz && !peReadyz:
+			st = StatusPending
+		case tfReadyz && !peReadyz:
+			st = StatusPartReady
+		case !tfReadyz && peReadyz:
+			st = StatusPartReady
+		case tfReadyz && peReadyz:
+			st = StatusReady
+		}
+	}
+	updateReason(st, tfReason, tfReadyz, peReadyz, ingressInfos)
 	return nil
 }
 
@@ -283,7 +417,7 @@ func (r *VisualConfigReconciler) RemoveSubResources(ctx context.Context, obj *pa
 
 	if e := client.IgnoreNotFound(r.Client.Delete(ctx, &networkingv1.Ingress{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      scopedName(obj),
+			Name:      scopedTfboardName(obj),
 			Namespace: r.PaiNamespace,
 		},
 	})); e != nil {
@@ -291,7 +425,7 @@ func (r *VisualConfigReconciler) RemoveSubResources(ctx context.Context, obj *pa
 	}
 	if e := client.IgnoreNotFound(r.Client.Delete(ctx, &corev1.Service{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      scopedName(obj),
+			Name:      scopedTfboardName(obj),
 			Namespace: r.PaiNamespace,
 		},
 	})); e != nil {
@@ -299,7 +433,7 @@ func (r *VisualConfigReconciler) RemoveSubResources(ctx context.Context, obj *pa
 	}
 	if e := client.IgnoreNotFound(r.Client.Delete(ctx, &appsv1.Deployment{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      scopedName(obj),
+			Name:      scopedTfboardName(obj),
 			Namespace: r.PaiNamespace,
 		},
 	})); e != nil {
@@ -307,7 +441,23 @@ func (r *VisualConfigReconciler) RemoveSubResources(ctx context.Context, obj *pa
 	}
 	if e := client.IgnoreNotFound(r.Client.Delete(ctx, &schedulingv1beta1.PodGroup{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      scopedName(obj),
+			Name:      scopedTfboardName(obj),
+			Namespace: r.PaiNamespace,
+		},
+	})); e != nil {
+		return e
+	}
+	if e := client.IgnoreNotFound(r.Client.Delete(ctx, &networkingv1.Ingress{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      scopedPortExposureName(obj),
+			Namespace: r.PaiNamespace,
+		},
+	})); e != nil {
+		return e
+	}
+	if e := client.IgnoreNotFound(r.Client.Delete(ctx, &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      scopedPortExposureName(obj),
 			Namespace: r.PaiNamespace,
 		},
 	})); e != nil {
@@ -335,7 +485,7 @@ func (r *VisualConfigReconciler) syncPodGroup(ctx context.Context, obj *paiv1bet
 	}
 	pg := &schedulingv1beta1.PodGroup{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      scopedName(obj),
+			Name:      scopedTfboardName(obj),
 			Namespace: r.PaiNamespace,
 		},
 	}
@@ -349,7 +499,7 @@ func (r *VisualConfigReconciler) syncPodGroup(ctx context.Context, obj *paiv1bet
 func (r *VisualConfigReconciler) syncWorkload(ctx context.Context, obj *paiv1beta1.VisualConfig, pvc *corev1.PersistentVolumeClaim, job *paiv1beta1.Job) (controllerutil.OperationResult, error) {
 	deploy := &appsv1.Deployment{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      scopedName(obj),
+			Name:      scopedTfboardName(obj),
 			Namespace: r.PaiNamespace,
 		},
 	}
@@ -363,12 +513,12 @@ func (r *VisualConfigReconciler) syncWorkload(ctx context.Context, obj *paiv1bet
 		},
 		Template: corev1.PodTemplateSpec{
 			ObjectMeta: metav1.ObjectMeta{
-				Name:      scopedName(obj),
+				Name:      scopedTfboardName(obj),
 				Namespace: r.PaiNamespace,
 				Labels:    commonLabels(obj),
 				Annotations: map[string]string{
 					schedulingv1beta1.QueueNameAnnotationKey: job.Spec.QueueName,
-					"scheduling.k8s.io/group-name":           scopedName(obj),
+					"scheduling.k8s.io/group-name":           scopedTfboardName(obj),
 				},
 			},
 			Spec: corev1.PodSpec{
@@ -395,7 +545,7 @@ func (r *VisualConfigReconciler) syncWorkload(ctx context.Context, obj *paiv1bet
 						VolumeMounts: []corev1.VolumeMount{
 							{
 								Name:      "log-data",
-								MountPath: obj.Spec.PVCRef.MountPath,
+								MountPath: obj.Spec.TensorBoardSpec.PVCReference.MountPath,
 							},
 						},
 					},
@@ -423,53 +573,164 @@ func (r *VisualConfigReconciler) syncWorkload(ctx context.Context, obj *paiv1bet
 }
 
 func (r *VisualConfigReconciler) syncService(ctx context.Context, obj *paiv1beta1.VisualConfig) (controllerutil.OperationResult, error) {
-	svc := &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      scopedName(obj),
-			Namespace: r.PaiNamespace,
-		},
-	}
-	svcSpec := corev1.ServiceSpec{
-		Selector: commonLabels(obj),
-		Ports: []corev1.ServicePort{
-			{
-				Name: "tensorboard",
-				Port: obj.Spec.TensorBoardSpec.Port,
+	var (
+		err error
+		ret controllerutil.OperationResult
+	)
+	if r.isTfBoard(obj) {
+		svc := &corev1.Service{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      scopedTfboardName(obj),
+				Namespace: r.PaiNamespace,
 			},
-		},
+		}
+		svcSpec := corev1.ServiceSpec{
+			Selector: commonLabels(obj),
+			Ports: []corev1.ServicePort{
+				{
+					Name: "tensorboard",
+					Port: obj.Spec.TensorBoardSpec.Port,
+				},
+			},
+		}
+		ret, err = controllerutil.CreateOrUpdate(ctx, r.Client, svc, func() error {
+			svc.Spec = svcSpec
+			svc.Labels = labels.Merge(svc.Labels, commonLabels(obj))
+			return controllerutil.SetControllerReference(obj, svc, r.Client.Scheme())
+		})
 	}
-	return controllerutil.CreateOrUpdate(ctx, r.Client, svc, func() error {
-		svc.Spec = svcSpec
-		svc.Labels = labels.Merge(svc.Labels, commonLabels(obj))
-		return controllerutil.SetControllerReference(obj, svc, r.Client.Scheme())
-	})
+	if err != nil {
+		return ret, err
+	}
+	if r.isPortExposure(obj) {
+		svc := &corev1.Service{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      scopedPortExposureName(obj),
+				Namespace: r.PaiNamespace,
+			},
+		}
+		svcSpec := corev1.ServiceSpec{
+			Selector: obj.Spec.PortExposureSpec.Selector,
+			Ports:    obj.Spec.PortExposureSpec.Ports,
+		}
+		ret, err = controllerutil.CreateOrUpdate(ctx, r.Client, svc, func() error {
+			svc.Spec = svcSpec
+			svc.Labels = labels.Merge(svc.Labels, commonLabels(obj))
+			return controllerutil.SetControllerReference(obj, svc, r.Client.Scheme())
+		})
+	}
+	return ret, err
 }
 
-func (r *VisualConfigReconciler) syncIngress(ctx context.Context, obj *paiv1beta1.VisualConfig, host, tlsSecretName, ingClass string) (controllerutil.OperationResult, error) {
-	ing := &networkingv1.Ingress{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      scopedName(obj),
-			Namespace: r.PaiNamespace,
-		},
+func (r *VisualConfigReconciler) syncIngress(ctx context.Context, obj *paiv1beta1.VisualConfig, ings map[string]ingressInfo) (controllerutil.OperationResult, error) {
+	for _, ingObj := range ings {
+		ret, err := controllerutil.CreateOrUpdate(ctx, r.Client, ingObj.ing, func() error {
+			ingObj.ing.Spec = ingObj.spec
+			ingObj.ing.Labels = labels.Merge(ingObj.ing.Labels, commonLabels(obj))
+			return controllerutil.SetControllerReference(obj, ingObj.ing, r.Client.Scheme())
+		})
+		if err != nil {
+			return ret, err
+		}
 	}
-	ingSpec := networkingv1.IngressSpec{
-		Rules: []networkingv1.IngressRule{
-			{
-				Host: host,
-				IngressRuleValue: networkingv1.IngressRuleValue{
-					HTTP: &networkingv1.HTTPIngressRuleValue{
-						Paths: []networkingv1.HTTPIngressPath{
-							{
-								Path: "/",
-								PathType: func() *networkingv1.PathType {
-									pt := networkingv1.PathTypeImplementationSpecific
-									return &pt
-								}(),
-								Backend: networkingv1.IngressBackend{
-									Service: &networkingv1.IngressServiceBackend{
-										Name: scopedName(obj),
-										Port: networkingv1.ServiceBackendPort{
-											Number: obj.Spec.TensorBoardSpec.Port,
+	return controllerutil.OperationResultCreated, nil
+}
+
+type ingressInfo struct {
+	name  string
+	host  string
+	paths map[string]string
+	ing   *networkingv1.Ingress
+	spec  networkingv1.IngressSpec
+}
+
+func (r *VisualConfigReconciler) generateIngress(obj *paiv1beta1.VisualConfig, ingClass, tlsSecretName string) (map[string]ingressInfo, bool, error) {
+	var (
+		hosts        = make(map[string]string)
+		ingressInfos = make(map[string]ingressInfo)
+		needUpdate   bool
+		ingressClass *string
+	)
+	baseHost, basePort, err := net.SplitHostPort(r.IngressOptions.BaseHost)
+	if err != nil {
+		return nil, needUpdate, errors.New("invalid ingress basehost")
+	}
+	if obj.Annotations == nil {
+		obj.Annotations = make(map[string]string)
+	}
+	if obj.Annotations[VisualConfigIngressHostsAnnotation] != "" {
+		if err := json.Unmarshal([]byte(obj.Annotations[VisualConfigIngressHostsAnnotation]), &hosts); err != nil {
+			r.Logger.Info("unmarshal ingress hosts annotation failed, will generate new hosts", "err", err)
+		}
+	}
+
+	if r.isTfBoard(obj) && hosts[HostForTFBoard] == "" {
+		hosts[HostForTFBoard] = IngressHost("vc", obj.Name, baseHost)
+	}
+	if r.isPortExposure(obj) && hosts[HostForPortExposure] == "" {
+		hosts[HostForPortExposure] = IngressHost("vcp", obj.Name, baseHost)
+	}
+	hostsAnnotation, _ := json.Marshal(hosts)
+	if obj.Annotations[VisualConfigIngressHostsAnnotation] != string(hostsAnnotation) || obj.Annotations[VisualConfigIngressHostPortAnnotation] != basePort {
+		obj.Annotations[VisualConfigIngressHostsAnnotation] = string(hostsAnnotation)
+		obj.Annotations[VisualConfigIngressHostPortAnnotation] = basePort
+		r.Logger.Info(
+			"update visualconfig, annotations changed ",
+			"name", obj.Name,
+			"originHosts", obj.Annotations[VisualConfigIngressHostsAnnotation],
+			"newHosts", string(hostsAnnotation),
+			"originPort", obj.Annotations[VisualConfigIngressHostPortAnnotation],
+			"newPort", basePort,
+		)
+		needUpdate = true
+	}
+	if ingClass != "" {
+		ingressClass = &ingClass
+	}
+	tlsSecret := func() []networkingv1.IngressTLS {
+		v := []networkingv1.IngressTLS{}
+		if tlsSecretName != "" {
+			v = append(v, networkingv1.IngressTLS{
+				SecretName: tlsSecretName,
+				Hosts: func() []string {
+					v := []string{}
+					for _, h := range hosts {
+						v = append(v, h)
+					}
+					return v
+				}(),
+			})
+		}
+		return v
+	}()
+
+	pt := networkingv1.PathTypeImplementationSpecific
+
+	if r.isTfBoard(obj) {
+		ingTfboard := &networkingv1.Ingress{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      scopedTfboardName(obj),
+				Namespace: r.PaiNamespace,
+			},
+		}
+		ingTfboardSpec := networkingv1.IngressSpec{
+			TLS:              tlsSecret,
+			IngressClassName: ingressClass,
+			Rules: []networkingv1.IngressRule{
+				{
+					Host: hosts[HostForTFBoard],
+					IngressRuleValue: networkingv1.IngressRuleValue{
+						HTTP: &networkingv1.HTTPIngressRuleValue{
+							Paths: []networkingv1.HTTPIngressPath{
+								{
+									Path:     "/",
+									PathType: &pt,
+									Backend: networkingv1.IngressBackend{
+										Service: &networkingv1.IngressServiceBackend{
+											Name: scopedTfboardName(obj),
+											Port: networkingv1.ServiceBackendPort{
+												Number: obj.Spec.TensorBoardSpec.Port,
+											},
 										},
 									},
 								},
@@ -478,22 +739,80 @@ func (r *VisualConfigReconciler) syncIngress(ctx context.Context, obj *paiv1beta
 					},
 				},
 			},
-		},
-	}
-	if tlsSecretName != "" {
-		ingSpec.TLS = []networkingv1.IngressTLS{
-			{
-				SecretName: tlsSecretName,
-				Hosts:      []string{host},
-			},
+		}
+		ingressInfos[HostForTFBoard] = ingressInfo{
+			name: HostForTFBoard,
+			host: hosts[HostForTFBoard],
+			ing:  ingTfboard,
+			spec: ingTfboardSpec,
 		}
 	}
-	if ingClass != "" {
-		ingSpec.IngressClassName = &ingClass
+	if r.isPortExposure(obj) {
+		ingPortExposure := &networkingv1.Ingress{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      scopedPortExposureName(obj),
+				Namespace: r.PaiNamespace,
+			},
+		}
+
+		pathMap := make(map[string]string)
+		paths := func() []networkingv1.HTTPIngressPath {
+			if len(obj.Spec.PortExposureSpec.Ports) == 1 {
+				return []networkingv1.HTTPIngressPath{
+					{
+						Path:     "/",
+						PathType: &pt,
+						Backend: networkingv1.IngressBackend{
+							Service: &networkingv1.IngressServiceBackend{
+								Name: scopedPortExposureName(obj),
+								Port: networkingv1.ServiceBackendPort{
+									Number: obj.Spec.PortExposureSpec.Ports[0].Port,
+								},
+							},
+						},
+					},
+				}
+			}
+			thepaths := []networkingv1.HTTPIngressPath{}
+			for _, poe := range obj.Spec.PortExposureSpec.Ports {
+				pathMap[poe.Name] = "/" + poe.Name
+				thepaths = append(thepaths, networkingv1.HTTPIngressPath{
+					Path:     "/" + poe.Name,
+					PathType: &pt,
+					Backend: networkingv1.IngressBackend{
+						Service: &networkingv1.IngressServiceBackend{
+							Name: scopedPortExposureName(obj),
+							Port: networkingv1.ServiceBackendPort{
+								Number: poe.Port,
+							},
+						},
+					},
+				})
+			}
+			return thepaths
+		}()
+		ingPortExposureSpec := networkingv1.IngressSpec{
+			TLS:              tlsSecret,
+			IngressClassName: ingressClass,
+			Rules: []networkingv1.IngressRule{
+				{
+					Host: hosts[HostForPortExposure],
+					IngressRuleValue: networkingv1.IngressRuleValue{
+						HTTP: &networkingv1.HTTPIngressRuleValue{
+							Paths: paths,
+						},
+					},
+				},
+			},
+		}
+		ingressInfos[HostForPortExposure] = ingressInfo{
+			name:  HostForPortExposure,
+			host:  hosts[HostForPortExposure],
+			paths: pathMap,
+			ing:   ingPortExposure,
+			spec:  ingPortExposureSpec,
+		}
 	}
-	return controllerutil.CreateOrUpdate(ctx, r.Client, ing, func() error {
-		ing.Spec = ingSpec
-		ing.Labels = labels.Merge(ing.Labels, commonLabels(obj))
-		return controllerutil.SetControllerReference(obj, ing, r.Client.Scheme())
-	})
+	return ingressInfos, needUpdate, nil
+
 }
