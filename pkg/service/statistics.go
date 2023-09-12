@@ -20,8 +20,10 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/controller"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 const (
@@ -33,11 +35,11 @@ type ResourcesSummary map[corev1.ResourceName]ResourceUsage
 type ResourceUsage struct {
 	Total    resource.Quantity `json:"total"`
 	Used     resource.Quantity `json:"used"`
-	Declared resource.Quantity `json:"declared"` // declared by may not be used
+	Declared resource.Quantity `json:"declared"` // preallocated but not in use
 }
 
 // nolint funlen
-func (m *CoreService) Summary(ctx context.Context, region string, tenant string) (*ResourcesSummary, error) {
+func (m *CoreService) Summary(ctx context.Context, region string, tenant string) (ResourcesSummary, error) {
 	jobs, err := m.ListJobs(ctx, region, tenant, ListJobOptions{})
 	if err != nil {
 		return nil, err
@@ -79,27 +81,17 @@ func (m *CoreService) Summary(ctx context.Context, region string, tenant string)
 	// job limit currently is not configurable, so total is same as declared
 	total.Limits[ResourceNameJob] = declared.Limits[ResourceNameJob]
 	// get tenant queue resource, ignore error
-	if queue, _ := m.GetQueue(ctx, region, tenant); queue != nil {
-		controller.AddResourceList(total.Limits, queue.Capability)
+	if tenant != "" {
+		if queue, _ := m.GetQueue(ctx, region, tenant); queue != nil {
+			controller.AddResourceList(total.Limits, queue.Capability)
+		}
+	} else {
+		queues, _ := m.ListQueues(ctx, region)
+		for _, queue := range queues {
+			controller.AddResourceList(total.Limits, queue.Capability)
+		}
 	}
-	ret := ResourcesSummary{}
-
-	for resname, res := range total.Limits {
-		val := ret[resname]
-		val.Total = res
-		ret[resname] = val
-	}
-	for resname, res := range declared.Limits {
-		val := ret[resname]
-		val.Declared = res
-		ret[resname] = val
-	}
-	for resname, res := range inuse.Limits {
-		val := ret[resname]
-		val.Used = res
-		ret[resname] = val
-	}
-	return &ret, nil
+	return ResourcesSummaryFrom(total.Limits, declared.Limits, inuse.Limits), nil
 }
 
 type ResourceSummary struct {
@@ -111,6 +103,7 @@ type JobDetail struct {
 	Priority string              `json:"priority"`
 	Queue    string              `json:"queue"`
 	Phase    string              `json:"phase"`
+	Tenant   string              `json:"tenant"`
 	Resource ResourceRequirement `json:"resource"`
 }
 type ResourceRequirement struct {
@@ -143,6 +136,7 @@ func (m *CoreService) SummaryResource(
 		}
 		jobdetails = append(jobdetails, JobDetail{
 			Base:     job.Base,
+			Tenant:   job.Tenant,
 			Kind:     job.Config.Kind,
 			Priority: job.Config.Priority,
 			Queue:    job.Config.Queue,
@@ -151,4 +145,83 @@ func (m *CoreService) SummaryResource(
 		})
 	}
 	return &ResourceSummary{Jobs: jobdetails}, nil
+}
+
+func (m *CoreService) SummaryCluster(ctx context.Context, region string) (ResourcesSummary, error) {
+	// get cluster capacity
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
+		return nil, err
+	}
+	// total is hard limit of tenant
+	total := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
+	clustercap, _ := m.SummaryClusterCapacity(ctx, region)
+	controller.AddResourceList(total.Limits, clustercap)
+
+	// declared is the resource declared by jobs but may not be in use
+	declared := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
+	tenants := &paiv1beta1.TenantList{}
+	_ = cli.List(ctx, tenants)
+	for _, tenant := range tenants.Items {
+		controller.AddResourceList(declared.Limits, tenant.Spec.Resources.Limits)
+		controller.AddResourceList(declared.Requests, tenant.Spec.Resources.Requests)
+	}
+
+	// inuse is the resource used by running jobs
+	inuse := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
+	jobsSummary, _ := m.Summary(ctx, region, "")
+	for resourceName, sum := range jobsSummary {
+		controller.AddResourceList(inuse.Limits, corev1.ResourceList{resourceName: sum.Used})
+	}
+	return ResourcesSummaryFrom(total.Limits, declared.Limits, inuse.Limits), nil
+}
+
+func (m *CoreService) SummaryClusterCapacity(ctx context.Context, region string) (corev1.ResourceList, error) {
+	// get cluster capacity
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
+		return nil, err
+	}
+	ret := corev1.ResourceList{}
+
+	storagesecret := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{
+			// just hard code here, because we only support one storage
+			Name:      "juicefs-base-secret",
+			Namespace: "juicefs-system",
+		},
+		Data: map[string][]byte{},
+	}
+	// ignore error
+	_ = cli.Get(ctx, client.ObjectKeyFromObject(storagesecret), storagesecret)
+	storageCap, _ := resource.ParseQuantity(string(storagesecret.Data["storage.capacity"]))
+	ret[corev1.ResourceStorage] = storageCap
+
+	nodelist := &corev1.NodeList{}
+	_ = cli.List(ctx, nodelist)
+	for _, node := range nodelist.Items {
+		// use allocatable as capacity, not capacity, k8s preserve some for system
+		controller.AddResourceList(ret, node.Status.Allocatable)
+	}
+	return ret, nil
+}
+
+func ResourcesSummaryFrom(total, declared, used corev1.ResourceList) ResourcesSummary {
+	ret := ResourcesSummary{}
+	for resname, res := range total {
+		val := ret[resname]
+		val.Total = res
+		ret[resname] = val
+	}
+	for resname, res := range declared {
+		val := ret[resname]
+		val.Declared = res
+		ret[resname] = val
+	}
+	for resname, res := range used {
+		val := ret[resname]
+		val.Used = res
+		ret[resname] = val
+	}
+	return ret
 }

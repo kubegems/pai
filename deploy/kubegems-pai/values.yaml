@@ -18,7 +18,7 @@ api:
   oidc:
     # @title Issuer URL
     # @schema type=null
-    issuer: ""
+    issuer: "http://kubegems-api.kubegems"
   # @title 镜像配置
   # @hidden api.enabled=false
   image:
@@ -252,6 +252,9 @@ controller:
     # @hidden controller.s3.storage!=ceph
     # @render textArea
     cephKeyRing: ""
+
+    # @title 总存储容量
+    capacity: 1024Gi
 
   # @title 节点选择器
   # @hidden controller.enabled=false

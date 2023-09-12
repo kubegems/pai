@@ -69,3 +69,21 @@ func (s *CoreService) GetQueue(ctx context.Context, region, name string) (*Queue
 	queue.From(paiqueue, region)
 	return queue, nil
 }
+
+func (s *CoreService) ListQueues(ctx context.Context, region string) ([]*Queue, error) {
+	cli, err := s.c.ClientOf(region)
+	if err != nil {
+		return nil, err
+	}
+	paiqueues := &paiv1beta1.QueueList{}
+	if err := cli.List(ctx, paiqueues); err != nil {
+		return nil, err
+	}
+	queues := make([]*Queue, 0, len(paiqueues.Items))
+	for _, paiqueue := range paiqueues.Items {
+		queue := &Queue{}
+		queue.From(&paiqueue, region)
+		queues = append(queues, queue)
+	}
+	return queues, nil
+}

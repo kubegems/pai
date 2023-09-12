@@ -285,21 +285,23 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 	if err != nil {
 		return nil, err
 	}
-	labelselector := client.MatchingLabels{
-		pai.LabelTenant: tenant,
+	labelselector := client.MatchingLabels{}
+	if tenant != "" {
+		labelselector[pai.LabelTenant] = tenant
 	}
 	if opts.Kind != "" {
 		labelselector[pai.LabelJobKind] = string(opts.Kind)
 	}
-	if err = cli.List(ctx, joblist,
-		client.InNamespace(m.options.Namespace),
-		labelselector,
-	); err != nil {
+	if err = cli.List(ctx, joblist, client.InNamespace(m.options.Namespace), labelselector); err != nil {
 		return nil, err
 	}
 	list := make([]Job, 0, len(joblist.Items))
 	for _, item := range joblist.Items {
-		job := Job{Tenant: tenant, Region: region}
+		jobtenant := tenant
+		if jobtenant == "" {
+			jobtenant = item.Labels[pai.LabelTenant]
+		}
+		job := Job{Tenant: jobtenant, Region: region}
 		job.From(&item)
 		list = append(list, job)
 	}

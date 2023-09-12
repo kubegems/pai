@@ -161,3 +161,18 @@ func (a *API) DeleteRegionTenant(resp http.ResponseWriter, req *http.Request) {
 	}
 	response.OK(resp, "ok")
 }
+
+func (a *API) ListRegionNodePods(resp http.ResponseWriter, req *http.Request) {
+	region, node := request.Path(req, "region", ""), request.Path(req, "node", "")
+	pods, err := a.service.ListRegionNodePods(req.Context(), region, service.ListNodePodOptions{
+		Node:   node,
+		Tenant: request.Query(req, "tenant", ""),
+		Queue:  request.Query(req, "queue", ""),
+		SKU:    request.Query(req, "sku", ""),
+	})
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, pods)
+}

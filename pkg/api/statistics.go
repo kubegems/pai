@@ -52,3 +52,15 @@ func (a *API) SummaryResource(resp http.ResponseWriter, req *http.Request) {
 	}
 	response.OK(resp, resources)
 }
+
+func (a *API) SummaryCluster(resp http.ResponseWriter, req *http.Request) {
+	region := request.Path(req, "region", "")
+	ctx := req.Context()
+
+	capacity, err := a.service.SummaryCluster(ctx, region)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, capacity)
+}

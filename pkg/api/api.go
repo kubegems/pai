@@ -347,6 +347,25 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Parameters(
 								route.PathParameter("tenant", "tenant name")),
 					),
+				route.NewGroup("/summary").Tag("Region Statistics").AddRoutes(
+					route.GET("").To(a.SummaryCluster).Response(Summary{}),
+					route.GET("/{resource}").To(a.SummaryResource).
+						Parameters(route.PathParameter("resource", "resource name").In("cpu", "memory", "gpu", "job")).
+						Response(ResourceSummary{}),
+				),
+				route.NewGroup("/nodes").Tag("Region Node").AddSubGroup(
+					route.NewGroup("/{node}/pods").Tag("Region Node Pod").
+						Parameters(route.PathParameter("node", "node name")).
+						AddRoutes(
+							route.GET("").Doc("list pods on node").
+								Parameters(
+									route.QueryParameter("tenant", "filter by tenant").Optional(),
+									route.QueryParameter("queue", "filter by queue").Optional(),
+									route.QueryParameter("sku", "filter by  sku").Optional(),
+								).
+								To(a.ListRegionNodePods),
+						),
+				),
 			),
 		route.NewGroup("/tenants/{tenant}/regions/{region}").
 			Parameters(
