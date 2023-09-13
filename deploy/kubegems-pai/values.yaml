@@ -213,13 +213,17 @@ controller:
     className: "nginx"
     # @title Ingress TLS
     tls:
+      # @title 启用
+      # @order 0
       enabled: false
       existsSecretName: ""
       caData: ""
       # @title TLS Cert Data
+      # @hidden controller.ingress.tls.enabled=false
       # @render textArea
       certData: ""
       # @title TLS Key Data
+      # @hidden controller.ingress.tls.enabled=false
       # @render textArea
       keyData: ""
   # @title S3 配置

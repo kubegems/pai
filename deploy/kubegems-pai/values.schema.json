@@ -70,6 +70,7 @@
                 "null"
               ],
               "title": "Issuer URL",
+              "default": "http://kubegems-api.kubegems",
               "form": true
             }
           },
@@ -172,16 +173,31 @@
               "type": "object",
               "title": "Ingress TLS",
               "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "title": "启用",
+                  "default": false,
+                  "x-order": "0",
+                  "form": true
+                },
                 "certData": {
                   "type": "string",
                   "title": "TLS Cert Data",
                   "form": true,
+                  "hidden": {
+                    "path": "controller.ingress.tls.enabled",
+                    "value": false
+                  },
                   "render": "textArea"
                 },
                 "keyData": {
                   "type": "string",
                   "title": "TLS Key Data",
                   "form": true,
+                  "hidden": {
+                    "path": "controller.ingress.tls.enabled",
+                    "value": false
+                  },
                   "render": "textArea"
                 }
               },
@@ -244,6 +260,12 @@
                 "path": "controller.s3.storage",
                 "value": "ceph"
               }
+            },
+            "capacity": {
+              "type": "string",
+              "title": "总存储容量",
+              "default": "1024Gi",
+              "form": true
             },
             "cephConfig": {
               "type": "string",

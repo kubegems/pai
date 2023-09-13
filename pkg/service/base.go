@@ -38,6 +38,7 @@ type Base struct {
 	Description string            `json:"description"`
 	CreatedAt   time.Time         `json:"createdAt"`
 	UpdatedAt   time.Time         `json:"updatedAt"`
+	DeletedAt   time.Time         `json:"deletedAt"`
 	Labels      map[string]string `json:"labels,omitempty"`
 	Annotations map[string]string `json:"annotations,omitempty"`
 }
@@ -62,6 +63,9 @@ func (b *Base) From(metadata client.Object) {
 	b.Name = DecodeNameFromK8s(metadata)
 	b.CreatedAt = metadata.GetCreationTimestamp().Time
 	b.UpdatedAt = metadata.GetCreationTimestamp().Time
+	if deletion := metadata.GetDeletionTimestamp(); deletion != nil {
+		b.DeletedAt = deletion.Time
+	}
 	b.Labels = metadata.GetLabels()
 	b.Annotations = metadata.GetAnnotations()
 	if annotations := metadata.GetAnnotations(); annotations != nil {

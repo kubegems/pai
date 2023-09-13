@@ -172,6 +172,8 @@ func (m *CoreService) SummaryCluster(ctx context.Context, region string) (Resour
 	jobsSummary, _ := m.Summary(ctx, region, "")
 	for resourceName, sum := range jobsSummary {
 		controller.AddResourceList(inuse.Limits, corev1.ResourceList{resourceName: sum.Used})
+		controller.AddResourceList(total.Limits, corev1.ResourceList{resourceName: sum.Total})
+		controller.AddResourceList(declared.Limits, corev1.ResourceList{resourceName: sum.Declared})
 	}
 	return ResourcesSummaryFrom(total.Limits, declared.Limits, inuse.Limits), nil
 }
