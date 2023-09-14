@@ -25,6 +25,7 @@ create table if not exists regions (
     creator varchar(64) not null,
     created_at timestamp,
     updated_at timestamp,
+    deleted_at timestamp,
     primary key (name)
 );
 
@@ -37,6 +38,7 @@ create table if not exists tenants (
     creator varchar(64) not null,
     created_at timestamp,
     updated_at timestamp,
+    deleted_at timestamp,
     primary key (name)
 );
 
@@ -53,6 +55,7 @@ create table if not exists images (
     creator varchar(64) not null,
     created_at timestamp,
     updated_at timestamp,
+    deleted_at timestamp,
     primary key (name,tenant)
 );
 

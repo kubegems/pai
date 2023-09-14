@@ -180,6 +180,23 @@ func (h *StructHelper) TrySetTime(v reflect.Value, tim time.Time) {
 	}
 }
 
+type NullTimeScanner struct {
+	inner *sql.NullTime
+	val   reflect.Value
+}
+
+func (n *NullTimeScanner) Scan(value any) error {
+	if err := n.inner.Scan(value); err != nil {
+		return err
+	}
+	if n.inner.Valid {
+		n.val.Set(reflect.ValueOf(&n.inner.Time))
+	} else {
+		n.val.SetZero() // set null
+	}
+	return nil
+}
+
 type BoolScanner struct {
 	Dest reflect.Value
 }
@@ -269,7 +286,7 @@ func ToDriverScanner(into reflect.Value) any {
 	case time.Time:
 		return into.Addr().Interface()
 	case *time.Time:
-		return into.Interface()
+		return &NullTimeScanner{inner: &sql.NullTime{}, val: into}
 	}
 	switch into.Kind() {
 	case reflect.Struct, reflect.Map, reflect.Slice, reflect.Array, reflect.Interface, reflect.Pointer:
