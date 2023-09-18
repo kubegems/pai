@@ -169,6 +169,7 @@ func (a *API) ListRegionNodePods(resp http.ResponseWriter, req *http.Request) {
 		Tenant: request.Query(req, "tenant", ""),
 		Queue:  request.Query(req, "queue", ""),
 		SKU:    request.Query(req, "sku", ""),
+		Phase:  request.Query(req, "phase", ""),
 	})
 	if err != nil {
 		response.Error(resp, err)

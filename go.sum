@@ -2047,12 +2047,8 @@ k8s.io/utils v0.0.0-20211116205334-6203023598ed/go.mod h1:jPW/WVKK9YHAvNhRxK0md/
 k8s.io/utils v0.0.0-20220728103510-ee6ede2d64ed/go.mod h1:jPW/WVKK9YHAvNhRxK0md/EJ228hCsBRufyofKtW8HA=
 k8s.io/utils v0.0.0-20230220204549-a5ecb0141aa5 h1:kmDqav+P+/5e1i9tFfHq1qcF3sOrDp+YEkVDAHu7Jwk=
 k8s.io/utils v0.0.0-20230220204549-a5ecb0141aa5/go.mod h1:OLgZIPagt7ERELqWJFomSt595RzquPNLL48iOWgYOg0=
-kubegems.io/kubegems v1.23.12 h1:kpyHk/6xuj4SD4f9G3FRg+3gl8g1yCxHRC59au0+rBc=
-kubegems.io/kubegems v1.23.12/go.mod h1:pBx7YgtbRo+7qKBX+cg/6xjEcouZfk2zGdXCU6hwp6w=
 kubegems.io/kubegems v1.24.0 h1:RvVpR7r3YahgsJEE9ZQ6MgbGKV+vsTF3BDWNN+0CDak=
 kubegems.io/kubegems v1.24.0/go.mod h1:pBx7YgtbRo+7qKBX+cg/6xjEcouZfk2zGdXCU6hwp6w=
-kubegems.io/library v0.0.0-20230801060850-180dc680d583 h1:49Lw/hMkqe1UAN31tXerFaML0QHltZLPtDQz5UiJPF4=
-kubegems.io/library v0.0.0-20230801060850-180dc680d583/go.mod h1:xZ5YvfZL3DZCdMi5X6BRAf3BYKlXn6KZGbkTigxKrWc=
 kubegems.io/library v0.0.0-20230904041723-0439d02e627d h1:HOmNU2JImfQS+TfTG74v3sQCowS569A3T1JPij952ig=
 kubegems.io/library v0.0.0-20230904041723-0439d02e627d/go.mod h1:xZ5YvfZL3DZCdMi5X6BRAf3BYKlXn6KZGbkTigxKrWc=
 kubegems.io/modelx v0.1.8 h1:63CvdOVJy8LINJ7+yFvzyNlLouu8uP/WrgTPvyzYcRA=

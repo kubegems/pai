@@ -18,6 +18,7 @@ type NodePod struct {
 	QueueName         string `json:"queueName"`
 	PriorityClassName string `json:"priorityClassName"`
 	PreemptionPolicy  string `json:"preemptionPolicy"`
+	Phase             corev1.PodPhase
 }
 
 type ListNodePodOptions struct {
@@ -25,6 +26,7 @@ type ListNodePodOptions struct {
 	Node   string
 	Queue  string
 	SKU    string
+	Phase  string
 }
 
 func (m *CoreService) ListRegionNodePods(ctx context.Context,
@@ -47,7 +49,12 @@ func (m *CoreService) ListRegionNodePods(ctx context.Context,
 		if (options.Node != "" && nodepod.NodeName != options.Node) ||
 			(options.Queue != "" && nodepod.QueueName != options.Queue) ||
 			(options.SKU != "" && nodepod.SKUName != options.SKU) ||
-			(options.Tenant != "" && nodepod.Tenant != options.Tenant) {
+			(options.Tenant != "" && nodepod.Tenant != options.Tenant) ||
+			(options.Phase != "" && string(nodepod.Phase) != options.Phase) {
+			continue
+		}
+		// default pending running
+		if options.Phase == "" && nodepod.Phase != corev1.PodPending && nodepod.Phase != corev1.PodRunning {
 			continue
 		}
 		ret = append(ret, nodepod)
@@ -80,6 +87,7 @@ func parsePod(pod corev1.Pod) (NodePod, bool) {
 			}
 			return string(*pod.Spec.PreemptionPolicy)
 		}(),
+		Phase: pod.Status.Phase,
 	}
 	nodepod.Base.From(&pod)
 	return nodepod, true
