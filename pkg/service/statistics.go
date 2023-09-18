@@ -153,28 +153,31 @@ func (m *CoreService) SummaryCluster(ctx context.Context, region string) (Resour
 	if err != nil {
 		return nil, err
 	}
-	// total is hard limit of tenant
-	total := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
-	clustercap, _ := m.SummaryClusterCapacity(ctx, region)
-	controller.AddResourceList(total.Limits, clustercap)
-
-	// declared is the resource declared by jobs but may not be in use
-	declared := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
-	tenants := &paiv1beta1.TenantList{}
-	_ = cli.List(ctx, tenants)
-	for _, tenant := range tenants.Items {
-		controller.AddResourceList(declared.Limits, tenant.Spec.Resources.Limits)
-		controller.AddResourceList(declared.Requests, tenant.Spec.Resources.Requests)
-	}
-
-	// inuse is the resource used by running jobs
 	inuse := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
+	total := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
+	declared := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
+
+	// inuse
 	jobsSummary, _ := m.Summary(ctx, region, "")
 	for resourceName, sum := range jobsSummary {
 		controller.AddResourceList(inuse.Limits, corev1.ResourceList{resourceName: sum.Used})
 		controller.AddResourceList(total.Limits, corev1.ResourceList{resourceName: sum.Total})
-		controller.AddResourceList(declared.Limits, corev1.ResourceList{resourceName: sum.Declared})
 	}
+	// total is hard limit of tenant,override total with cluster capacity
+	clustercap, _ := m.SummaryClusterCapacity(ctx, region)
+	for resourceName, sum := range clustercap {
+		total.Limits[resourceName] = sum
+	}
+
+	// declared is the resource declared by jobs but may not be in use
+	tenants := &paiv1beta1.TenantList{}
+	_ = cli.List(ctx, tenants)
+	tenantsDeclared := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
+	for _, tenant := range tenants.Items {
+		controller.AddResourceList(tenantsDeclared.Limits, tenant.Spec.Resources.Limits)
+		controller.AddResourceList(tenantsDeclared.Requests, tenant.Spec.Resources.Requests)
+	}
+	declared = tenantsDeclared
 	return ResourcesSummaryFrom(total.Limits, declared.Limits, inuse.Limits), nil
 }
 
