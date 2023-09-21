@@ -118,6 +118,10 @@ func ToDriverValue(v reflect.Value) any {
 	case reflect.Bool:
 		return v.Bool()
 	}
+	// is nil pointer
+	if v.Kind() == reflect.Ptr && v.IsNil() {
+		return nil
+	}
 	return &AnyValuer{Source: v.Interface()}
 }
 
