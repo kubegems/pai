@@ -200,8 +200,10 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 
 func GenerateDownloaderPodName(ssname string, downloader *paiv1beta1.StorageDownloader) string {
 	kind := strings.ToLower(string(downloader.Kind))
-	name := strings.ToLower(downloader.Name)
-	fullname := fmt.Sprintf("dl-%s-%s-%s", ssname, kind, name)
+	fullname := fmt.Sprintf("dl-%s-%s", ssname, kind)
+	if name := strings.ToLower(downloader.Name); name != "" {
+		fullname += "-" + name
+	}
 	return LimitNameLen(fullname)
 }
 

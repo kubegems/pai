@@ -212,6 +212,20 @@ func (r *JobReconciler) Remove(ctx context.Context, job *paiv1beta1.Job) error {
 }
 
 func GetOrCreateRoleStatus(job *paiv1beta1.Job, name string) *paiv1beta1.JobRoleStatus {
+	// remove role status when role not exists
+	existsRoleNames := make(map[string]struct{})
+	for _, role := range job.Spec.Roles {
+		existsRoleNames[role.Name] = struct{}{}
+	}
+	updated := make([]paiv1beta1.JobRoleStatus, 0, len(existsRoleNames))
+	for _, role := range job.Status.Roles {
+		_, ok := existsRoleNames[role.Name]
+		if ok {
+			updated = append(updated, role)
+		}
+	}
+	job.Status.Roles = updated
+	// return role
 	for i := range job.Status.Roles {
 		if job.Status.Roles[i].Name == name {
 			return &job.Status.Roles[i]
