@@ -130,14 +130,19 @@ func scopedPortExposureName(obj *paiv1beta1.VisualConfig) string {
 }
 
 func (r *VisualConfigReconciler) hostWithPrefix(host string) string {
+	_, port, _ := net.SplitHostPort(r.IngressOptions.BaseHost)
 	prefix := "http://"
+	realAddr := host
 	if r.IngressOptions.SecretName != "" {
 		prefix = "https://"
 	}
 	if !strings.HasPrefix(host, prefix) {
-		return prefix + host
+		realAddr = prefix + host
 	}
-	return host
+	if port != "" && !strings.HasSuffix(realAddr, ":"+port) {
+		realAddr = realAddr + ":" + port
+	}
+	return realAddr
 }
 
 func (r *VisualConfigReconciler) isTfBoard(obj *paiv1beta1.VisualConfig) bool {
