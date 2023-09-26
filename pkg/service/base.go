@@ -18,9 +18,7 @@ package service
 import (
 	"context"
 	"reflect"
-	"strings"
 	"time"
-	"unicode"
 
 	"golang.org/x/exp/slices"
 	"kubegems.io/library/rest/response"
@@ -91,11 +89,7 @@ func SortBase[T NameTimed](list []T) {
 		func(t T) time.Time { return t.GetTime() }))
 }
 
-// EncodeToK8sName encode a raw name to a k8s name, it escapes all illegal characters and limit the length to 63
-// k8s name rule: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
-func EncodeToK8sName(in string) string {
-	return controller.LimitNameLen(ToRFC1123(in))
-}
+var EncodeToK8sName = controller.EncodeToK8sName
 
 func EncodeNameToObj(b client.Object, name string) {
 	if name == "" {
@@ -119,30 +113,6 @@ func DecodeNameFromK8s(obj client.Object) string {
 		}
 	}
 	return obj.GetName()
-}
-
-// Most resource types require a name that can be used as a DNS subdomain name as defined in RFC 1123.
-// This means the name must:
-// - contain no more than 253 characters
-// - contain only lowercase alphanumeric characters, '-' or '.'
-// - start with an alphanumeric character
-// - end with an alphanumeric character
-func ToRFC1123(s string) string {
-	// replace all non-alphanumeric characters with '-'
-	s = strings.Map(func(r rune) rune {
-		if unicode.IsLower(r) || unicode.IsDigit(r) || r == '-' || r == '.' {
-			return r
-		}
-		if unicode.IsUpper(r) {
-			return unicode.ToLower(r)
-		}
-		return '-'
-	}, s)
-	// remove leading and trailing non-alphanumeric characters
-	s = strings.TrimFunc(s, func(r rune) bool {
-		return !unicode.IsLower(r) && !unicode.IsDigit(r)
-	})
-	return s
 }
 
 func (b Base) ObjectName() string {

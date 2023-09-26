@@ -17,8 +17,6 @@ package controller
 
 import (
 	"context"
-	"crypto/md5"
-	"encoding/hex"
 	"fmt"
 	"net/url"
 	"reflect"
@@ -204,18 +202,7 @@ func GenerateDownloaderPodName(ssname string, downloader *paiv1beta1.StorageDown
 	if name := strings.ToLower(downloader.Name); name != "" {
 		fullname += "-" + name
 	}
-	return LimitNameLen(fullname)
-}
-
-func LimitNameLen(name string) string {
-	const hashlen, maxlen = 6, 63
-	if len(name) <= maxlen {
-		return name
-	}
-	i := maxlen - hashlen - 1
-	sha := md5.Sum([]byte(name[i:]))
-	shastr := hex.EncodeToString(sha[:])
-	return name[:i] + "-" + string(shastr[:hashlen])
+	return EncodeToK8sName(fullname)
 }
 
 func completedGitContainer(c *corev1.Container, config map[string]string, gitimage string) error {
