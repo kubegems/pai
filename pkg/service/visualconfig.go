@@ -18,38 +18,64 @@ package service
 import (
 	"context"
 	"os"
+	"strconv"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 type PVC struct {
-	Name      string `json:"name"`
-	MountPath string `json:"mountPath"`
+	Name      string `json:"name" validate:"required"`
+	MountPath string `json:"mountPath" validate:"required"`
 }
 type Tensorboard struct {
 	Logdir  string   `json:"logdir"`
 	Image   string   `json:"image"`
 	Port    int32    `json:"port"`
 	Command []string `json:"command"`
+	PVC     PVC      `json:"pvc,omitempty" validate:"required"`
+}
+
+type Port struct {
+	Name string `json:"name,omitempty"`
+	Port int32  `json:"port"`
+}
+
+type PortExposure struct {
+	Selector map[string]string `json:"selector"`
+	Ports    []Port            `json:"ports"`
 }
 
 type VisualConfig struct {
-	Base        `json:",inline"`
-	Namespace   string             `json:"namespace"`
-	Job         string             `json:"job"`
-	Paused      bool               `json:"paused"`
-	PVC         PVC                `json:"pvc"`
-	Tensorboard Tensorboard        `json:"tensorboard"`
-	Status      VisualConfigStatus `json:"status,omitempty"`
+	Base         `json:",inline"`
+	Namespace    string             `json:"namespace"`
+	Job          string             `json:"job"`
+	Paused       bool               `json:"paused"`
+	Tensorboard  *Tensorboard       `json:"tensorboard,omitempty"`
+	PortExposure *PortExposure      `json:"portExposure,omitempty"`
+	Status       VisualConfigStatus `json:"status,omitempty"`
 }
 
 type VisualConfigStatus struct {
-	Phase  string `json:"phase,omitempty"`
-	Host   string `json:"host,omitempty"`
-	Reason string `json:"reason,omitempty"`
+	Status             string             `json:"status,omitempty"`
+	Message            string             `json:"message,omitempty"`
+	TensorboardStatus  TensorboardStatus  `json:"tensorboard,omitempty"`
+	PortExposureStatus PortExposureStatus `json:"portExposure,omitempty"`
+}
+
+type TensorboardStatus struct {
+	Ready bool   `json:"ready,omitempty"`
+	Phase string `json:"phase,omitempty"`
+	Host  string `json:"host,omitempty"`
+}
+
+type PortExposureStatus struct {
+	Ready      bool                           `json:"ready,omitempty"`
+	PortStates []paiv1beta1.PortExposureState `json:"portStates,omitempty"`
 }
 
 func (m *CoreService) ListVisualConfig(ctx context.Context, region, tenant string) ([]*VisualConfig, error) {
@@ -140,32 +166,7 @@ func (m *CoreService) DeleteVisualConfig(ctx context.Context, region, tenant, na
 }
 
 func (vc *VisualConfig) ToCR(tenant string) *paiv1beta1.VisualConfig {
-	if vc.Tensorboard.Image == "" {
-		if img_fromenv := os.Getenv("TENSORBOARD_IMAGE"); img_fromenv != "" {
-			vc.Tensorboard.Image = img_fromenv
-		} else {
-			vc.Tensorboard.Image = "harbor.cloudminds.com/pai/tensorflow:2.12.0"
-		}
-	}
-	if vc.Tensorboard.Port == 0 {
-		vc.Tensorboard.Port = 6006
-	}
-	if vc.Tensorboard.Command == nil {
-		vc.Tensorboard.Command = []string{
-			"tensorboard",
-			"--bind_all",
-			"--detect_file_replacement",
-			"true",
-			"--logdir",
-			vc.Tensorboard.Logdir,
-			"--port",
-			"6006",
-		}
-	}
-	if vc.Tensorboard.Logdir == "" {
-		vc.Tensorboard.Logdir = vc.PVC.MountPath
-	}
-	return &paiv1beta1.VisualConfig{
+	vccr := &paiv1beta1.VisualConfig{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      vc.Name,
 			Namespace: vc.Namespace,
@@ -175,42 +176,120 @@ func (vc *VisualConfig) ToCR(tenant string) *paiv1beta1.VisualConfig {
 		},
 		Spec: paiv1beta1.VisualConfigSpec{
 			Paused: vc.Paused,
-			OwnerRef: &paiv1beta1.OwnerRef{
+			Owner: paiv1beta1.OwnerReference{
+				Kind: "Job",
 				Name: vc.Job,
-			},
-			PVCRef: paiv1beta1.PVCRef{
-				Name:      vc.PVC.Name,
-				MountPath: vc.PVC.MountPath,
-			},
-			TensorBoardSpec: paiv1beta1.TensorBoardSpec{
-				LogDir:  vc.Tensorboard.Logdir,
-				Image:   vc.Tensorboard.Image,
-				Port:    vc.Tensorboard.Port,
-				Command: vc.Tensorboard.Command,
 			},
 		},
 	}
+	vc.Base.To(vccr)
+	if vc.Tensorboard != nil {
+		if vc.Tensorboard.Image == "" {
+			if img_fromenv := os.Getenv("TENSORBOARD_IMAGE"); img_fromenv != "" {
+				vc.Tensorboard.Image = img_fromenv
+			} else {
+				vc.Tensorboard.Image = "harbor.cloudminds.com/pai/tensorflow:2.12.0"
+			}
+		}
+		if vc.Tensorboard.Port == 0 {
+			vc.Tensorboard.Port = 6006
+		}
+		if vc.Tensorboard.Command == nil {
+			vc.Tensorboard.Command = []string{
+				"tensorboard",
+				"--bind_all",
+				"--detect_file_replacement",
+				"true",
+				"--logdir",
+				vc.Tensorboard.Logdir,
+				"--port",
+				"6006",
+			}
+		}
+		if vc.Tensorboard.Logdir == "" {
+			vc.Tensorboard.Logdir = vc.Tensorboard.PVC.MountPath
+		}
+
+		vccr.Spec.TensorBoardSpec = &paiv1beta1.TensorBoardSpec{
+			LogDir:  vc.Tensorboard.Logdir,
+			Image:   vc.Tensorboard.Image,
+			Port:    vc.Tensorboard.Port,
+			Command: vc.Tensorboard.Command,
+			PVCReference: paiv1beta1.PVCReference{
+				Name:      vc.Tensorboard.PVC.Name,
+				MountPath: vc.Tensorboard.PVC.MountPath,
+			},
+		}
+	}
+	if vc.PortExposure != nil {
+		vccr.Spec.PortExposureSpec = &paiv1beta1.PortExposureSpec{
+			Selector: vc.PortExposure.Selector,
+			Ports: func() []corev1.ServicePort {
+				ret := []corev1.ServicePort{}
+				for _, p := range vc.PortExposure.Ports {
+					if p.Name == "" {
+						p.Name = "port-" + strconv.FormatUint(uint64(p.Port), 10)
+					}
+					ret = append(ret, corev1.ServicePort{
+						Name:       p.Name,
+						Port:       p.Port,
+						TargetPort: intstr.FromInt(int(p.Port)),
+					})
+				}
+				return ret
+			}(),
+		}
+	}
+	return vccr
 }
 
 func (vc *VisualConfig) fromCR(vccr *paiv1beta1.VisualConfig) {
+	vc.Base.From(vccr)
 	vc.Name = vccr.Name
 	vc.Paused = vccr.Spec.Paused
 	vc.Labels = vccr.Labels
 	vc.Namespace = vccr.Namespace
-	vc.Job = vccr.Spec.OwnerRef.Name
-	vc.PVC = PVC{
-		Name:      vccr.Spec.PVCRef.Name,
-		MountPath: vccr.Spec.PVCRef.MountPath,
+	vc.Job = vccr.Spec.Owner.Name
+	if vccr.Spec.TensorBoardSpec != nil {
+		vc.Tensorboard = &Tensorboard{
+			Logdir:  vccr.Spec.TensorBoardSpec.LogDir,
+			Image:   vccr.Spec.TensorBoardSpec.Image,
+			Port:    vccr.Spec.TensorBoardSpec.Port,
+			Command: vccr.Spec.TensorBoardSpec.Command,
+			PVC: PVC{
+				Name:      vccr.Spec.TensorBoardSpec.PVCReference.Name,
+				MountPath: vccr.Spec.TensorBoardSpec.PVCReference.MountPath,
+			},
+		}
 	}
-	vc.Tensorboard = Tensorboard{
-		Logdir:  vccr.Spec.TensorBoardSpec.LogDir,
-		Image:   vccr.Spec.TensorBoardSpec.Image,
-		Port:    vccr.Spec.TensorBoardSpec.Port,
-		Command: vccr.Spec.TensorBoardSpec.Command,
+
+	if vccr.Spec.PortExposureSpec != nil {
+		vc.PortExposure = &PortExposure{
+			Selector: vccr.Spec.PortExposureSpec.Selector,
+			Ports: func() []Port {
+				ret := []Port{}
+				for _, p := range vccr.Spec.PortExposureSpec.Ports {
+					ret = append(ret, Port{
+						Name: p.Name,
+						Port: p.Port,
+					})
+				}
+				return ret
+			}(),
+		}
 	}
+
 	vc.Status = VisualConfigStatus{
-		Phase:  vccr.Status.TensorBoardStatus.Phase,
-		Host:   vccr.Status.TensorBoardStatus.Host,
-		Reason: vccr.Status.TensorBoardStatus.Reason,
+		Status:  vccr.Status.Status,
+		Message: vccr.Status.Message,
+		TensorboardStatus: TensorboardStatus{
+			Phase: vccr.Status.TensorBoardStatus.Phase,
+			Ready: vccr.Status.TensorBoardStatus.Ready,
+			Host:  vccr.Status.TensorBoardStatus.Host,
+		},
+		PortExposureStatus: PortExposureStatus{
+			Ready:      vccr.Status.PortExposureStatus.Ready,
+			PortStates: vccr.Status.PortExposureStatus.PortStates,
+		},
 	}
 }

@@ -1,3 +1,18 @@
+-- Copyright (C) 2023 The Kubegems Authors
+--
+-- This program is free software: you can redistribute it and/or modify
+-- it under the terms of the GNU Affero General Public License as published
+-- by the Free Software Foundation, either version 3 of the License, or
+-- (at your option) any later version.
+--
+-- This program is distributed in the hope that it will be useful,
+-- but WITHOUT ANY WARRANTY; without even the implied warranty of
+-- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+-- GNU Affero General Public License for more details.
+--
+-- You should have received a copy of the GNU Affero General Public License
+-- along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 INSERT INTO `images`
 VALUES ('scipy-notebook', '{"os": "ubuntu", "for": "modeling", "python": "3.11", "framework": "notebook", "processor": "gpu"}', '{}', '', 1 , 'kubegems/scipy-notebook:python-3.11', '{"auth": {}, "ports": [{"name": "http", "port": 8888}]}', 'Scientific Jupyter Notebook Python Stack from https://github.com/jupyter/docker-stacks', '', '2023-08-13 07:18:54', '2023-08-13 07:18:54'),
 ('tensorflow-notebook', '{"os": "ubuntu", "for": "modeling", "python": "3.11", "framework": "notebook", "processor": "gpu"}', '{}', '', 1 , 'kubegems/tensorflow-notebook:python-3.11', '{"auth": {}, "ports": [{"name": "http", "port": 8888}]}', 'Scientific Jupyter Notebook Python Stack TensorFlow from https://github.com/jupyter/docker-stacks', '', '2023-08-13 07:18:54', '2023-08-13 07:18:54'),

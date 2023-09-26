@@ -38,24 +38,30 @@ type VisualConfigSpec struct {
 	// +kubebuilder:default=false
 	Paused bool `json:"paused,omitempty"`
 	// +kubebuilder:validation:Required
-	OwnerRef *OwnerRef `json:"ownerRef,omitempty"`
-	// +kubebuilder:validation:Required
-	PVCRef          PVCRef          `json:"pvcRef,omitempty"`
-	TensorBoardSpec TensorBoardSpec `json:"tensorboard,omitempty"`
+	Owner            OwnerReference    `json:"ownerRef,omitempty"`
+	PortExposureSpec *PortExposureSpec `json:"portExposure,omitempty"`
+	TensorBoardSpec  *TensorBoardSpec  `json:"tensorboard,omitempty"`
 }
 
-type OwnerRef struct {
+type OwnerReference struct {
+	// +kubebuilder:validation:Required
+	APIVersion string `json:"apiVersion,omitempty"`
+	// +kubebuilder:validation:Required
+	Kind string `json:"kind,omitempty"`
 	// +kubebuilder:validation:Required
 	Name string `json:"name,omitempty"`
 }
 
-type PVCRef struct {
+type PVCReference struct {
+	// +kubebuilder:validation:Required
 	Name string `json:"name,omitempty"`
 	// +kubebuilder:validation:Required
 	MountPath string `json:"mountPath,omitempty"`
 }
 
 type TensorBoardSpec struct {
+	// +kubebuilder:default=true
+	Enabled bool `json:"enabled,omitempty"`
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MinLength=1
 	LogDir string `json:"logDir,omitempty"`
@@ -71,22 +77,44 @@ type TensorBoardSpec struct {
 	// optional, default to Always
 	// +kubebuilder:validation:Enum=Always;Never;IfNotPresent
 	ImagePullPolicy corev1.PullPolicy `json:"imagePullPolicy,omitempty"`
-	Command         []string          `json:"command,omitempty"`
+	// +kubebuilder:validation:Required
+	PVCReference PVCReference `json:"pvcRef,omitempty"`
+	// +kubebuilder:validation:Required
+	Command []string `json:"command,omitempty"`
+}
+
+type PortExposureSpec struct {
+	// +kubebuilder:default=true
+	Enabled bool `json:"enabled,omitempty"`
+	// +kubebuilder:validation:Required
+	Selector map[string]string `json:"selector,omitempty"`
+	// +kubebuilder:validation:Required
+	Ports []corev1.ServicePort `json:"ports,omitempty"`
 }
 
 type VisualConfigStatus struct {
-	Phase             corev1.PodPhase   `json:"phase,omitempty"`
-	Message           string            `json:"message,omitempty"`
-	TensorBoardStatus TensorBoardStatus `json:"tensorboard,omitempty"`
+	Message            string             `json:"message,omitempty"`
+	Status             string             `json:"status,omitempty"`
+	TensorBoardStatus  TensorBoardStatus  `json:"tensorboard,omitempty"`
+	PortExposureStatus PortExposureStatus `json:"portExposure,omitempty"`
 }
 
 type TensorBoardStatus struct {
-	// +optional
-	// +nullable
 	// +kubebuilder:validation:Enum=Pending;Running;Succeeded;Failed;Unknown
-	Phase  string `json:"phase,omitempty"`
-	Host   string `json:"host,omitempty"`
-	Reason string `json:"reason,omitempty"`
+	Phase string `json:"phase,omitempty"`
+	Host  string `json:"host,omitempty"`
+	Ready bool   `json:"ready,omitempty"`
+}
+
+type PortExposureStatus struct {
+	Ready      bool                `json:"ready,omitempty"`
+	PortStates []PortExposureState `json:"portStates,omitempty"`
+}
+
+type PortExposureState struct {
+	Name string `json:"name,omitempty"`
+	Port uint32 `json:"port,omitempty"`
+	URL  string `json:"url,omitempty"`
 }
 
 // +kubebuilder:object:root=true

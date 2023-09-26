@@ -14,14 +14,19 @@ import platform
 import subprocess
 from urllib.parse import urlparse
 from tqdm import tqdm
+import requests
 from huggingface_hub import (
     list_repo_commits,
-    snapshot_download
+    snapshot_download,
+    model_info,
+    dataset_info,
 )
 from datasets import load_dataset
+from dateutil.parser import parse
 
 
 MODELX_INSTALLER_URL = "https://api.github.com/repos/kubegems/modelx/releases/latest"
+GEMS_URL = "{gems_host}/v1/projects/{project}/repositories"
 
 
 class DownloadProgressBar(tqdm):
@@ -52,7 +57,7 @@ class ModelxInstaller:
     def installed(self):
         return os.path.exists(self.fullpath)
 
-    def install(self):
+    def run(self):
         if self.installed():
             return self.fullpath
         req = urllib.request.Request(MODELX_INSTALLER_URL)
@@ -82,7 +87,7 @@ class ModelxSync:
         self.location = args.location
 
     def upload(self, path, model, version):
-        binary_path = ModelxInstaller(self.location).install()
+        binary_path = ModelxInstaller(self.location).run()
         cmd = [
             binary_path,
             "push",
@@ -164,49 +169,118 @@ class GitCredentialInit:
             f.write(f"{scheme}://{args.username}:{args.password}@{hostname}")
 
 
-def installmodelx(args):
-    ModelxInstaller(args.location).install()
+class HuggingfaceIndexSyncer:
+    def __init__(self, args: argparse.Namespace):
+        self.names = args.names
+        self.kind = args.kind
+        self.host = args.host
+        self.project = args.project
+        self.token = args.token
+
+    def upsert(self, data, kind):
+        headers = {"Authorization": f"Bearer {self.token}"}
+        try:
+            resp = requests.post(
+                GEMS_URL.format(
+                    gems_host=self.host,
+                    project=self.project
+                ),
+                json=data,
+                headers=headers,
+            )
+            resp.json()
+        except Exception as e:
+            print(e)
+            raise e
+        print(f"{self.kind} {data['name']} upserted")
+
+    def crawl_one(self, target_id, kind):
+        try:
+            if kind == "model":
+                dinfo = model_info(target_id)
+            else:
+                dinfo = dataset_info(target_id)
+        except Exception as e:
+            print(e.args)
+            return
+        license = (getattr(dinfo, "cardData", None) or {}).get("license", "")
+        if isinstance(license, list):
+            license = license[0]
+
+        info_wrapper = {
+            "name": target_id,
+            "annotations": {
+                "source": "hugginface",
+                "author":  dinfo.author,
+                "license": license,
+            },
+            "metadata": {
+                "kind": [kind],
+                "tags": dinfo.tags,
+            }
+
+        }
+        self.upsert(info_wrapper, kind)
+
+    def run(self):
+        for name in self.names:
+            self.crawl_one(name, kind=self.kind)
 
 
-def sync2modelx(args):
-    ModelxSync(args).run()
+class ModelxRepoAdder:
+    def __init__(self, args):
+        self.args = args
+
+    def run(self):
+        repos_json = os.path.expanduser('~/.modelx/repos.json')
+        content = {
+            "repos": [
+            ]
+        }
+        if not os.path.exists(repos_json):
+            repos_json_dir = os.path.dirname(repos_json)
+            os.makedirs(repos_json_dir, exist_ok=True)
+        else:
+            with open(repos_json, "r") as f:
+                content = json.load(f)
+
+        repo_exist = False
+        for repo in content["repos"]:
+            if repo["name"] == self.args.name:
+                repo_exist = True
+                break
+        if repo_exist:
+            return
+        content["repos"].append({
+            "name": self.args.name,
+            "url": self.args.url
+        })
+
+        with open(repos_json, "w") as f:
+            f.write(json.dumps(content, indent=2))
 
 
-def gen_gitcred(args):
-    GitCredentialInit(args).run()
+CMD_INIT_GIT_CRED = "init-gitcred"
+CMD_INIT_MODEX = "init-modelx"
+CMD_INSTALL_MODELX = "install-modelx"
+CMD_HG_DOWNLOAD = "download-hg-model"
+CMD_MODELX_PUSH = "modelx-push"
+CMD_INDEX_SYNCER = "sync-hg-index"
 
 
-def hg_download(args):
-    HuggingfaceDownloader(args).run()
+def runner(kind):
+    cls = {
+        CMD_HG_DOWNLOAD: HuggingfaceDownloader,
+        CMD_INIT_GIT_CRED: GitCredentialInit,
+        CMD_MODELX_PUSH: ModelxSync,
+        CMD_INSTALL_MODELX: ModelxInstaller,
+        CMD_INIT_MODEX: ModelxRepoAdder,
+        CMD_INDEX_SYNCER: HuggingfaceIndexSyncer
+    }.get(kind)
 
-
-def gen_modelx_repo(args):
-    repos_json = os.path.expanduser('~/.modelx/repos.json')
-    content = {
-        "repos": [
-        ]
-    }
-    if not os.path.exists(repos_json):
-        repos_json_dir = os.path.dirname(repos_json)
-        os.makedirs(repos_json_dir, exist_ok=True)
-    else:
-        with open(repos_json, "r") as f:
-            content = json.load(f)
-
-    repo_exist = False
-    for repo in content["repos"]:
-        if repo["name"] == args.name:
-            repo_exist = True
-            break
-    if repo_exist:
-        return
-    content["repos"].append({
-        "name": args.name,
-        "url": args.url
-    })
-
-    with open(repos_json, "w") as f:
-        f.write(json.dumps(content, indent=2))
+    def run(args):
+        cls(args).run()
+    return run
 
 
 def parse_args():
@@ -219,8 +293,8 @@ def parse_args():
     sub_parser.required = True
 
     hg_parser = sub_parser.add_parser(
-        "hgdownload",
-        help="hgdownload help",
+        CMD_HG_DOWNLOAD,
+        help=f"{CMD_HG_DOWNLOAD} help",
         description="从huggingface下载模型"
     )
 
@@ -231,21 +305,21 @@ def parse_args():
     hg_parser.add_argument("--rev", help="版本号")
     hg_parser.add_argument("--pattern", help="下载的文件pattern")
     hg_parser.add_argument("--ignore-patterns", nargs="*", help="不下载的文件pattern")
-    hg_parser.set_defaults(func=hg_download)
+    hg_parser.set_defaults(func=runner(CMD_HG_DOWNLOAD))
 
     git_parser = sub_parser.add_parser(
-        "gitcred",
-        help="gitcred help",
+        CMD_INIT_GIT_CRED,
+        help=f"{CMD_INIT_GIT_CRED} help",
         description="生成默认的git认证信息文件 ~/.git-credentials"
     )
     git_parser.add_argument("repo", help="gitrepo地址")
     git_parser.add_argument("--username", required=True, help="git username")
     git_parser.add_argument("--password", required=True, help="git password")
-    git_parser.set_defaults(func=gen_gitcred)
+    git_parser.set_defaults(func=runner(CMD_INIT_GIT_CRED))
 
     modelx_parser = sub_parser.add_parser(
-        "modelxpush",
-        help="modelxpush help",
+        CMD_MODELX_PUSH,
+        help=f"{CMD_MODELX_PUSH} help",
         description="将本地模型push到modelx server"
     )
     modelx_parser.add_argument("models", nargs="+", help="需要同步的模型")
@@ -254,24 +328,36 @@ def parse_args():
     modelx_parser.add_argument("--location", default="/usr/local/bin", help="modelx安装位置")
     modelx_parser.add_argument("--cache-dir", default="~/.cache/huggingface/hub/", help="本地模型缓存路径")
     modelx_parser.add_argument("--ver-lmt", default=1, help="同步的版本数量")
-    modelx_parser.set_defaults(func=sync2modelx)
+    modelx_parser.set_defaults(func=runner(CMD_MODELX_PUSH))
 
     modelx_installer_parser = sub_parser.add_parser(
-        "installmodelx",
-        help="installmodelx help",
+        CMD_INSTALL_MODELX,
+        help=f"{CMD_INSTALL_MODELX} help",
         description="安装modelx的二进制客户端"
     )
     modelx_installer_parser.add_argument("--location", default="/usr/local/bin", help="安装位置")
-    modelx_installer_parser.set_defaults(func=installmodelx)
+    modelx_installer_parser.set_defaults(func=runner(CMD_INSTALL_MODELX))
 
     modelx_repo_parser = sub_parser.add_parser(
-        "addmodelxrepo",
-        help="addmodelxrepo help",
+        CMD_INIT_MODEX,
+        help=f"{CMD_INIT_MODEX} help",
         description="初始化本地modelx的repo信息"
     )
     modelx_repo_parser.add_argument("--name", required=True, help="repo 名字")
     modelx_repo_parser.add_argument("--url", required=True, help="repo url")
-    modelx_repo_parser.set_defaults(func=gen_modelx_repo)
+    modelx_repo_parser.set_defaults(func=runner(CMD_INIT_MODEX))
+
+    hg_index_syncer_parser = sub_parser.add_parser(
+        CMD_INDEX_SYNCER,
+        help=f"{CMD_INDEX_SYNCER} help",
+        description="同步huggingface模型index信息"
+    )
+    hg_index_syncer_parser.add_argument("--host", required=True, type=str, help="modelx host地址, eg: http://test.com")
+    hg_index_syncer_parser.add_argument("--token", required=True, type=str, help="modelx token")
+    hg_index_syncer_parser.add_argument("--project", default="huggingface", help="modelx 项目")
+    hg_index_syncer_parser.add_argument("--kind", default="model", choices=["model", "dataset"], help="类型")
+    hg_index_syncer_parser.add_argument("names", nargs="+", help="模型 or 数据集的名字")
+    hg_index_syncer_parser.set_defaults(func=runner(CMD_INDEX_SYNCER))
 
     return parser.parse_args()
 
