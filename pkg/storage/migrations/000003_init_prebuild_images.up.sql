@@ -13,7 +13,7 @@
 -- You should have received a copy of the GNU Affero General Public License
 -- along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-INSERT INTO `images`
+INSERT INTO `images`(`name`,`labels`,`annotations`,`tenant`,`public`,`image`,`config`,`description`,`creator`,`created_at`,`updated_at`)
 VALUES ('scipy-notebook', '{"os": "ubuntu", "for": "modeling", "python": "3.11", "framework": "notebook", "processor": "gpu"}', '{}', '', 1 , 'kubegems/scipy-notebook:python-3.11', '{"auth": {}, "ports": [{"name": "http", "port": 8888}]}', 'Scientific Jupyter Notebook Python Stack from https://github.com/jupyter/docker-stacks', '', '2023-08-13 07:18:54', '2023-08-13 07:18:54'),
 ('tensorflow-notebook', '{"os": "ubuntu", "for": "modeling", "python": "3.11", "framework": "notebook", "processor": "gpu"}', '{}', '', 1 , 'kubegems/tensorflow-notebook:python-3.11', '{"auth": {}, "ports": [{"name": "http", "port": 8888}]}', 'Scientific Jupyter Notebook Python Stack TensorFlow from https://github.com/jupyter/docker-stacks', '', '2023-08-13 07:18:54', '2023-08-13 07:18:54'),
 ('pyspark-notebook', '{"os": "ubuntu", "for": "modeling", "python": "3.11", "framework": "notebook", "processor": "gpu"}', '{}', '', 1 , 'kubegems/pyspark-notebook:python-3.11', '{"auth": {}, "ports": [{"name": "http", "port": 8888}]}', 'Python and Spark Jupyter Notebook Stack from https://github.com/jupyter/docker-stacks', '', '2023-08-13 07:18:54', '2023-08-13 07:18:54'),
