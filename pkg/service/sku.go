@@ -131,7 +131,8 @@ type SKUClusterResources struct {
 	Memory SKUResources `json:"memory"`
 }
 
-func (m *CoreService) SumRegionNodesResources(ctx context.Context,
+func (m *CoreService) ReduceRegionNodesResources(ctx context.Context,
+	fn func(in, existst resource.Quantity) resource.Quantity,
 	region string, gpuNames ...string,
 ) (*SKUClusterResources, error) {
 	regiondetails, err := m.GetRegionWithDetails(ctx, region)
@@ -147,7 +148,8 @@ func (m *CoreService) SumRegionNodesResources(ctx context.Context,
 				Labels:           status.Selector,
 			}
 		} else {
-			exists.ResourceQuantity.Add(status.Total)
+			exists.ResourceQuantity = fn(status.Total, exists.ResourceQuantity)
+			into[status.ProductName] = exists
 		}
 	}
 	cpusum := map[string]SKUResource{}

@@ -33,7 +33,14 @@ type (
 func (a *API) ListRegionSKUResources(resp http.ResponseWriter, req *http.Request) {
 	region := request.Path(req, "region", "")
 	gpuNames := request.Query(req, "gpu-name", []string{})
-	resources, err := a.service.SumRegionNodesResources(req.Context(), region, gpuNames...)
+
+	maxfn := func(in, exists resource.Quantity) resource.Quantity {
+		if in.Cmp(exists) > 0 {
+			return in
+		}
+		return exists
+	}
+	resources, err := a.service.ReduceRegionNodesResources(req.Context(), maxfn, region, gpuNames...)
 	if err != nil {
 		response.Error(resp, err)
 		return
