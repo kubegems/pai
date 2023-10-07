@@ -1,0 +1,44 @@
+{{- if .Values.controller.enabled }}
+
+apiVersion: plugins.kubegems.io/v1beta1
+kind: Plugin
+metadata:
+  name: volcano
+  namespace: volcano-system
+spec:
+  kind: helm
+  url: https://github.com/volcano-sh/volcano/archive/refs/tags/v1.8.0.tar.gz
+  path: volcano-1.8.0/installer/helm/chart/volcano
+  fileOverrides:
+    - name: config/volcano-scheduler.conf
+      content: |
+        actions: "enqueue,allocate,reclaim,preempt,backfill"
+        tiers:
+        - plugins:
+          - name: priority
+          - name: gang
+            enablePreemptable: false
+          - name: conformance
+        - plugins:
+          - name: overcommit
+            arguments:
+              overcommit-factor: 2.0
+          - name: drf
+            enablePreemptable: false
+          - name: predicates
+            arguments:
+              predicate.VGPUEnable: true
+          - name: proportion
+          - name: nodeorder
+          - name: binpack
+            arguments:
+              binpack.cpu: 100
+              binpack.weight: 50
+              binpack.resources: nvidia.com/gpu
+              binpack.resources.nvidia.com/gpu: 10000
+          - name: numa-aware
+            arguments:
+              weight: 10
+
+
+{{- end -}}

@@ -127,8 +127,6 @@ api:
     serviceMonitor:
       enabled: true
       jobLabel: app.kubernetes.io/name
-    prometheusRules:
-      enabled: true
 
   ingress:
     enabled: false
@@ -269,6 +267,9 @@ controller:
       webhook: 443
       http: 80
   webhook:
+    enabled: true
+
+  prometheusRules:
     enabled: true
 
 mongodb:

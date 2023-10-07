@@ -1,0 +1,33 @@
+{{- if .Values.controller.enabled }}
+
+apiVersion: plugins.kubegems.io/v1beta1
+kind: Plugin
+metadata:
+  name: gpu-operator
+  namespace: gpu-operator
+spec:
+  kind: helm
+  url: https://helm.ngc.nvidia.com/nvidia
+  version: v23.6.0
+  values:
+    node-feature-discovery:
+      image:
+        # repository: registry.k8s.io/nfd/node-feature-discovery
+        {{ include "common.images.repository" ( dict "registry" "registry.k8s.io" "repository" "nfd/node-feature-discovery" "context" .) }}
+    dcgmExporter:
+      serviceMonitor:
+        enabled: true
+        honorLabels: true
+        interval: 30s
+    devicePlugin:
+      env:
+        - name: DEVICE_LIST_STRATEGY
+          value: volume-mounts
+    toolkit:
+      env:
+        - name: ACCEPT_NVIDIA_VISIBLE_DEVICES_AS_VOLUME_MOUNTS
+          value: "true"
+        - name: ACCEPT_NVIDIA_VISIBLE_DEVICES_ENVVAR_WHEN_UNPRIVILEGED
+          value: "false"
+
+{{- end -}}

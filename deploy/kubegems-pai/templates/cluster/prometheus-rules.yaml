@@ -1,4 +1,4 @@
-{{- if .Values.api.metrics.prometheusRules.enabled -}}
+{{- if and .Values.controller.enabled .Values.controller.prometheusRules.enabled -}}
 
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
