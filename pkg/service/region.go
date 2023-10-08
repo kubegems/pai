@@ -37,6 +37,12 @@ const (
 
 const NvdiaGPUResourceName = corev1.ResourceName("nvidia.com/gpu")
 
+const (
+	VolcanoVGPUNumberResourceName = corev1.ResourceName("volcano.sh/vgpu-number")
+	VolcanoVGPUMemoryResourceName = corev1.ResourceName("volcano.sh/vgpu-memory")
+)
+const AnnotationVolcanoVGPURegister = "volcano.sh/node-vgpu-register"
+
 type Region struct {
 	Base
 	ClusterName               string `json:"clusterName"`               // Region cluster name
@@ -209,6 +215,9 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 				}
 				if mem := GetDeviceInstance(node, "", "memory", corev1.ResourceMemory); mem != nil {
 					resources[mem.Name.String()] = *mem
+				}
+				if vgpu := GetDeviceInstance(node, "", "sgpu", VolcanoVGPUNumberResourceName); vgpu != nil {
+					resources[vgpu.Name.String()] = *vgpu
 				}
 				return resources
 			}(),

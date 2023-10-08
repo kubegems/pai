@@ -199,6 +199,10 @@ func (a *API) RegisterRoute(r *route.Group) {
 					AddRoutes(
 						route.GET("").Doc("list sku resources").
 							To(a.ListRegionSKUResources).
+							Parameters(
+								route.QueryParameter("gpu-name", "filter by gpu name. e.g. gpu-name=A100").Optional(),
+								route.QueryParameter("sgpu-name", "filter by sgpu name.").Optional(),
+							).
 							Response(SKUClusterResources{}),
 					),
 				route.NewGroup("/sku-infos").Tag("Region SKU Info").
@@ -208,7 +212,9 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Parameters(
 								route.QueryParameter("device-name",
 									"filter by device name. e.g. device-name=A100").Optional(),
-								route.QueryParameter("no-gpu", "").DataType("bool").Optional(),
+								route.QueryParameter("resource-name",
+									"filter by resource name. e.g. resource-name=cpu").Optional().
+									In("cpu", "gpu", "sgpu"),
 							).
 							Response([]SKUInfo{}),
 					),
@@ -220,7 +226,9 @@ func (a *API) RegisterRoute(r *route.Group) {
 							Parameters(
 								route.QueryParameter("device-name",
 									"filter by device name. e.g. device-name=A100").Optional(),
-								route.QueryParameter("no-gpu", "").DataType("bool").Optional(),
+								route.QueryParameter("resource-name",
+									"filter by resource name. e.g. resource-name=cpu").Optional().
+									In("cpu", "gpu", "sgpu"),
 							).
 							Response([]SKU{}),
 						route.POST("").Doc("create sku").

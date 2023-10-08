@@ -32,15 +32,11 @@ type (
 
 func (a *API) ListRegionSKUResources(resp http.ResponseWriter, req *http.Request) {
 	region := request.Path(req, "region", "")
-	gpuNames := request.Query(req, "gpu-name", []string{})
+	gpuNames, sgpuNames := request.Query(req, "gpu-name", ""), request.Query(req, "sgpu-name", "")
 
-	maxfn := func(in, exists resource.Quantity) resource.Quantity {
-		if in.Cmp(exists) > 0 {
-			return in
-		}
-		return exists
-	}
-	resources, err := a.service.ReduceRegionNodesResources(req.Context(), maxfn, region, gpuNames...)
+	resources, err := a.service.RegionSKUItems(req.Context(), region, service.RegionSKUItemsFilter{
+		GPUName: gpuNames, SGPUName: sgpuNames,
+	})
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -58,9 +54,12 @@ type SKUInfo struct {
 func (a *API) ListEnabledSkuInfos(resp http.ResponseWriter, req *http.Request) {
 	region := request.Path(req, "region", "")
 	filterdevice := request.Query(req, "device-name", []string{})
-	list, err := a.service.ListSKUs(req.Context(), region, service.ListSKUOptions{
-		FilterDeviceNames: filterdevice,
-	})
+	resourceName := request.Query(req, "resource-name", "")
+
+	filter := service.ListSKUOptions{FilterDeviceNames: filterdevice}
+	filter.ApplyResourceName(resourceName)
+
+	list, err := a.service.ListSKUs(req.Context(), region, filter)
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -80,21 +79,15 @@ func (a *API) ListEnabledSkuInfos(resp http.ResponseWriter, req *http.Request) {
 func (a *API) ListRegionSKUs(resp http.ResponseWriter, req *http.Request) {
 	region := request.Path(req, "region", "")
 	filterdevice := request.Query(req, "device-name", []string{})
+	resourcename := request.Query(req, "resource-name", "")
 
-	includes, excludes := []corev1.ResourceName{}, []corev1.ResourceName{}
-	switch request.Query(req, "resource-name", "") {
-	case "cpu": // select not contains gpu
-		excludes = append(excludes, service.NvdiaGPUResourceName)
-	case "gpu": // select contains gpu
-		includes = append(includes, service.NvdiaGPUResourceName)
-	}
-
-	list, err := a.service.ListSKUs(req.Context(), region, service.ListSKUOptions{
+	filter := service.ListSKUOptions{
 		FilterDeviceNames: filterdevice,
 		WithDisabled:      true,
-		IncludeResources:  includes,
-		ExcludeResources:  excludes,
-	})
+	}
+	filter.ApplyResourceName(resourcename)
+
+	list, err := a.service.ListSKUs(req.Context(), region, filter)
 	if err != nil {
 		response.Error(resp, err)
 		return
