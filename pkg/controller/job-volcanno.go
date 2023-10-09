@@ -544,6 +544,13 @@ func (r *VolcanoJobProvider) applyDistributionInfo(ctx context.Context,
 	if initContainer.Image == "" {
 		initContainer.Image = r.Images.DistributionInitializer
 	}
+	roleGPUNum, exist := container.Resources.Limits[GPUResourceName]
+	if exist {
+		initContainer.Env = append(initContainer.Env, v1.EnvVar{
+			Name:  "GPU_NUM",
+			Value: roleGPUNum.String(),
+		})
+	}
 
 	pai.MergeArray[v1.EnvVar](&initContainer.Env, &job.Spec.DistributionSpec.Env, func(v any) string {
 		return v.(v1.EnvVar).Name

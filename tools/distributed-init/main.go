@@ -29,6 +29,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -176,16 +177,25 @@ func isTargetIP(ip string, cidr string) bool {
 }
 
 func gpuCount() int {
-	target, err := exec.LookPath("nvidia-smi")
-	if err != nil {
-		return 0
+	v := os.Getenv("GPU_NUM")
+	if v != "" {
+		if count, err := strconv.Atoi(v); err != nil {
+			return 0
+		} else {
+			return count
+		}
+	} else {
+		target, err := exec.LookPath("nvidia-smi")
+		if err != nil {
+			return 0
+		}
+		cmd := exec.Command(target, "--list-gpus")
+		out, err := cmd.Output()
+		if err != nil {
+			return 0
+		}
+		return len(strings.Split(string(out), "\n")) - 1
 	}
-	cmd := exec.Command(target, "--list-gpus")
-	out, err := cmd.Output()
-	if err != nil {
-		return 0
-	}
-	return len(strings.Split(string(out), "\n")) - 1
 }
 
 type RoleInfo struct {
