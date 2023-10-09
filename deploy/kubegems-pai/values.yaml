@@ -271,7 +271,3 @@ controller:
 
   prometheusRules:
     enabled: true
-
-mongodb:
-  image:
-    repository: kubegems/mongodb # override mongodb image

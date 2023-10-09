@@ -25,20 +25,18 @@ import (
 	libpprof "kubegems.io/library/pprof"
 	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/auth"
-	"kubegems.io/pai/pkg/index"
 	"kubegems.io/pai/pkg/service"
 	"kubegems.io/pai/pkg/storage"
 	"kubegems.io/pai/pkg/version"
 )
 
 type Options struct {
-	Listen           string              `json:"listen,omitempty" description:"listen address"`
-	Database         *storage.Options    `json:"database,omitempty" description:"database options"`
-	Kubegems         *Kubegems           `json:"kubegems,omitempty" description:"kubegems options"`
-	OIDC             *auth.OIDCOptions   `json:"oidc,omitempty" description:"oidc options"`
-	Namespace        string              `json:"namespace,omitempty" description:"current namespace"`
-	StorageNamespace string              `json:"storageNamespace,omitempty" description:"tenant storage namespace"`
-	Mongo            *index.MongoOptions `json:"mongo,omitempty"`
+	Listen           string            `json:"listen,omitempty" description:"listen address"`
+	Database         *storage.Options  `json:"database,omitempty" description:"database options"`
+	Kubegems         *Kubegems         `json:"kubegems,omitempty" description:"kubegems options"`
+	OIDC             *auth.OIDCOptions `json:"oidc,omitempty" description:"oidc options"`
+	Namespace        string            `json:"namespace,omitempty" description:"current namespace"`
+	StorageNamespace string            `json:"storageNamespace,omitempty" description:"tenant storage namespace"`
 }
 
 func NewDefaultOptions() *Options {
@@ -54,9 +52,6 @@ func NewDefaultOptions() *Options {
 		},
 		Namespace:        "kubegems-pai",
 		StorageNamespace: "juicefs-system",
-		Mongo: &index.MongoOptions{
-			Database: "kubegems-pai-index",
-		},
 	}
 }
 
@@ -79,16 +74,11 @@ func Run(ctx context.Context, options *Options) error {
 		RegionsAddr:     options.Kubegems.Addr,
 	}))
 
-	indexapi, err := index.NewAPI(ctx, options.Mongo)
-	if err != nil {
-		return fmt.Errorf("failed to create index api: %w", err)
-	}
-
 	routerapi := route.NewAPI().
 		APIDoc(nil).
 		HealthCheck(nil).
 		Version(version.Get()).
-		Register("/v1", api, indexapi).
+		Register("/v1", api).
 		Filter("",
 			route.LoggingFilter(logger),
 			route.CORSFilter(),
