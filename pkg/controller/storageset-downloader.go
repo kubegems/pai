@@ -172,7 +172,14 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			tryKeys(downloader.Config, "name"),
 		}
 	case paiv1beta1.StorageDownloaderKindModelx:
-		c.Args = []string{"true"} // TODO: implement modelx downloader
+		c.Image = tryKeysDef(r.images.Modelx, downloader.Config, "image", "docker")
+		c.Command = []string{
+			tryKeysDef("modelx", downloader.Config, "command", "cmd", "shell"),
+		}
+		c.Args = []string{
+			tryKeys(downloader.Config, "name", "url"),
+			".", // download to current directory
+		}
 	default:
 		return fmt.Errorf("unknown downloader kind: %s", downloader.Kind)
 	}

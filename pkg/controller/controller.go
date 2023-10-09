@@ -93,7 +93,7 @@ func NewDefaultOptions() *Options {
 		Images: &ImagesOptions{
 			Base:                    "library/busybox:latest",
 			HuggingFace:             "kubegems/huggingface-downloader:latest",
-			Modelx:                  "kubegems/modelx-dl:latest",
+			Modelx:                  "kubegems/modelx:latest",
 			Git:                     "alpine/git:latest",
 			DistributionInitializer: "kubegems/distribution-initializer:latest",
 		},
