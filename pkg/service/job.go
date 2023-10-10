@@ -122,6 +122,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 					Labels:      r.Labels,
 					SHMSize:     r.SHMSize,
 					Env:         r.Env,
+					Affinity:    r.Affinity,
 					Resources:   resources,
 					Ports:       r.Ports,
 					Mounts: func() []paiv1beta1.StorageSetMount {
@@ -184,6 +185,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 			Command:      r.Command,
 			Env:          r.Env,
 			WorkingDir:   r.WorkingDir,
+			Affinity:     r.Affinity,
 			Labels:       r.Labels,
 			Annotations:  r.Annotations,
 			SHMSize:      r.SHMSize,
@@ -236,6 +238,7 @@ type JobRole struct {
 	SHMSize         resource.Quantity        `json:"shmSize"`
 	Ports           []paiv1beta1.JobSpecPort `json:"ports"`
 	WorkingDir      string                   `json:"workingDir"`
+	Affinity        *v1.Affinity             `json:"affinity"`
 }
 
 type VolumeMountSet struct {
@@ -349,6 +352,7 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 		// limit modeling job to modeling queue
 		job.Config.Queue = controller.DefaultModelingQueueName
 		job.Config.Priority = controller.LowPriorityClassName
+		applyJobAffinityPreferLabel(job, pai.LabelNodeRoleCompute)
 	// only training job need output now
 	case pai.JobKindTraining:
 		if err := m.applyJobOutPut(ctx, cli, region, tenant, job); err != nil {
@@ -358,12 +362,14 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 		if job.Config.Priority == "" {
 			job.Config.Priority = controller.DefaultPriorityClassName
 		}
+		applyJobAffinityPreferLabel(job, pai.LabelNodeRoleCompute)
 	case pai.JobKindInference:
 		// limit inference job to inference queue
 		job.Config.Queue = controller.DefaultInferenceQueueName
 		if job.Config.Priority == "" {
 			job.Config.Priority = controller.PreemptPriorityClassName
 		}
+		applyJobAffinityPreferLabel(job, pai.LabelNodeRoleApp)
 	}
 	paijob := &paiv1beta1.Job{
 		ObjectMeta: metav1.ObjectMeta{
@@ -383,6 +389,33 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 		return err
 	}
 	return nil
+}
+
+func applyJobAffinityPreferLabel(job *Job, labelName string) {
+	for i := range job.Config.Roles {
+		val := job.Config.Roles[i].Affinity
+		if val == nil {
+			val = &v1.Affinity{}
+		}
+		if val.NodeAffinity == nil {
+			val.NodeAffinity = &v1.NodeAffinity{}
+		}
+		val.NodeAffinity.PreferredDuringSchedulingIgnoredDuringExecution = append(
+			val.NodeAffinity.PreferredDuringSchedulingIgnoredDuringExecution,
+			v1.PreferredSchedulingTerm{
+				Preference: v1.NodeSelectorTerm{
+					MatchExpressions: []v1.NodeSelectorRequirement{
+						{
+							Key:      labelName,
+							Operator: v1.NodeSelectorOpIn,
+							Values:   []string{"true"},
+						},
+					},
+				},
+			},
+		)
+		job.Config.Roles[i].Affinity = val
+	}
 }
 
 func (m *CoreService) applyJobOutPut(

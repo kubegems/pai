@@ -142,6 +142,11 @@ func (in *JobRole) DeepCopyInto(out *JobRole) {
 			(*out)[key] = val
 		}
 	}
+	if in.Affinity != nil {
+		in, out := &in.Affinity, &out.Affinity
+		*out = new(corev1.Affinity)
+		(*in).DeepCopyInto(*out)
+	}
 	out.SHMSize = in.SHMSize.DeepCopy()
 	if in.Command != nil {
 		in, out := &in.Command, &out.Command

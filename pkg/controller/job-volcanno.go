@@ -44,9 +44,8 @@ const DefaultHistoryLimit = 10
 var _ JobProvider = &VolcanoJobProvider{}
 
 type VolcanoJobProvider struct {
-	Client          client.Client
-	Images          *ImagesOptions
-	ScheduleOptions *ScheduleOptions
+	Client client.Client
+	Images *ImagesOptions
 }
 
 func (r *JobReconciler) volcanoPodGroupPhaseChanges() predicate.Predicate {
@@ -363,7 +362,6 @@ func (r *VolcanoJobProvider) applyBasic(ctx context.Context,
 
 	task.Replicas = int32(role.Replicas)
 	task.Template.Spec.ImagePullSecrets = append(task.Template.Spec.ImagePullSecrets, role.ImagePullSecrets...)
-	task.Template.Spec.NodeSelector = pai.MergeMap(task.Template.Spec.NodeSelector, r.ScheduleOptions.CommonSelector)
 	task.Template.Spec.RestartPolicy = v1.RestartPolicyNever
 	c := getOrCreateContainer(task, role.Name)
 	c.Resources = role.Resources

@@ -55,6 +55,7 @@ type JobRole struct {
 	StockKeepingUnitName string                        `json:"stockKeepingUnitName,omitempty"`
 	Resources            corev1.ResourceRequirements   `json:"resources,omitempty"`
 	NodeSelector         map[string]string             `json:"nodeSelector,omitempty"`
+	Affinity             *corev1.Affinity              `json:"affinity,omitempty"`
 	SHMSize              resource.Quantity             `json:"shmSize,omitempty"`
 	Command              []string                      `json:"command,omitempty"`
 	WorkingDir           string                        `json:"workingDir,omitempty"`

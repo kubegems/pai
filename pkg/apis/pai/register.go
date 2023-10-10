@@ -38,6 +38,11 @@ const (
 	LabelMountSource    = "pai.kubegems.io/mount-source"
 	LabelEnabled        = "pai.kubegems.io/enabled"
 
+	LabelNodeRoleCompute = "pai.kubegems.io/node-role.compute"
+	LabelNodeRoleStorage = "pai.kubegems.io/node-role.storage"
+	LabelNodeRoleManager = "pai.kubegems.io/node-role.manager"
+	LabelNodeRoleApp     = "pai.kubegems.io/node-role.app"
+
 	NodeRoleCompute    = "compute"
 	NodeRoleController = "controller"
 
