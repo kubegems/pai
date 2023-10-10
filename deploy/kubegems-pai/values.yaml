@@ -12,7 +12,7 @@ global:
 api:
   # @title 启用
   # @order 0
-  enabled: false
+  enabled: true
   # @title OIDC 配置
   # @hidden api.enabled=false
   oidc:
@@ -267,7 +267,15 @@ controller:
       webhook: 443
       http: 80
   webhook:
-    enabled: true
-
+    enabled: false
   prometheusRules:
     enabled: true
+  gpu-operator:
+    enabled: false
+    version: v23.6.0
+  volcano:
+    enabled: false
+    version: 1.8.0
+    vgpu:
+      enabled: false
+      deviceSplitCount: 10

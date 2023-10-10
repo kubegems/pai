@@ -6,7 +6,7 @@ dependencies:
     version: 1.x.x
   - name: mysql
     repository: https://charts.kubegems.io/bitnami
-    condition: mysql.enabled
+    condition: api.enabled
     version: 9.7.2
   - name: postgresql
     repository: https://charts.kubegems.io/bitnami

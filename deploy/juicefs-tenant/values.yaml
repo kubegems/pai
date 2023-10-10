@@ -31,8 +31,6 @@ redis:
     save 900 1
     save 300 10
     save 60 10000
-  nodeSelector:
-    layer: middleware
   volumePermissions:
     image:
       repository: kubegems/bitnami-shell

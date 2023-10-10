@@ -1,4 +1,4 @@
-{{- if .Values.controller.enabled }}
+{{- if and .Values.controller.enabled .Values.controller.volcano.enabled }}
 
 apiVersion: plugins.kubegems.io/v1beta1
 kind: Plugin
@@ -7,8 +7,8 @@ metadata:
   namespace: volcano-system
 spec:
   kind: helm
-  url: https://github.com/volcano-sh/volcano/archive/refs/tags/v1.8.0.tar.gz
-  path: volcano-1.8.0/installer/helm/chart/volcano
+  url: https://github.com/volcano-sh/volcano/archive/refs/tags/v{{ .Values.controller.volcano.version }}.tar.gz
+  path: volcano-{{ .Values.controller.volcano.version }}/installer/helm/chart/volcano
   fileOverrides:
     - name: config/volcano-scheduler.conf
       content: |

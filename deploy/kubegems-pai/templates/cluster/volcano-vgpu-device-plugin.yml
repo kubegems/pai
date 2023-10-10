@@ -1,4 +1,4 @@
-{{- if .Values.controller.enabled }}
+{{- if and .Values.controller.enabled .Values.controller.volcano.enabled .Values.controller.volcano.vgpu.enabled -}}
 
 apiVersion: v1
 kind: ServiceAccount
@@ -68,7 +68,7 @@ spec:
         - name: volcano-device-plugin 
           image: {{ default "registry.cn-beijing.aliyuncs.com" .Values.imageRegistry }}/kubegems/volcano-vgpu-device-plugin:latest
           args:
-            - --device-split-count=10
+            - --device-split-count={{ .Values.controller.volcano.vgpu.deviceSplitCount }}
             - --device-list-strategy=volume-mounts
           lifecycle:
             postStart:
