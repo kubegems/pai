@@ -351,6 +351,9 @@ func (a *API) RegisterRoute(r *route.Group) {
 						Parameters(route.PathParameter("resource", "resource name").In("cpu", "memory", "gpu", "job")).
 						Response(ResourceSummary{}),
 				),
+				route.NewGroup("/capacity").Tag("Region Capacity").AddRoutes(
+					route.GET("").To(a.SummaryClusterCapacity).Response(ClusterCapacity{}),
+				),
 				route.NewGroup("/nodes").Tag("Region Node").AddSubGroup(
 					route.NewGroup("/{node}/pods").Tag("Region Node Pod").
 						Parameters(route.PathParameter("node", "node name")).

@@ -46,6 +46,14 @@ var (
 // nolint: funlen
 func InitResources(ctx context.Context, cli client.Client, options *Options) error {
 	objects := []client.Object{
+		// default tenant
+		&paiv1beta1.Tenant{
+			ObjectMeta: v1.ObjectMeta{
+				Name:      "default",
+				Namespace: options.Namespace,
+			},
+			Spec: paiv1beta1.TenantSpec{},
+		},
 		&paiv1beta1.Queue{
 			ObjectMeta: v1.ObjectMeta{
 				Name:      DefaultModelingQueueName,

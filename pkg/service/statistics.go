@@ -163,6 +163,8 @@ func (m *CoreService) SummaryCluster(ctx context.Context, region string) (Resour
 		controller.AddResourceList(inuse.Limits, corev1.ResourceList{resourceName: sum.Used})
 		controller.AddResourceList(total.Limits, corev1.ResourceList{resourceName: sum.Total})
 	}
+	inuse.Limits[corev1.ResourceStorage] = m.sumStorageSet(ctx, cli)
+
 	// total is hard limit of tenant,override total with cluster capacity
 	clustercap, _ := m.SummaryClusterCapacity(ctx, region)
 	for resourceName, sum := range clustercap {
@@ -171,14 +173,25 @@ func (m *CoreService) SummaryCluster(ctx context.Context, region string) (Resour
 
 	// declared is the resource declared by jobs but may not be in use
 	tenants := &paiv1beta1.TenantList{}
-	_ = cli.List(ctx, tenants)
+	_ = cli.List(ctx, tenants, client.InNamespace(m.options.Namespace))
 	tenantsDeclared := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
 	for _, tenant := range tenants.Items {
 		controller.AddResourceList(tenantsDeclared.Limits, tenant.Spec.Resources.Limits)
 		controller.AddResourceList(tenantsDeclared.Requests, tenant.Spec.Resources.Requests)
 	}
 	declared = tenantsDeclared
+
 	return ResourcesSummaryFrom(total.Limits, declared.Limits, inuse.Limits), nil
+}
+
+func (m *CoreService) sumStorageSet(ctx context.Context, cli client.Client) resource.Quantity {
+	storagesetlist := &paiv1beta1.StorageSetList{}
+	_ = cli.List(ctx, storagesetlist, client.InNamespace(m.options.Namespace))
+	ret := resource.Quantity{}
+	for _, storageset := range storagesetlist.Items {
+		ret.Add(controller.GetCapacityDef(storageset.Spec.Config, resource.Quantity{}))
+	}
+	return ret
 }
 
 func (m *CoreService) SummaryClusterCapacity(ctx context.Context, region string) (corev1.ResourceList, error) {

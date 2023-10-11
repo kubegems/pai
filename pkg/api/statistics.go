@@ -18,6 +18,7 @@ package api
 import (
 	"net/http"
 
+	corev1 "k8s.io/api/core/v1"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
@@ -51,6 +52,19 @@ func (a *API) SummaryResource(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 	response.OK(resp, resources)
+}
+
+type ClusterCapacity corev1.ResourceList
+
+func (a *API) SummaryClusterCapacity(resp http.ResponseWriter, req *http.Request) {
+	region := request.Path(req, "region", "")
+	ctx := req.Context()
+	capacity, err := a.service.SummaryClusterCapacity(ctx, region)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, capacity)
 }
 
 func (a *API) SummaryCluster(resp http.ResponseWriter, req *http.Request) {
