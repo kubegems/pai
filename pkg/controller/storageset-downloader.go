@@ -176,10 +176,16 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		c.Command = []string{
 			tryKeysDef("modelx", downloader.Config, "command", "cmd", "shell"),
 		}
-		c.Args = []string{
-			tryKeys(downloader.Config, "name", "url"),
-			".", // download to current directory
+		name := tryKeys(downloader.Config, "name", "url")
+		token := tryKeys(downloader.Config, "token")
+		// add https:// prefix if no scheme provided
+		if !strings.Contains(name, "://") {
+			name = "https://" + name
 		}
+		if token != "" {
+			name = fmt.Sprintf("%s?token=%s", name, token)
+		}
+		c.Args = []string{name, "."}
 	default:
 		return fmt.Errorf("unknown downloader kind: %s", downloader.Kind)
 	}

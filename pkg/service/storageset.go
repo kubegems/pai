@@ -51,6 +51,7 @@ const (
 type StorageSet struct {
 	Base        `json:",inline"`
 	FullName    string           `json:"fullName"` // full name is pai storage set name
+	Source      string           `json:"source"`   // source is the name of the storage set that original from
 	Kind        StorageSetKind   `json:"kind"`
 	Region      string           `json:"region" validate:"required"`
 	Tenant      string           `json:"tenant" validate:"required"`
@@ -147,8 +148,9 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 	paiss.Spec.Config = paiv1beta1.StorageProviderConfig(s.Config)
 	paiss.Spec.Downloaders = s.Downloaders.ToDownloadersSpec(s.Kind)
 	addlabels := map[string]string{
-		pai.LabelTenant:         s.Tenant,
-		pai.LabelStorageSetKind: string(s.Kind),
+		pai.LabelTenant:           s.Tenant,
+		pai.LabelStorageSetKind:   string(s.Kind),
+		pai.LabelStorageSetsource: s.Source,
 	}
 	if s.Public {
 		addlabels[pai.LabelShared] = "true"
@@ -169,6 +171,7 @@ func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 		if s.Name == paiss.Name {
 			s.Name = strings.TrimPrefix(paiss.Name, fmt.Sprintf("%s-%s-", s.Kind, s.Tenant))
 		}
+		s.Source = paiss.Labels[pai.LabelStorageSetsource]
 	}
 	s.Labels = paiss.Labels
 	s.Annotations = paiss.Annotations
