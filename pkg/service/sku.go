@@ -186,7 +186,11 @@ func (m *CoreService) RegionSKUItems(ctx context.Context,
 		// cpu
 		cpudevs := GetSKUResources(node, LabelCPUModelName, pai.AnnotationFeatureCPUModelNameRaw, "", corev1.ResourceCPU)
 		// filter by gpu or sgpu exists on same node
-		if hasDeviceNames(gpudevs, filter.GPUName) || hasDeviceNames(sgpudevs, filter.SGPUName) {
+		if filter.GPUName != "" || filter.SGPUName != "" {
+			if hasDeviceNames(gpudevs, filter.GPUName) || hasDeviceNames(sgpudevs, filter.SGPUName) {
+				reducefun(ret, "cpu", cpudevs)
+			}
+		} else {
 			reducefun(ret, "cpu", cpudevs)
 		}
 
@@ -204,7 +208,7 @@ func (m *CoreService) RegionSKUItems(ctx context.Context,
 
 func hasDeviceNames(list []SKUResource, name string) bool {
 	if name == "" {
-		return true
+		return false
 	}
 	for _, item := range list {
 		if item.Name == name {
