@@ -23,9 +23,9 @@ spec:
       {{- end }}
       initContainers:
         - name: format
-          image: {{ include "juicefs-tenant.images.image" ( dict "imageRoot" .Values.image "global" .Values.global "root" $) }}
-          {{- if .Values.image.pullPolicy }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          image: {{ include "juicefs-tenant.images.image" ( dict "imageRoot" .Values.gateway.mount.image "global" .Values.global "root" $) }}
+          {{- if .Values.gateway.mount.image.pullPolicy }}
+          imagePullPolicy: {{ .Values.gateway.mount.image.pullPolicy }}
           {{- end }}
           command:
             - sh

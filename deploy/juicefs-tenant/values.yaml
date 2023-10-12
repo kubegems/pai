@@ -5,13 +5,6 @@ global:
   redisPassword: ""
   nodeSelector: {}
 
-image:
-  repository: kubegems/juicefs-mount
-  pullPolicy: IfNotPresent
-  # Overrides the image tag whose default is the chart appVersion.
-  tag: "ce-v1.0.4"
-  pullSecrets: []
-
 storageClass:
   reclaimPolicy: Delete
   annotations: {}
@@ -88,6 +81,12 @@ publicGateway:
   username: anonymous
   password: anonymous
 gateway:
+  mount:
+    image:
+      repository: kubegems/juicefs-mount
+      pullPolicy: IfNotPresent
+      # Overrides the image tag whose default is the chart appVersion.
+      tag: "ce-v1.1.0"
   image:
     repository: kubegems/juicefs-gateway
     pullPolicy: Always
