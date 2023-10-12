@@ -164,6 +164,10 @@ func (r *VolcanoJobProvider) updateJobStatusFromJob(
 	case batchv1alpha1.Failed, batchv1alpha1.Terminated, batchv1alpha1.Aborted:
 		job.Status.State.Phase = paiv1beta1.JobPhaseFailed
 		job.Status.State.FinishTimestamp = volcanoJob.Status.State.LastTransitionTime.DeepCopy()
+
+		// add failed pod reason
+		r.sumFailedPodReason(ctx, job)
+
 	case batchv1alpha1.Completed:
 		job.Status.State.FinishTimestamp = volcanoJob.Status.State.LastTransitionTime.DeepCopy()
 		job.Status.State.Phase = paiv1beta1.JobPhaseCompleted
@@ -176,6 +180,36 @@ func (r *VolcanoJobProvider) updateJobStatusFromJob(
 		job.Status.State.Phase = paiv1beta1.JobPhase(volcanoJob.Status.State.Phase)
 	}
 	return nil
+}
+
+func (r *VolcanoJobProvider) sumFailedPodReason(ctx context.Context, job *paiv1beta1.Job) {
+	podlist := &v1.PodList{}
+	r.Client.List(ctx, podlist, client.InNamespace(job.Namespace), client.MatchingLabels{
+		pai.LabelJobName: job.Name,
+	})
+	reasons := make(map[string]int)
+	for _, pod := range podlist.Items {
+		if pod.Status.Phase != v1.PodFailed {
+			continue
+		}
+		for _, container := range pod.Status.ContainerStatuses {
+			if terminated := container.State.Terminated; terminated != nil {
+				if terminated.Reason != "" {
+					reasons[terminated.Reason]++
+				}
+			}
+		}
+	}
+	if len(reasons) == 0 {
+		return
+	}
+	mainReason := ""
+	for reason, count := range reasons {
+		if count > reasons[mainReason] {
+			mainReason = reason
+		}
+	}
+	job.Status.Message = mainReason
 }
 
 func (r *VolcanoJobProvider) SyncJob(ctx context.Context, job *paiv1beta1.Job) error {
