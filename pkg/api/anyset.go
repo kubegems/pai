@@ -193,8 +193,8 @@ func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request, kind s
 	shared := false
 	if tenant == "" {
 		shared = true
-		tenant = request.Query(req, "source", "")
 	}
+	source := request.Query(req, "source", "")
 	excludeSources := request.Query(req, "exclude-sources", []string{})
 	localShared := request.Query(req, "local-shared-only", false)
 	if shared && localShared {
@@ -212,6 +212,7 @@ func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request, kind s
 			Selector:       labelssel,
 			Shared:         shared,
 			ExcludeSources: excludeSources,
+			Source:         source,
 		})
 	if err != nil {
 		response.Error(resp, err)

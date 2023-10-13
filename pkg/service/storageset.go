@@ -205,6 +205,7 @@ type ListOptions struct {
 	Selector       labels.Selector
 	Shared         bool
 	ExcludeSources []string
+	Source         string
 }
 
 func (m *CoreService) ListStorageSet(
@@ -226,6 +227,9 @@ func (m *CoreService) ListStorageSet(
 	}
 	if tenant != "" {
 		addedLabels[pai.LabelTenant] = tenant
+	}
+	if options.Source != "" {
+		addedLabels[pai.LabelStorageSetsource] = options.Source
 	}
 	selector, err := addToSelector(options.Selector, addedLabels)
 	if err != nil {

@@ -63,6 +63,8 @@ func (p *IngressNetworkProvider) RemoveJobNetwork(ctx context.Context, job *paiv
 	return nil
 }
 
+var defaultPathType = networkingv1.PathTypeImplementationSpecific
+
 // nolint: funlen,gocognit
 func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1beta1.Job) error {
 	baseoptions := GetBaseIngressSetting(p.Options)
@@ -105,12 +107,9 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 			return err
 		}
 		// ingress
-		ingresshost := IngressHost("im", job.Name, baseoptions.BaseHost)
-		if job.Labels != nil && job.Labels[pai.LabelJobKind] == pai.JobKindInference {
-			ingresshost = IngressHost("inf", job.Name, baseoptions.BaseHost)
-		}
 		ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: roleitemname, Namespace: job.Namespace}}
 		if _, err = controllerutil.CreateOrUpdate(ctx, p.Client, ingress, func() error {
+			var portsStatus []paiv1beta1.JobRolPortStatus
 			pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
 				"nginx.ingress.kubernetes.io/proxy-body-size": "0",
 			})
@@ -122,46 +121,49 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 			if baseoptions.IngressClassName != "" {
 				ingress.Spec.IngressClassName = pointer.String(baseoptions.IngressClassName)
 			}
-			if len(ingress.Spec.Rules) == 0 {
-				ingress.Spec.Rules = []networkingv1.IngressRule{{}}
-			}
-			if rule0 := ingress.Spec.Rules[0]; rule0.Host != "" {
-				ingresshost = rule0.Host
-			}
-			ingress.Spec.Rules[0].Host = ingresshost
-			if baseoptions.TLSSecretName != "" {
-				ingress.Spec.TLS = []networkingv1.IngressTLS{{
-					SecretName: baseoptions.TLSSecretName,
-					Hosts:      []string{ingresshost},
-				}}
-			}
-			ingress.Spec.Rules[0].IngressRuleValue = networkingv1.IngressRuleValue{HTTP: &networkingv1.HTTPIngressRuleValue{
-				Paths: func() []networkingv1.HTTPIngressPath {
-					paths := make([]networkingv1.HTTPIngressPath, len(role.Ports))
-					var portsStatus []paiv1beta1.JobRolPortStatus
-					for i, port := range role.Ports {
-						paths[i] = networkingv1.HTTPIngressPath{
-							Path:     "/",
-							PathType: func() *networkingv1.PathType { t := networkingv1.PathTypeImplementationSpecific; return &t }(),
-							Backend: networkingv1.IngressBackend{
-								Service: &networkingv1.IngressServiceBackend{
-									Name: roleitemname, Port: networkingv1.ServiceBackendPort{Name: port.Name},
-								},
-							},
-						}
-						portsStatus = append(portsStatus, paiv1beta1.JobRolPortStatus{
-							Name: port.Name,
-							Port: port.Port,
-							Access: &paiv1beta1.JobSpecPortAccess{
-								Type: paiv1beta1.JobAccessType(strings.ToUpper(baseoptions.Schema())),
-								Host: baseoptions.URL(ingresshost),
-							},
-						})
+			for i, port := range role.Ports {
+				if len(ingress.Spec.Rules) <= i {
+					ingress.Spec.Rules = append(ingress.Spec.Rules, networkingv1.IngressRule{})
+				}
+				if ingress.Spec.Rules[i].Host == "" {
+					ingresshost := IngressHost("im", job.Name, baseoptions.BaseHost)
+					if job.Labels != nil && job.Labels[pai.LabelJobKind] == pai.JobKindInference {
+						ingresshost = IngressHost("inf", job.Name, baseoptions.BaseHost)
 					}
-					GetOrCreateRoleStatus(job, role.Name).Ports = portsStatus
-					return paths
-				}(),
-			}}
+					ingress.Spec.Rules[i].Host = ingresshost
+				}
+				ingress.Spec.Rules[i].IngressRuleValue = networkingv1.IngressRuleValue{HTTP: &networkingv1.HTTPIngressRuleValue{
+					Paths: []networkingv1.HTTPIngressPath{{
+						Path:     "/",
+						PathType: &defaultPathType,
+						Backend: networkingv1.IngressBackend{
+							Service: &networkingv1.IngressServiceBackend{
+								Name: roleitemname, Port: networkingv1.ServiceBackendPort{Name: port.Name},
+							},
+						},
+					}},
+				}}
+				portsStatus = append(portsStatus, paiv1beta1.JobRolPortStatus{
+					Name: port.Name,
+					Port: port.Port,
+					Access: &paiv1beta1.JobSpecPortAccess{
+						Type: paiv1beta1.JobAccessType(strings.ToUpper(baseoptions.Schema())),
+						Host: baseoptions.URL(ingress.Spec.Rules[i].Host),
+					},
+				})
+			}
+			if baseoptions.TLSSecretName != "" {
+				hosts := []string{}
+				for _, rule := range ingress.Spec.Rules {
+					hosts = append(hosts, rule.Host)
+				}
+				if len(ingress.Spec.TLS) == 0 {
+					ingress.Spec.TLS = []networkingv1.IngressTLS{{}}
+				}
+				ingress.Spec.TLS[0].SecretName = baseoptions.TLSSecretName
+				ingress.Spec.TLS[0].Hosts = hosts
+			}
+			GetOrCreateRoleStatus(job, role.Name).Ports = portsStatus
 			return nil
 		}); err != nil {
 			return err

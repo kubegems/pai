@@ -37,10 +37,11 @@ const MountOutPutPath = "/mnt/output"
 
 type Job struct {
 	Base   `json:",inline"`
-	Region string    `json:"region"  validate:"required"`
-	Tenant string    `json:"tenant"  validate:"required"`
-	Config JobConfig `json:"config"`
-	Status JobStatus `json:"status"`
+	Region string          `json:"region"  validate:"required"`
+	Tenant string          `json:"tenant"  validate:"required"`
+	Config JobConfig       `json:"config"`
+	Raw    *paiv1beta1.Job `json:"raw"`
+	Status JobStatus       `json:"status"`
 }
 
 func (j Job) ObjectName() string {
@@ -154,6 +155,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 }
 
 func (j *Job) From(paijob *paiv1beta1.Job) {
+	j.Raw = paijob.DeepCopy()
 	j.Base.From(paijob)
 	if paijob.Labels != nil {
 		if tenant := paijob.Labels[pai.LabelTenant]; tenant != "" {
