@@ -27,8 +27,14 @@ const (
 	LabelFeatureCPUModelName         = "feature.node.pai.kubegems.io/cpu-model.name"
 	AnnotationFeatureCPUModelNameRaw = "feature.node.pai.kubegems.io/cpu-model.raw-name"
 
+	LabelStorageSetKind          = "pai.kubegems.io/storageset-kind"
+	LabelStorageSetKindDataSet   = "dataset"
+	LabelStorageSetKindModelSet  = "modelset"
+	LabelStorageSetKindOutput    = "output"
+	LabelStorageSetKindWorkspace = "workspace"
+	LabelStorageSetKindCodeSet   = "codeset"
+
 	LabelTenant           = "pai.kubegems.io/tenant"
-	LabelStorageSetKind   = "pai.kubegems.io/storageset-kind"
 	LabelStorageSetsource = "pai.kubegems.io/storageset-source"
 	LabelJobName          = "pai.kubegems.io/job-name"
 	LabelRoleName         = "pai.kubegems.io/role-name"

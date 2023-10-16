@@ -84,6 +84,8 @@ const (
 
 type StorageDownloaderConfig map[string]string
 
+const StorageDownloaderConfigPaused = "paused"
+
 type StorageDownloaderState struct {
 	StorageDownloader   `json:",inline"`
 	Message             string       `json:"message,omitempty"`

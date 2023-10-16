@@ -119,6 +119,14 @@ func (a *API) RegisterRoute(r *route.Group) {
 		route.QueryParameter("size", "page size").Optional(),
 		route.QueryParameter("sort", "sort by field").Optional(),
 		route.QueryParameter("order", "sort order").Optional(),
+		route.QueryParameter("search", "search by name").Optional(),
+	}
+	sharedParams := []route.Param{
+		route.QueryParameter("source", "filter by source").Optional(),
+		route.QueryParameter("tenant", "filter by tenant").Optional(),
+		route.QueryParameter("creator", "filter by creator").Optional(),
+		route.QueryParameter("label-selector", "filter by label selector").Optional(),
+		route.QueryParameter("exclude-sources", "filter out sources, eg. =a,b,c").Optional(),
 	}
 	r.AddSubGroup(
 		route.NewGroup("/images-selectors").Tag("Public Image").AddRoutes(
@@ -287,15 +295,8 @@ func (a *API) RegisterRoute(r *route.Group) {
 					AddRoutes(
 						route.GET("").Doc("list datasets").To(a.ListPublicDataSets).
 							Parameters(pagesParams...).
-							Response([]DataSet{}).
-							Parameters(
-								route.QueryParameter("search", "search dataset by name").Optional(),
-								route.QueryParameter("source", "search dataset by source").Optional(),
-								route.QueryParameter("creator", "search dataset by creator").Optional(),
-								route.QueryParameter("label-selector", "filter by label selector").Optional(),
-								route.QueryParameter("local-shared-only", "filter local shared sources").Optional(),
-								route.QueryParameter("exclude-sources", "exclude sources, eg. =a,b,c").Optional(),
-							),
+							Parameters(sharedParams...).
+							Response([]DataSet{}),
 						route.GET("/{dataset}").Doc("get dataset").
 							To(a.GetRegionDataSet).
 							Response(DataSet{}).
@@ -306,11 +307,8 @@ func (a *API) RegisterRoute(r *route.Group) {
 				route.NewGroup("/modelsets").Tag("Region Public Modelset").AddRoutes(
 					route.GET("").Doc("list modelsets").To(a.ListPublicModelSets).
 						Parameters(pagesParams...).
-						Response([]ModelSet{}).
-						Parameters(
-							route.QueryParameter("search", "search modelset by name").Optional(),
-							route.QueryParameter("label-selector", "filter by label selector").Optional(),
-						),
+						Parameters(sharedParams...).
+						Response([]ModelSet{}),
 					route.GET("/{modelset}").Doc("get modelset").
 						To(a.GetPublicModelSet).
 						Response(ModelSet{}).
@@ -617,6 +615,20 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.DELETE("/{name}").Doc("delete visualconfig").
 							To(a.DeleteVisualConfig).
 							Response(VisualConfig{}),
+					),
+				route.NewGroup("/storageset-jobs").Tag("StorageSetJob").
+					AddRoutes(
+						route.GET("").Doc("list storageset-jobs").
+							To(a.ListStorageSetJobs).
+							Parameters(pagesParams...).
+							Response([]StorageSetJob{}),
+						route.POST("/{name}*:{action}").Doc("storageset-job control").
+							To(a.ControlStorageSetJob).
+							Parameters(
+								route.PathParameter("name", "storageset-job name"),
+								route.PathParameter("action", "storageset-job action").In("restart", "stop"),
+								route.BodyParameter("body", StorageSetJobCommand{}),
+							),
 					),
 			),
 		route.NewGroup("/tenants").Tag("Tenants").

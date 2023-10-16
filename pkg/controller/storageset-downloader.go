@@ -55,7 +55,7 @@ func (r *StorageSetReconciler) UpdateByJobPodStatucChanges() predicate.Predicate
 func (r *StorageSetReconciler) SyncDownloaders(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
 	for i := range storageSet.Spec.Downloaders {
 		downloader := &storageSet.Spec.Downloaders[i]
-		state := r.getState(downloader.Name, &storageSet.Status)
+		state := GetStorageSetDownloaderState(downloader.Name, &storageSet.Status)
 
 		if err := r.SyncDownloader(ctx, storageSet, downloader, state); err != nil {
 			state.Message = err.Error()
@@ -65,7 +65,7 @@ func (r *StorageSetReconciler) SyncDownloaders(ctx context.Context, storageSet *
 	return nil
 }
 
-func (r *StorageSetReconciler) getState(
+func GetStorageSetDownloaderState(
 	name string, status *paiv1beta1.StorageSetStatus,
 ) *paiv1beta1.StorageDownloaderState {
 	for i := range status.DownloaderStates {
@@ -86,6 +86,23 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 ) error {
 	podName, podNamespace := GenerateDownloaderPodName(storageSet.Name, downloader), storageSet.Namespace
 	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: podName, Namespace: podNamespace}}
+
+	// skip if paused
+	if paused := tryKeys(downloader.Config, paiv1beta1.StorageDownloaderConfigPaused); paused == "true" {
+		state.Message = "paused"
+		now := metav1.Now()
+		if state.StartTimestamp.IsZero() {
+			state.StartTimestamp = &now
+		}
+		// remove pod if exists
+		if err := client.IgnoreNotFound(r.Client.Delete(ctx, pod)); err != nil {
+			return err
+		}
+		if state.CompletionTimestamp == nil {
+			state.CompletionTimestamp = &now
+		}
+	}
+
 	// job config changed, delete job and recreate
 	// nolint: nestif
 	if state.StartTimestamp.IsZero() || !reflect.DeepEqual(downloader.Config, state.Config) {
@@ -167,14 +184,21 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 	case paiv1beta1.StorageDownloaderKindHuggingFace:
 		c.Image = tryKeysDef(r.images.HuggingFace, downloader.Config, "image", "docker")
 		c.Command = nil // use default entrypoint
-		c.Args = []string{
-			"-t", tryKeysDef("dataset", downloader.Config, "type", "repo-type"),
-			tryKeys(downloader.Config, "name"),
+		kind := tryKeys(downloader.Config, "type", "repo-type")
+		if kind == "" && storageSet.Labels != nil {
+			switch val := storageSet.Labels[pai.LabelStorageSetKind]; val {
+			case pai.LabelStorageSetKindModelSet:
+				kind = "model"
+			case pai.LabelStorageSetKindDataSet:
+				kind = "dataset"
+			}
 		}
+		c.Args = []string{"-t", kind, tryKeys(downloader.Config, "name")}
 	case paiv1beta1.StorageDownloaderKindModelx:
 		c.Image = tryKeysDef(r.images.Modelx, downloader.Config, "image", "docker")
 		c.Command = []string{
 			tryKeysDef("modelx", downloader.Config, "command", "cmd", "shell"),
+			"pull",
 		}
 		name := tryKeys(downloader.Config, "name", "url")
 		token := tryKeys(downloader.Config, "token")

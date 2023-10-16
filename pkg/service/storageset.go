@@ -37,10 +37,10 @@ import (
 type StorageSetKind string
 
 const (
-	StorageSetKindDataset   StorageSetKind = "dataset"
-	StorageSetKindModelset  StorageSetKind = "modelset"
-	StorageSetKindWorkspace StorageSetKind = "workspace"
-	StorageSetKindCodeset   StorageSetKind = "codeset"
+	StorageSetKindDataset   StorageSetKind = pai.LabelStorageSetKindDataSet
+	StorageSetKindModelset  StorageSetKind = pai.LabelStorageSetKindModelSet
+	StorageSetKindWorkspace StorageSetKind = pai.LabelStorageSetKindWorkspace
+	StorageSetKindCodeset   StorageSetKind = pai.LabelStorageSetKindCodeSet
 	StorageSetKindOutput    StorageSetKind = "output"
 )
 
@@ -66,21 +66,10 @@ type Downloders []paiv1beta1.StorageDownloaderState
 func (d Downloders) ToDownloadersSpec(kind StorageSetKind) []paiv1beta1.StorageDownloader {
 	downloaders := make([]paiv1beta1.StorageDownloader, len(d))
 	for i, downloader := range d {
-		cfg := downloader.Config.DeepCopy()
-		if downloader.Kind == paiv1beta1.StorageDownloaderKindHuggingFace {
-			switch kind {
-			case StorageSetKindDataset:
-				cfg["type"] = "dataset"
-			case StorageSetKindModelset:
-				cfg["type"] = "model"
-			case StorageSetKindWorkspace:
-				cfg["type"] = "space" // huggingface workspace is called space
-			}
-		}
 		downloaders[i] = paiv1beta1.StorageDownloader{
 			Name:   downloader.Name,
 			Kind:   downloader.Kind,
-			Config: paiv1beta1.StorageDownloaderConfig(cfg),
+			Config: paiv1beta1.StorageDownloaderConfig(downloader.Config.DeepCopy()),
 		}
 	}
 	return downloaders
@@ -203,13 +192,14 @@ type StorageSetConfig map[string]string
 
 type ListOptions struct {
 	Selector       labels.Selector
+	Tenant         string
 	Shared         bool
 	ExcludeSources []string
 	Source         string
 }
 
 func (m *CoreService) ListStorageSet(
-	ctx context.Context, region string, tenant string, kind StorageSetKind, options ListOptions,
+	ctx context.Context, region string, kind StorageSetKind, options ListOptions,
 ) ([]StorageSet, error) {
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
@@ -225,8 +215,8 @@ func (m *CoreService) ListStorageSet(
 	if options.Shared {
 		addedLabels[pai.LabelShared] = "true"
 	}
-	if tenant != "" {
-		addedLabels[pai.LabelTenant] = tenant
+	if options.Tenant != "" {
+		addedLabels[pai.LabelTenant] = options.Tenant
 	}
 	if options.Source != "" {
 		addedLabels[pai.LabelStorageSetsource] = options.Source
@@ -236,7 +226,7 @@ func (m *CoreService) ListStorageSet(
 		return nil, err
 	}
 	if len(options.ExcludeSources) > 0 {
-		ex, err := labels.NewRequirement(pai.LabelTenant, selection.NotIn, options.ExcludeSources)
+		ex, err := labels.NewRequirement(pai.LabelStorageSetsource, selection.NotIn, options.ExcludeSources)
 		if err != nil {
 			return nil, err
 		}
@@ -250,7 +240,7 @@ func (m *CoreService) ListStorageSet(
 	}
 	list := []StorageSet{}
 	for _, ss := range sslist.Items {
-		s := StorageSet{Region: region, Tenant: tenant}
+		s := StorageSet{Region: region, Tenant: options.Tenant}
 		s.From(&ss)
 		list = append(list, s)
 	}

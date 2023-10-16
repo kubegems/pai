@@ -174,7 +174,8 @@ func (a *API) DeleteOutput(resp http.ResponseWriter, req *http.Request) {
 // make sure the name is unique before share.
 
 func (a *API) ListPublicStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
-	a.ListStorageSet(resp, req, kind)
+	tenant := request.Query(req, "tenant", "")
+	a.listStorageSet(resp, req, tenant, true, kind)
 }
 
 func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
@@ -189,17 +190,15 @@ func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request, k
 }
 
 func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
-	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
-	shared := false
-	if tenant == "" {
-		shared = true
-	}
+	a.listStorageSet(resp, req, request.Path(req, "tenant", ""), false, kind)
+}
+
+func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request,
+	tenant string, shared bool, kind service.StorageSetKind,
+) {
+	region := request.Path(req, "region", "")
 	source := request.Query(req, "source", "")
 	excludeSources := request.Query(req, "exclude-sources", []string{})
-	localShared := request.Query(req, "local-shared-only", false)
-	if shared && localShared {
-		excludeSources = append(excludeSources, "modelx", "huggingface")
-	}
 	labelSelector := request.Query(req, "label-selector", labels.Everything().String())
 	creator := request.Query(req, "creator", "")
 	labelssel, err := labels.Parse(labelSelector)
@@ -207,12 +206,13 @@ func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request, kind s
 		response.Error(resp, err)
 		return
 	}
-	list, err := a.service.ListStorageSet(req.Context(), region, tenant, kind,
+	list, err := a.service.ListStorageSet(req.Context(), region, kind,
 		service.ListOptions{
 			Selector:       labelssel,
 			Shared:         shared,
 			ExcludeSources: excludeSources,
 			Source:         source,
+			Tenant:         tenant,
 		})
 	if err != nil {
 		response.Error(resp, err)
