@@ -1,7 +1,6 @@
 package api
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -49,27 +48,12 @@ type StorageSetJobCommand struct {
 
 func (a *API) ControlStorageSetJob(resp http.ResponseWriter, req *http.Request) {
 	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
-	name := request.Path(req, "name", "")
-
-	kind := string(service.StorageSetKindDataset)
-	if index := strings.Index(name, "/"); index >= 0 {
-		kind, name = name[:index], name[index+1:]
-	}
-
+	fullname := request.Path(req, "fullname", "")
 	action := request.Path(req, "action", "")
-	splits := strings.SplitN(name, service.NameJobNameSeparator, 2)
-	if len(splits) != 2 {
-		response.Error(resp, response.NewStatusError(http.StatusBadRequest, fmt.Errorf("invalid name %s", name)))
-		return
-	}
-	storageSetName, jobName := splits[0], splits[1]
 	ctx := req.Context()
-
 	err := a.service.ControlStorageSetDownloader(ctx, region, tenant, service.StorageSetDownloaderCmd{
-		StorageSetName: storageSetName,
-		DownloaderName: jobName,
-		Kind:           service.StorageSetKind(kind),
-		Action:         service.StorageSetDownloaderCmdAction(action),
+		FullName: fullname,
+		Action:   service.StorageSetDownloaderCmdAction(action),
 	})
 	if err != nil {
 		response.Error(resp, err)

@@ -53,7 +53,9 @@ func (r *StorageSetReconciler) UpdateByJobPodStatucChanges() predicate.Predicate
 }
 
 func (r *StorageSetReconciler) SyncDownloaders(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
+	exists := make(map[string]bool)
 	for i := range storageSet.Spec.Downloaders {
+		exists[storageSet.Spec.Downloaders[i].Name] = true
 		downloader := &storageSet.Spec.Downloaders[i]
 		state := GetStorageSetDownloaderState(downloader.Name, &storageSet.Status)
 
@@ -62,6 +64,14 @@ func (r *StorageSetReconciler) SyncDownloaders(ctx context.Context, storageSet *
 			return err
 		}
 	}
+	// remove downloader states not exists in spec
+	newstates := make([]paiv1beta1.StorageDownloaderState, 0, len(storageSet.Status.DownloaderStates))
+	for i := range storageSet.Status.DownloaderStates {
+		if exists[storageSet.Status.DownloaderStates[i].Name] {
+			newstates = append(newstates, storageSet.Status.DownloaderStates[i])
+		}
+	}
+	storageSet.Status.DownloaderStates = newstates
 	return nil
 }
 
@@ -87,8 +97,8 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 	podName, podNamespace := GenerateDownloaderPodName(storageSet.Name, downloader), storageSet.Namespace
 	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: podName, Namespace: podNamespace}}
 
-	// skip if paused
-	if paused := tryKeys(downloader.Config, paiv1beta1.StorageDownloaderConfigPaused); paused == "true" {
+	// skip if paused or downloader removed
+	if downloader == nil && tryKeys(downloader.Config, paiv1beta1.StorageDownloaderConfigPaused) == "true" {
 		state.Message = "paused"
 		now := metav1.Now()
 		if state.StartTimestamp.IsZero() {
@@ -195,21 +205,20 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		}
 		c.Args = []string{"-t", kind, tryKeys(downloader.Config, "name")}
 	case paiv1beta1.StorageDownloaderKindModelx:
+		modelxurl := tryKeys(downloader.Config, "name", "url")
+		// add https:// prefix if no scheme provided
+		if !strings.Contains(modelxurl, "://") {
+			modelxurl = "https://" + modelxurl
+		}
+		if token := tryKeys(downloader.Config, "token"); token != "" {
+			modelxurl = fmt.Sprintf("%s?token=%s", modelxurl, token)
+		}
 		c.Image = tryKeysDef(r.images.Modelx, downloader.Config, "image", "docker")
 		c.Command = []string{
 			tryKeysDef("modelx", downloader.Config, "command", "cmd", "shell"),
-			"pull",
 		}
-		name := tryKeys(downloader.Config, "name", "url")
-		token := tryKeys(downloader.Config, "token")
-		// add https:// prefix if no scheme provided
-		if !strings.Contains(name, "://") {
-			name = "https://" + name
-		}
-		if token != "" {
-			name = fmt.Sprintf("%s?token=%s", name, token)
-		}
-		c.Args = []string{name, "."}
+		c.Args = []string{tryKeysDef("pull", downloader.Config, "action"), modelxurl, "."}
+
 	default:
 		return fmt.Errorf("unknown downloader kind: %s", downloader.Kind)
 	}

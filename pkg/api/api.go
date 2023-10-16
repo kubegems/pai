@@ -622,13 +622,18 @@ func (a *API) RegisterRoute(r *route.Group) {
 							To(a.ListStorageSetJobs).
 							Parameters(pagesParams...).
 							Response([]StorageSetJob{}),
-						route.POST("/{name}*:{action}").Doc("storageset-job control").
+						// {kind}/{name}@{download-name}:{action}
+						route.POST("/{fullname}*:{action}").Doc("storageset-job control").
 							To(a.ControlStorageSetJob).
 							Parameters(
 								route.PathParameter("name", "storageset-job name"),
 								route.PathParameter("action", "storageset-job action").In("restart", "stop"),
 								route.BodyParameter("body", StorageSetJobCommand{}),
 							),
+						route.PUT("/{kind}/{name}*").Doc("add storageset jobs").
+							To(a.ApplyStorageSetDownloader).
+							Parameters(
+								route.PathParameter("modelset", "modelset name")),
 					),
 			),
 		route.NewGroup("/tenants").Tag("Tenants").

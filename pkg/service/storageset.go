@@ -25,7 +25,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
-	"k8s.io/apimachinery/pkg/types"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -290,27 +289,7 @@ func (m *CoreService) ApplyStorageSet(ctx context.Context, ss *StorageSet) error
 	if err := staticCheckStorageSet(ss); err != nil {
 		return err
 	}
-	if err := makeSureVirtualTenant(ctx, m, ss.Region, ss.Tenant); err != nil {
-		return err
-	}
 	return applyPaiStorageSet(ctx, m, ss)
-}
-
-func (m *CoreService) RefreshStorageSetDownloaders(ctx context.Context, ss *StorageSet) error {
-	cli, err := m.c.ClientOf(ss.Region)
-	if err != nil {
-		return err
-	}
-	storageset := &paiv1beta1.StorageSet{ObjectMeta: metav1.ObjectMeta{
-		Name:      ss.ObjectName(),
-		Namespace: m.options.Namespace,
-	}}
-	// clean downloaderStates
-	patch := client.RawPatch(
-		types.MergePatchType,
-		[]byte(`{"status":{"downloaderStates":null}}`),
-	)
-	return cli.Status().Patch(ctx, storageset, patch)
 }
 
 func (m *CoreService) DeleteStorageSet(ctx context.Context, ss *StorageSet) error {
@@ -376,17 +355,4 @@ func removePaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) er
 
 func GenerateStorageSetName(kind, tenant, name string) string {
 	return EncodeToK8sName(fmt.Sprintf("%s-%s-%s", kind, tenant, name))
-}
-
-// make sure virtual tenant exists on region,we need tenant cr to set up storage gateway
-func makeSureVirtualTenant(ctx context.Context, m *CoreService, region, tenant string) error {
-	for _, vt := range []string{
-		"huggingface",
-		"modelx",
-	} {
-		if vt == tenant {
-			return m.CheckSyncRegionVirtualTenant(ctx, region, tenant)
-		}
-	}
-	return nil
 }

@@ -18,12 +18,14 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
 	"k8s.io/apimachinery/pkg/labels"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
+	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/service"
 )
 
@@ -252,11 +254,45 @@ func (a *API) ReCacheStorageSet(resp http.ResponseWriter, req *http.Request, kin
 		request.Path(req, "tenant", ""), request.Path(req, string(kind), "")
 	ss := &service.StorageSet{}
 	ss.Region, ss.Tenant, ss.Name, ss.Kind = region, tenant, name, kind
-	if err := a.service.RefreshStorageSetDownloaders(req.Context(), ss); err != nil {
+	if err := a.service.RefreshStorageSetDownloaders(req.Context(), region, tenant, name, string(kind)); err != nil {
 		response.Error(resp, err)
 		return
 	}
 	response.OK(resp, "ok")
+}
+
+func (a *API) ApplyStorageSetDownloader(resp http.ResponseWriter, req *http.Request) {
+	kind := service.StorageSetKind(request.Path(req, "kind", ""))
+	region, tenant, ssname := request.Path(req, "region", ""),
+		request.Path(req, "tenant", ""), request.Path(req, "name", "")
+	pushmodelx := &paiv1beta1.StorageDownloader{}
+	if err := request.Body(req, pushmodelx); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	if downloaderName := request.Path(req, "job", ""); downloaderName != "" {
+		pushmodelx.Name = downloaderName
+	}
+	if pushmodelx.Name == "" {
+		response.BadRequest(resp, "name is required")
+		return
+	}
+	if pushmodelx.Kind == "" {
+		response.BadRequest(resp, "kind is required")
+		return
+	}
+	if err := a.service.ApplyStorageSetDownloader(req.Context(), region, tenant, service.Downloader{
+		StorageDownloader: *pushmodelx,
+		StorageSetName:    ssname,
+		StorageSetKind:    kind,
+	}); err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, "ok")
+}
+
+func (a *API) DeleteStorageSetDownloader(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
 }
 
 func (a *API) DeleteStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
@@ -288,6 +324,11 @@ func (a *API) ApplyStorageSet(resp http.ResponseWriter, req *http.Request, kind 
 	if name != "" {
 		ss.Name = name
 	}
+	// check storage set name
+	if !validateStoragesetName(ss.Name) {
+		response.BadRequest(resp, fmt.Sprintf("invalid name %s", ss.Name))
+		return
+	}
 	ss.Region, ss.Tenant, ss.Kind = region, tenant, kind
 	SetCreatorFromContext(req.Context(), ss)
 	if err := a.service.ApplyStorageSet(req.Context(), ss); err != nil {
@@ -295,4 +336,10 @@ func (a *API) ApplyStorageSet(resp http.ResponseWriter, req *http.Request, kind 
 		return
 	}
 	response.OK(resp, ss)
+}
+
+var storagesetRegexp = regexp.MustCompile(`^[A-z0-9]([A-z0-9/\-_]*[A-z0-9])?$`)
+
+func validateStoragesetName(name string) bool {
+	return storagesetRegexp.MatchString(name)
 }

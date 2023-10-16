@@ -3,9 +3,13 @@ package service
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"strings"
 
 	"golang.org/x/exp/maps"
+	"golang.org/x/exp/slices"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"kubegems.io/library/rest/response"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -29,18 +33,17 @@ const (
 )
 
 type Downloader struct {
-	Name                string                             `json:"name,omitempty"`
-	StorageSetName      string                             `json:"storageSetName"`
-	JobName             string                             `json:"jobName"`
-	Kind                paiv1beta1.StorageDownloaderKind   `json:"kind,omitempty"`
-	Config              paiv1beta1.StorageDownloaderConfig `json:"config,omitempty"`
-	Tenant              string                             `json:"tenant"`
-	Creator             string                             `json:"creator"`
-	Message             string                             `json:"message,omitempty"`
-	CreateTimestamp     metav1.Time                        `json:"createTimestamp,omitempty"`
-	StartTimestamp      *metav1.Time                       `json:"startTimestamp,omitempty"`
-	CompletionTimestamp *metav1.Time                       `json:"completionTimestamp,omitempty"`
-	Phase               string                             `json:"phase,omitempty"`
+	paiv1beta1.StorageDownloader `json:",inline"`
+	StorageSetName               string         `json:"storageSetName"`
+	StorageSetKind               StorageSetKind `json:"storageSetKind"`
+	FullName                     string         `json:"fullName"`
+	Tenant                       string         `json:"tenant"`
+	Creator                      string         `json:"creator"`
+	Message                      string         `json:"message,omitempty"`
+	CreateTimestamp              metav1.Time    `json:"createTimestamp,omitempty"`
+	StartTimestamp               *metav1.Time   `json:"startTimestamp,omitempty"`
+	CompletionTimestamp          *metav1.Time   `json:"completionTimestamp,omitempty"`
+	Phase                        string         `json:"phase,omitempty"`
 }
 
 func (m *CoreService) ListStorageSetDownloaders(ctx context.Context, region string,
@@ -83,14 +86,13 @@ func parseStorageSetDownloaders(ss *paiv1beta1.StorageSet, options ListDownloade
 			continue
 		}
 		downloaders[d.Name] = Downloader{
-			Name:            string(sset.Kind) + "/" + sset.Name + NameJobNameSeparator + d.Name,
-			StorageSetName:  sset.Name,
-			JobName:         d.Name,
-			Tenant:          sset.Tenant,
-			Kind:            kind,
-			Config:          d.Config,
-			CreateTimestamp: ss.CreationTimestamp,
-			Creator:         sset.Creator,
+			StorageDownloader: d,
+			StorageSetName:    sset.Name,
+			StorageSetKind:    sset.Kind,
+			FullName:          string(sset.Kind) + "/" + sset.Name + NameJobNameSeparator + d.Name,
+			Tenant:            sset.Tenant,
+			CreateTimestamp:   ss.CreationTimestamp,
+			Creator:           sset.Creator,
 		}
 	}
 	for _, s := range ss.Status.DownloaderStates {
@@ -124,44 +126,117 @@ const (
 )
 
 type StorageSetDownloaderCmd struct {
-	Kind           StorageSetKind                `json:"kind"`
-	StorageSetName string                        `json:"storageSetName"`
-	DownloaderName string                        `json:"downloaderName"`
-	Action         StorageSetDownloaderCmdAction `json:"action"`
+	FullName string                        `json:"fullName"`
+	Action   StorageSetDownloaderCmdAction `json:"action"`
+}
+
+func (m *CoreService) ApplyStorageSetDownloader(
+	ctx context.Context, region string, tenant string, downloader Downloader,
+) error {
+	return m.patchStorageSet(ctx, region, tenant, downloader.StorageSetName, string(downloader.StorageSetKind), false,
+		func(ss *paiv1beta1.StorageSet) error {
+			index := slices.IndexFunc(ss.Spec.Downloaders, func(val paiv1beta1.StorageDownloader) bool {
+				return val.Name == downloader.Name
+			})
+			if index < 0 {
+				// add downloader
+				ss.Spec.Downloaders = append(ss.Spec.Downloaders, paiv1beta1.StorageDownloader{
+					Name:   downloader.Name,
+					Kind:   downloader.Kind,
+					Config: downloader.Config,
+				})
+			} else {
+				// update downloader
+				ss.Spec.Downloaders[index].Kind = downloader.Kind
+				ss.Spec.Downloaders[index].Config = downloader.Config
+			}
+			return nil
+		},
+	)
+}
+
+func (m *CoreService) RemoveStorageSetDownloader(
+	ctx context.Context, region string, tenant string, downloader Downloader,
+) error {
+	return m.patchStorageSet(ctx, region, tenant, downloader.StorageSetName, string(downloader.StorageSetKind), false,
+		func(ss *paiv1beta1.StorageSet) error {
+			index := slices.IndexFunc(ss.Spec.Downloaders, func(val paiv1beta1.StorageDownloader) bool {
+				return val.Name == downloader.FullName
+			})
+			if index >= 0 {
+				// remove downloader
+				ss.Spec.Downloaders = append(ss.Spec.Downloaders[:index], ss.Spec.Downloaders[index+1:]...)
+			}
+			return nil
+		},
+	)
 }
 
 func (m *CoreService) ControlStorageSetDownloader(
 	ctx context.Context, region string, tenant string, cmd StorageSetDownloaderCmd,
 ) error {
+	sskind, fullname := string(StorageSetKindDataset), cmd.FullName
+	if index := strings.Index(fullname, "/"); index >= 0 {
+		sskind, fullname = fullname[:index], fullname[index+1:]
+	}
+	splits := strings.SplitN(fullname, NameJobNameSeparator, 2)
+	if len(splits) != 2 {
+		return response.NewStatusError(http.StatusBadRequest, fmt.Errorf("invalid name %s", fullname))
+	}
+	ssname, downname := splits[0], splits[1]
+	return m.patchStorageSet(ctx, region, tenant, ssname, string(sskind), false,
+		func(ss *paiv1beta1.StorageSet) error {
+			for i := range ss.Spec.Downloaders {
+				if ss.Spec.Downloaders[i].Name == downname {
+					switch cmd.Action {
+					case StorageSetDownloaderCmdActionRestart:
+						// reset status
+						state := controller.GetStorageSetDownloaderState(downname, &ss.Status)
+						state.StartTimestamp = nil
+						state.CompletionTimestamp = nil
+						state.Message = ""
+					case StorageSetDownloaderCmdActionStop:
+						// set paused
+						if ss.Spec.Downloaders[i].Config == nil {
+							ss.Spec.Downloaders[i].Config = map[string]string{}
+						}
+						ss.Spec.Downloaders[i].Config[paiv1beta1.StorageDownloaderConfigPaused] = "true"
+					}
+					return nil
+				}
+			}
+			return fmt.Errorf("downloader %s not found", downname)
+		},
+	)
+}
+
+func (m *CoreService) RefreshStorageSetDownloaders(ctx context.Context, region, tenant, name, sskind string) error {
+	return m.patchStorageSet(ctx, region, tenant, name, sskind, true, func(ss *paiv1beta1.StorageSet) error {
+		ss.Status.DownloaderStates = nil
+		return nil
+	})
+}
+
+func (m *CoreService) patchStorageSet(ctx context.Context, region, tenant, storageset, sskind string,
+	patchStatus bool,
+	fn func(ss *paiv1beta1.StorageSet) error,
+) error {
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return err
 	}
-	sset := StorageSet{Base: Base{Name: cmd.StorageSetName}, Tenant: tenant, Kind: cmd.Kind}
+	sset := StorageSet{Base: Base{Name: storageset}, Tenant: tenant, Kind: StorageSetKind(sskind)}
 	ss := &paiv1beta1.StorageSet{}
 	sset.To(ss, m.options.Namespace)
 	if err := cli.Get(ctx, client.ObjectKeyFromObject(ss), ss); err != nil {
 		return err
 	}
 	originss := ss.DeepCopy()
-	for i := range ss.Spec.Downloaders {
-		if ss.Spec.Downloaders[i].Name == cmd.DownloaderName {
-			switch cmd.Action {
-			case StorageSetDownloaderCmdActionRestart:
-				// reset status
-				state := controller.GetStorageSetDownloaderState(cmd.DownloaderName, &ss.Status)
-				state.StartTimestamp = nil
-				state.CompletionTimestamp = nil
-				state.Message = ""
-			case StorageSetDownloaderCmdActionStop:
-				// set paused
-				if ss.Spec.Downloaders[i].Config == nil {
-					ss.Spec.Downloaders[i].Config = map[string]string{}
-				}
-				ss.Spec.Downloaders[i].Config[paiv1beta1.StorageDownloaderConfigPaused] = "true"
-			}
-			return cli.Patch(ctx, ss, client.MergeFrom(originss))
-		}
+	if err := fn(ss); err != nil {
+		return err
 	}
-	return fmt.Errorf("downloader %s not found", cmd.DownloaderName)
+	if patchStatus {
+		return cli.Status().Patch(ctx, ss, client.MergeFrom(originss))
+	}
+	return cli.Patch(ctx, ss, client.MergeFrom(originss))
 }
