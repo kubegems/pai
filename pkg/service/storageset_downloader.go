@@ -3,13 +3,14 @@ package service
 import (
 	"context"
 	"fmt"
-	"net/http"
-	"strings"
+	"reflect"
 
 	"golang.org/x/exp/maps"
 	"golang.org/x/exp/slices"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"kubegems.io/library/rest/response"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/selection"
+	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -20,9 +21,11 @@ const (
 )
 
 type ListDownloaderOptions struct {
-	StorageSetName string
-	Kind           string
-	Tenant         string
+	StorageSetName  string
+	StorageSetKinds []string
+	ExcludeKinds    []string
+	Tenant          string
+	Region          string
 }
 
 const (
@@ -38,6 +41,7 @@ type Downloader struct {
 	StorageSetKind               StorageSetKind `json:"storageSetKind"`
 	FullName                     string         `json:"fullName"`
 	Tenant                       string         `json:"tenant"`
+	Region                       string         `json:"region"`
 	Creator                      string         `json:"creator"`
 	Message                      string         `json:"message,omitempty"`
 	CreateTimestamp              metav1.Time    `json:"createTimestamp,omitempty"`
@@ -63,7 +67,19 @@ func (m *CoreService) ListStorageSetDownloaders(ctx context.Context, region stri
 		return parseStorageSetDownloaders(ss, opts), nil
 	}
 	sslist := &paiv1beta1.StorageSetList{}
-	if err := cli.List(ctx, sslist, client.InNamespace(m.options.Namespace)); err != nil {
+	labelSel := labels.NewSelector()
+
+	if len(opts.StorageSetKinds) != 0 {
+		req, err := labels.NewRequirement(pai.LabelStorageSetKind, selection.In, opts.StorageSetKinds)
+		if err != nil {
+			return nil, err
+		}
+		labelSel = labelSel.Add(*req)
+	}
+
+	if err := cli.List(ctx, sslist,
+		client.InNamespace(m.options.Namespace),
+		client.MatchingLabelsSelector{Selector: labelSel}); err != nil {
 		return nil, err
 	}
 	list := []Downloader{}
@@ -81,8 +97,7 @@ func parseStorageSetDownloaders(ss *paiv1beta1.StorageSet, options ListDownloade
 	}
 	downloaders := map[string]Downloader{}
 	for _, d := range ss.Spec.Downloaders {
-		kind := d.Kind
-		if options.Kind != "" && options.Kind != string(kind) {
+		if slices.Contains(options.ExcludeKinds, string(d.Kind)) {
 			continue
 		}
 		downloaders[d.Name] = Downloader{
@@ -91,6 +106,7 @@ func parseStorageSetDownloaders(ss *paiv1beta1.StorageSet, options ListDownloade
 			StorageSetKind:    sset.Kind,
 			FullName:          string(sset.Kind) + "/" + sset.Name + NameJobNameSeparator + d.Name,
 			Tenant:            sset.Tenant,
+			Region:            options.Region,
 			CreateTimestamp:   ss.CreationTimestamp,
 			Creator:           sset.Creator,
 		}
@@ -126,14 +142,16 @@ const (
 )
 
 type StorageSetDownloaderCmd struct {
-	FullName string                        `json:"fullName"`
-	Action   StorageSetDownloaderCmdAction `json:"action"`
+	StorageSetKind StorageSetKind                `json:"storageSetKind"`
+	StorageSetName string                        `json:"storageSetName"`
+	Name           string                        `json:"name"`
+	Action         StorageSetDownloaderCmdAction `json:"action"`
 }
 
 func (m *CoreService) ApplyStorageSetDownloader(
 	ctx context.Context, region string, tenant string, downloader Downloader,
 ) error {
-	return m.patchStorageSet(ctx, region, tenant, downloader.StorageSetName, string(downloader.StorageSetKind), false,
+	return m.patchStorageSet(ctx, region, tenant, downloader.StorageSetName, string(downloader.StorageSetKind),
 		func(ss *paiv1beta1.StorageSet) error {
 			index := slices.IndexFunc(ss.Spec.Downloaders, func(val paiv1beta1.StorageDownloader) bool {
 				return val.Name == downloader.Name
@@ -158,7 +176,7 @@ func (m *CoreService) ApplyStorageSetDownloader(
 func (m *CoreService) RemoveStorageSetDownloader(
 	ctx context.Context, region string, tenant string, downloader Downloader,
 ) error {
-	return m.patchStorageSet(ctx, region, tenant, downloader.StorageSetName, string(downloader.StorageSetKind), false,
+	return m.patchStorageSet(ctx, region, tenant, downloader.StorageSetName, string(downloader.StorageSetKind),
 		func(ss *paiv1beta1.StorageSet) error {
 			index := slices.IndexFunc(ss.Spec.Downloaders, func(val paiv1beta1.StorageDownloader) bool {
 				return val.Name == downloader.FullName
@@ -175,16 +193,8 @@ func (m *CoreService) RemoveStorageSetDownloader(
 func (m *CoreService) ControlStorageSetDownloader(
 	ctx context.Context, region string, tenant string, cmd StorageSetDownloaderCmd,
 ) error {
-	sskind, fullname := string(StorageSetKindDataset), cmd.FullName
-	if index := strings.Index(fullname, "/"); index >= 0 {
-		sskind, fullname = fullname[:index], fullname[index+1:]
-	}
-	splits := strings.SplitN(fullname, NameJobNameSeparator, 2)
-	if len(splits) != 2 {
-		return response.NewStatusError(http.StatusBadRequest, fmt.Errorf("invalid name %s", fullname))
-	}
-	ssname, downname := splits[0], splits[1]
-	return m.patchStorageSet(ctx, region, tenant, ssname, string(sskind), false,
+	ssname, sskind, downname := cmd.StorageSetName, string(cmd.StorageSetKind), cmd.Name
+	return m.patchStorageSet(ctx, region, tenant, ssname, string(sskind),
 		func(ss *paiv1beta1.StorageSet) error {
 			for i := range ss.Spec.Downloaders {
 				if ss.Spec.Downloaders[i].Name == downname {
@@ -211,14 +221,13 @@ func (m *CoreService) ControlStorageSetDownloader(
 }
 
 func (m *CoreService) RefreshStorageSetDownloaders(ctx context.Context, region, tenant, name, sskind string) error {
-	return m.patchStorageSet(ctx, region, tenant, name, sskind, true, func(ss *paiv1beta1.StorageSet) error {
+	return m.patchStorageSet(ctx, region, tenant, name, sskind, func(ss *paiv1beta1.StorageSet) error {
 		ss.Status.DownloaderStates = nil
 		return nil
 	})
 }
 
 func (m *CoreService) patchStorageSet(ctx context.Context, region, tenant, storageset, sskind string,
-	patchStatus bool,
 	fn func(ss *paiv1beta1.StorageSet) error,
 ) error {
 	cli, err := m.c.ClientOf(region)
@@ -235,7 +244,7 @@ func (m *CoreService) patchStorageSet(ctx context.Context, region, tenant, stora
 	if err := fn(ss); err != nil {
 		return err
 	}
-	if patchStatus {
+	if !reflect.DeepEqual(originss.Status, ss.Status) {
 		return cli.Status().Patch(ctx, ss, client.MergeFrom(originss))
 	}
 	return cli.Patch(ctx, ss, client.MergeFrom(originss))

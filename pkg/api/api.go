@@ -621,17 +621,34 @@ func (a *API) RegisterRoute(r *route.Group) {
 						route.GET("").Doc("list storageset-jobs").
 							To(a.ListStorageSetJobs).
 							Parameters(pagesParams...).
+							Parameters(
+								route.QueryParameter("storageset-kind", "filter by storageset kind").In("dataset", "modelset"),
+								route.QueryParameter("storageset-name", "filter by storageset name"),
+							).
 							Response([]StorageSetJob{}),
-						// {kind}/{name}@{download-name}:{action}
-						route.POST("/{fullname}*:{action}").Doc("storageset-job control").
+						route.POST("/{kind}/{name}*@{job}:{action}").Doc("storageset-job control").
 							To(a.ControlStorageSetJob).
 							Parameters(
 								route.PathParameter("name", "storageset-job name"),
 								route.PathParameter("action", "storageset-job action").In("restart", "stop"),
 								route.BodyParameter("body", StorageSetJobCommand{}),
 							),
-						route.PUT("/{kind}/{name}*").Doc("add storageset jobs").
+						route.POST("/{kind}/{name}*").Doc("add storageset jobs").
 							To(a.ApplyStorageSetDownloader).
+							Parameters(
+								route.PathParameter("kind", "storageset kind").In("dataset", "modelset"),
+								route.PathParameter("name", "storageset name"),
+								route.BodyParameter("body", StorageSetJob{}),
+							),
+						route.PUT("/{kind}/{name}*@{job}").Doc("add storageset jobs").
+							To(a.ApplyStorageSetDownloader).
+							Parameters(
+								route.PathParameter("kind", "storageset kind").In("dataset", "modelset"),
+								route.PathParameter("name", "storageset name"),
+								route.BodyParameter("body", StorageSetJob{}),
+							),
+						route.DELETE("/{kind}/{name}*@{job}").Doc("remove storageset jobs").
+							To(a.DeleteStorageSetDownloader).
 							Parameters(
 								route.PathParameter("modelset", "modelset name")),
 					),

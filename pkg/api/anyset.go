@@ -25,7 +25,6 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
-	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/service"
 )
 
@@ -247,52 +246,6 @@ func (a *API) GetStorageSet(resp http.ResponseWriter, req *http.Request, kind se
 		return
 	}
 	response.OK(resp, ss)
-}
-
-func (a *API) ReCacheStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
-	region, tenant, name := request.Path(req, "region", ""),
-		request.Path(req, "tenant", ""), request.Path(req, string(kind), "")
-	ss := &service.StorageSet{}
-	ss.Region, ss.Tenant, ss.Name, ss.Kind = region, tenant, name, kind
-	if err := a.service.RefreshStorageSetDownloaders(req.Context(), region, tenant, name, string(kind)); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, "ok")
-}
-
-func (a *API) ApplyStorageSetDownloader(resp http.ResponseWriter, req *http.Request) {
-	kind := service.StorageSetKind(request.Path(req, "kind", ""))
-	region, tenant, ssname := request.Path(req, "region", ""),
-		request.Path(req, "tenant", ""), request.Path(req, "name", "")
-	pushmodelx := &paiv1beta1.StorageDownloader{}
-	if err := request.Body(req, pushmodelx); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	if downloaderName := request.Path(req, "job", ""); downloaderName != "" {
-		pushmodelx.Name = downloaderName
-	}
-	if pushmodelx.Name == "" {
-		response.BadRequest(resp, "name is required")
-		return
-	}
-	if pushmodelx.Kind == "" {
-		response.BadRequest(resp, "kind is required")
-		return
-	}
-	if err := a.service.ApplyStorageSetDownloader(req.Context(), region, tenant, service.Downloader{
-		StorageDownloader: *pushmodelx,
-		StorageSetName:    ssname,
-		StorageSetKind:    kind,
-	}); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, "ok")
-}
-
-func (a *API) DeleteStorageSetDownloader(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
 }
 
 func (a *API) DeleteStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {

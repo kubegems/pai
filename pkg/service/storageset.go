@@ -119,20 +119,6 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 	} else {
 		paiss.Spec.Kind = paiv1beta1.StorageProviderKindPersistentVolumeClaim
 	}
-	if len(s.Downloaders) == 0 {
-		s.Downloaders = []paiv1beta1.StorageDownloaderState{
-			{
-				StorageDownloader: paiv1beta1.StorageDownloader{
-					Name: "default",
-					Kind: paiv1beta1.StorageDownloaderKindDefault,
-					Config: paiv1beta1.StorageDownloaderConfig{
-						"image":  "busybox:latest",
-						"script": "echo 'DO NOT DELETEME' > DONT_DELETE_ME.txt",
-					},
-				},
-			},
-		}
-	}
 	paiss.Spec.Config = paiv1beta1.StorageProviderConfig(s.Config)
 	paiss.Spec.Downloaders = s.Downloaders.ToDownloadersSpec(s.Kind)
 	addlabels := map[string]string{
@@ -323,6 +309,20 @@ func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) err
 	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err
+	}
+	if len(ss.Downloaders) == 0 {
+		ss.Downloaders = []paiv1beta1.StorageDownloaderState{
+			{
+				StorageDownloader: paiv1beta1.StorageDownloader{
+					Name: "default",
+					Kind: paiv1beta1.StorageDownloaderKindDefault,
+					Config: paiv1beta1.StorageDownloaderConfig{
+						"image":  "busybox:latest",
+						"script": "echo 'DO NOT DELETEME' > DONT_DELETE_ME.txt",
+					},
+				},
+			},
+		}
 	}
 	storageset := &paiv1beta1.StorageSet{
 		ObjectMeta: metav1.ObjectMeta{
