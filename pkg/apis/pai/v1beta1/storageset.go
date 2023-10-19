@@ -89,6 +89,7 @@ const StorageDownloaderConfigPaused = "paused"
 type StorageDownloaderState struct {
 	StorageDownloader   `json:",inline"`
 	Message             string       `json:"message,omitempty"`
+	PodName             string       `json:"podName,omitempty"`
 	StartTimestamp      *metav1.Time `json:"startTimestamp,omitempty"`
 	CompletionTimestamp *metav1.Time `json:"completionTimestamp,omitempty"`
 }

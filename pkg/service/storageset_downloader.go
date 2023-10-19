@@ -11,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
 	"kubegems.io/pai/pkg/apis/pai"
+	"kubegems.io/pai/pkg/apis/pai/v1beta1"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -36,18 +37,15 @@ const (
 )
 
 type Downloader struct {
-	paiv1beta1.StorageDownloader `json:",inline"`
-	StorageSetName               string         `json:"storageSetName"`
-	StorageSetKind               StorageSetKind `json:"storageSetKind"`
-	FullName                     string         `json:"fullName"`
-	Tenant                       string         `json:"tenant"`
-	Region                       string         `json:"region"`
-	Creator                      string         `json:"creator"`
-	Message                      string         `json:"message,omitempty"`
-	CreateTimestamp              metav1.Time    `json:"createTimestamp,omitempty"`
-	StartTimestamp               *metav1.Time   `json:"startTimestamp,omitempty"`
-	CompletionTimestamp          *metav1.Time   `json:"completionTimestamp,omitempty"`
-	Phase                        string         `json:"phase,omitempty"`
+	paiv1beta1.StorageDownloaderState `json:",inline"`
+	StorageSetName                    string         `json:"storageSetName"`
+	StorageSetKind                    StorageSetKind `json:"storageSetKind"`
+	FullName                          string         `json:"fullName"`
+	Tenant                            string         `json:"tenant"`
+	Region                            string         `json:"region"`
+	Creator                           string         `json:"creator"`
+	CreateTimestamp                   metav1.Time    `json:"createTimestamp,omitempty"`
+	Phase                             string         `json:"phase,omitempty"`
 }
 
 func (m *CoreService) ListStorageSetDownloaders(ctx context.Context, region string,
@@ -101,35 +99,36 @@ func parseStorageSetDownloaders(ss *paiv1beta1.StorageSet, options ListDownloade
 			continue
 		}
 		downloaders[d.Name] = Downloader{
-			StorageDownloader: d,
-			StorageSetName:    sset.Name,
-			StorageSetKind:    sset.Kind,
-			FullName:          string(sset.Kind) + "/" + sset.Name + NameJobNameSeparator + d.Name,
-			Tenant:            sset.Tenant,
-			Region:            options.Region,
-			CreateTimestamp:   ss.CreationTimestamp,
-			Creator:           sset.Creator,
+			StorageDownloaderState: v1beta1.StorageDownloaderState{StorageDownloader: d},
+			StorageSetName:         sset.Name,
+			StorageSetKind:         sset.Kind,
+			FullName:               string(sset.Kind) + "/" + sset.Name + NameJobNameSeparator + d.Name,
+			Tenant:                 sset.Tenant,
+			Region:                 options.Region,
+			CreateTimestamp:        ss.CreationTimestamp,
+			Creator:                sset.Creator,
 		}
 	}
 	for _, s := range ss.Status.DownloaderStates {
-		if d, ok := downloaders[s.Name]; ok {
-			d.Message = s.Message
-			d.StartTimestamp = s.StartTimestamp
-			d.CompletionTimestamp = s.CompletionTimestamp
-
-			if d.CompletionTimestamp != nil {
-				d.Phase = DownloaderPhaseSucceeded
-				if d.Message == "paused" {
-					d.Phase = DownloaderPhasePaused
-				}
-			} else if d.StartTimestamp != nil {
-				d.Phase = DownloaderPhaseRunning
-			} else {
-				d.Phase = DownloaderPhasePending
-			}
-
-			downloaders[s.Name] = d
+		d, ok := downloaders[s.Name]
+		if !ok {
+			continue
 		}
+		down := d.StorageDownloader
+		d.StorageDownloaderState = *s.DeepCopy()
+		d.StorageDownloader = down
+
+		if d.CompletionTimestamp != nil {
+			d.Phase = DownloaderPhaseSucceeded
+			if d.Message == "paused" {
+				d.Phase = DownloaderPhasePaused
+			}
+		} else if d.StartTimestamp != nil {
+			d.Phase = DownloaderPhaseRunning
+		} else {
+			d.Phase = DownloaderPhasePending
+		}
+		downloaders[s.Name] = d
 	}
 	return maps.Values(downloaders)
 }

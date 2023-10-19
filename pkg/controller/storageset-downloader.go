@@ -97,6 +97,8 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 	podName, podNamespace := GenerateDownloaderPodName(storageSet.Name, downloader), storageSet.Namespace
 	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: podName, Namespace: podNamespace}}
 
+	state.PodName = podName
+
 	// skip if paused or downloader removed
 	if downloader == nil && tryKeys(downloader.Config, paiv1beta1.StorageDownloaderConfigPaused) == "true" {
 		state.Message = "paused"

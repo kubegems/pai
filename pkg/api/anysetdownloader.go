@@ -128,11 +128,11 @@ func (a *API) onDownloader(resp http.ResponseWriter, req *http.Request, readbody
 		return
 	}
 	down := service.Downloader{
-		StorageDownloader: storageDownloader,
-		StorageSetName:    ssname,
-		StorageSetKind:    kind,
-		Tenant:            tenant,
-		Region:            region,
+		StorageDownloaderState: v1beta1.StorageDownloaderState{StorageDownloader: storageDownloader},
+		StorageSetName:         ssname,
+		StorageSetKind:         kind,
+		Tenant:                 tenant,
+		Region:                 region,
 	}
 	fn(req.Context(), down)
 }
