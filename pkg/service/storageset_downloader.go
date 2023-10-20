@@ -33,7 +33,7 @@ const (
 	DownloaderPhasePending   = "Pending"
 	DownloaderPhaseRunning   = "Running"
 	DownloaderPhaseSucceeded = "Succeeded"
-	DownloaderPhasePaused    = "Paused"
+	DownloaderPhaseStopped   = "Stopped"
 )
 
 type Downloader struct {
@@ -121,7 +121,7 @@ func parseStorageSetDownloaders(ss *paiv1beta1.StorageSet, options ListDownloade
 		if d.CompletionTimestamp != nil {
 			d.Phase = DownloaderPhaseSucceeded
 			if d.Message == "paused" {
-				d.Phase = DownloaderPhasePaused
+				d.Phase = DownloaderPhaseStopped
 			}
 		} else if d.StartTimestamp != nil {
 			d.Phase = DownloaderPhaseRunning
@@ -138,6 +138,7 @@ type StorageSetDownloaderCmdAction string
 const (
 	StorageSetDownloaderCmdActionRestart StorageSetDownloaderCmdAction = "restart"
 	StorageSetDownloaderCmdActionStop    StorageSetDownloaderCmdAction = "stop"
+	StorageSetDownloaderCmdActionStart   StorageSetDownloaderCmdAction = "start"
 )
 
 type StorageSetDownloaderCmd struct {
@@ -204,6 +205,9 @@ func (m *CoreService) ControlStorageSetDownloader(
 						state.StartTimestamp = nil
 						state.CompletionTimestamp = nil
 						state.Message = ""
+					case StorageSetDownloaderCmdActionStart:
+						// unset paused
+						delete(ss.Spec.Downloaders[i].Config, paiv1beta1.StorageDownloaderConfigPaused)
 					case StorageSetDownloaderCmdActionStop:
 						// set paused
 						if ss.Spec.Downloaders[i].Config == nil {

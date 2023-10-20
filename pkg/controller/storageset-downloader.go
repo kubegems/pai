@@ -100,7 +100,7 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 	state.PodName = podName
 
 	// skip if paused or downloader removed
-	if downloader == nil && tryKeys(downloader.Config, paiv1beta1.StorageDownloaderConfigPaused) == "true" {
+	if tryKeys(downloader.Config, paiv1beta1.StorageDownloaderConfigPaused) == "true" {
 		state.Message = "paused"
 		now := metav1.Now()
 		if state.StartTimestamp.IsZero() {
@@ -113,6 +113,7 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 		if state.CompletionTimestamp == nil {
 			state.CompletionTimestamp = &now
 		}
+		return nil
 	}
 
 	// job config changed, delete job and recreate

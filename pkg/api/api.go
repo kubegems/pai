@@ -630,7 +630,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 							To(a.ControlStorageSetJob).
 							Parameters(
 								route.PathParameter("name", "storageset-job name"),
-								route.PathParameter("action", "storageset-job action").In("restart", "stop"),
+								route.PathParameter("action", "storageset-job action").In("restart", "stop", "start"),
 								route.BodyParameter("body", StorageSetJobCommand{}),
 							),
 						route.POST("/{kind}/{name}*").Doc("add storageset jobs").
