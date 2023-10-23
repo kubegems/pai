@@ -56,43 +56,8 @@ type StorageSet struct {
 	Tenant      string           `json:"tenant" validate:"required"`
 	Config      StorageSetConfig `json:"config"`
 	Public      bool             `json:"public"` // public storage set can be accessed by all users
-	Downloaders Downloders       `json:"downloaders"`
+	Downloaders Downloaders      `json:"downloaders"`
 	Status      StorageSetStatus `json:"status"`
-}
-
-type Downloders []paiv1beta1.StorageDownloaderState
-
-func (d Downloders) ToDownloadersSpec(kind StorageSetKind) []paiv1beta1.StorageDownloader {
-	downloaders := make([]paiv1beta1.StorageDownloader, len(d))
-	for i, downloader := range d {
-		downloaders[i] = paiv1beta1.StorageDownloader{
-			Name:   downloader.Name,
-			Kind:   downloader.Kind,
-			Config: paiv1beta1.StorageDownloaderConfig(downloader.Config.DeepCopy()),
-		}
-	}
-	return downloaders
-}
-
-func (d *Downloders) From(paiss *paiv1beta1.StorageSet) {
-	// from spec
-	downloaders := make([]paiv1beta1.StorageDownloaderState, len(paiss.Spec.Downloaders))
-	for i := range paiss.Spec.Downloaders {
-		downloaders[i] = paiv1beta1.StorageDownloaderState{
-			StorageDownloader: *paiss.Spec.Downloaders[i].DeepCopy(),
-		}
-	}
-	// form status
-	for i := range paiss.Status.DownloaderStates {
-		for j := range downloaders {
-			if paiss.Status.DownloaderStates[i].Name == downloaders[j].Name {
-				downloaders[j].StartTimestamp = paiss.Status.DownloaderStates[i].StartTimestamp
-				downloaders[j].CompletionTimestamp = paiss.Status.DownloaderStates[i].CompletionTimestamp
-				downloaders[j].Message = paiss.Status.DownloaderStates[i].Message
-			}
-		}
-	}
-	*d = downloaders
 }
 
 func (s StorageSet) ObjectName() string {
@@ -150,7 +115,8 @@ func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 	s.Labels = paiss.Labels
 	s.Annotations = paiss.Annotations
 	s.Config = StorageSetConfig(paiss.Spec.Config)
-	s.Downloaders.From(paiss)
+	s.Downloaders = parseStorageSetDownloaders(paiss, s)
+
 	s.FullName = paiss.Name
 
 	s.Status.Host = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Endpoint)
@@ -311,14 +277,16 @@ func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) err
 		return err
 	}
 	if len(ss.Downloaders) == 0 {
-		ss.Downloaders = []paiv1beta1.StorageDownloaderState{
+		ss.Downloaders = []Downloader{
 			{
-				StorageDownloader: paiv1beta1.StorageDownloader{
-					Name: "default",
-					Kind: paiv1beta1.StorageDownloaderKindDefault,
-					Config: paiv1beta1.StorageDownloaderConfig{
-						"image":  "busybox:latest",
-						"script": "echo 'DO NOT DELETEME' > DONT_DELETE_ME.txt",
+				StorageDownloaderState: paiv1beta1.StorageDownloaderState{
+					StorageDownloader: paiv1beta1.StorageDownloader{
+						Name: "default",
+						Kind: paiv1beta1.StorageDownloaderKindDefault,
+						Config: paiv1beta1.StorageDownloaderConfig{
+							"image":  "busybox:latest",
+							"script": "echo 'DO NOT DELETEME' > DONT_DELETE_ME.txt",
+						},
 					},
 				},
 			},

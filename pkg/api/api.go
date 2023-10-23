@@ -622,7 +622,8 @@ func (a *API) RegisterRoute(r *route.Group) {
 							To(a.ListStorageSetJobs).
 							Parameters(pagesParams...).
 							Parameters(
-								route.QueryParameter("storageset-kind", "filter by storageset kind").In("dataset", "modelset"),
+								route.QueryParameter("storageset-kinds", "filter by storageset kind").In("dataset", "modelset"),
+								route.QueryParameter("exclude-kinds", "filter out job kind,split by ','. example: Default,Modelx"),
 								route.QueryParameter("storageset-name", "filter by storageset name"),
 							).
 							Response([]StorageSetJob{}),

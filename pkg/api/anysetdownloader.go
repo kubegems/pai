@@ -28,7 +28,8 @@ func (a *API) ReCacheStorageSet(resp http.ResponseWriter, req *http.Request, kin
 func (a *API) ListStorageSetJobs(resp http.ResponseWriter, req *http.Request) {
 	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
 	creator := request.Query(req, "creator", "")
-	kinds := request.Query(req, "storageset-kind", []string{
+	excludes := request.Query(req, "exclude-kinds", []string{})
+	kinds := request.Query(req, "storageset-kinds", []string{
 		pai.LabelStorageSetKindDataSet,
 		pai.LabelStorageSetKindModelSet,
 	})
@@ -37,7 +38,7 @@ func (a *API) ListStorageSetJobs(resp http.ResponseWriter, req *http.Request) {
 		StorageSetName:  request.Query(req, "storageset-name", ""),
 		StorageSetKinds: kinds,
 		Tenant:          tenant,
-		ExcludeKinds:    []string{string(v1beta1.StorageDownloaderKindDefault)},
+		ExcludeKinds:    excludes,
 	})
 	if err != nil {
 		response.Error(resp, err)

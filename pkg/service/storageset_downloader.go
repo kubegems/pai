@@ -21,6 +21,57 @@ const (
 	NameJobNameSeparator = "@"
 )
 
+type Downloaders []Downloader
+
+func (d Downloaders) ToDownloadersSpec(kind StorageSetKind) []paiv1beta1.StorageDownloader {
+	downloaders := make([]paiv1beta1.StorageDownloader, len(d))
+	for i, downloader := range d {
+		downloaders[i] = paiv1beta1.StorageDownloader{
+			Name:   downloader.Name,
+			Kind:   downloader.Kind,
+			Config: paiv1beta1.StorageDownloaderConfig(downloader.Config.DeepCopy()),
+		}
+	}
+	return downloaders
+}
+
+func parseStorageSetDownloaders(ss *paiv1beta1.StorageSet, sset *StorageSet) []Downloader {
+	downloaders := map[string]Downloader{}
+	for _, d := range ss.Spec.Downloaders {
+		downloaders[d.Name] = Downloader{
+			StorageDownloaderState: v1beta1.StorageDownloaderState{StorageDownloader: d},
+			StorageSetName:         sset.Name,
+			StorageSetKind:         sset.Kind,
+			FullName:               string(sset.Kind) + "/" + sset.Name + NameJobNameSeparator + d.Name,
+			Tenant:                 sset.Tenant,
+			CreateTimestamp:        ss.CreationTimestamp,
+			Creator:                sset.Creator,
+		}
+	}
+	for _, s := range ss.Status.DownloaderStates {
+		d, ok := downloaders[s.Name]
+		if !ok {
+			continue
+		}
+		down := d.StorageDownloader
+		d.StorageDownloaderState = *s.DeepCopy()
+		d.StorageDownloader = down
+
+		if d.CompletionTimestamp != nil {
+			d.Phase = DownloaderPhaseSucceeded
+			if d.Message == "paused" {
+				d.Phase = DownloaderPhaseStopped
+			}
+		} else if d.StartTimestamp != nil {
+			d.Phase = DownloaderPhaseRunning
+		} else {
+			d.Phase = DownloaderPhasePending
+		}
+		downloaders[s.Name] = d
+	}
+	return maps.Values(downloaders)
+}
+
 type ListDownloaderOptions struct {
 	StorageSetName  string
 	StorageSetKinds []string
@@ -55,6 +106,7 @@ func (m *CoreService) ListStorageSetDownloaders(ctx context.Context, region stri
 	if err != nil {
 		return nil, err
 	}
+	sslist := &paiv1beta1.StorageSetList{}
 	if opts.StorageSetName != "" {
 		sset := StorageSet{Base: Base{Name: opts.StorageSetName}, Tenant: opts.Tenant}
 		ss := &paiv1beta1.StorageSet{}
@@ -62,75 +114,37 @@ func (m *CoreService) ListStorageSetDownloaders(ctx context.Context, region stri
 		if err := cli.Get(ctx, client.ObjectKeyFromObject(ss), ss); err != nil {
 			return nil, err
 		}
-		return parseStorageSetDownloaders(ss, opts), nil
-	}
-	sslist := &paiv1beta1.StorageSetList{}
-	labelSel := labels.NewSelector()
-
-	if len(opts.StorageSetKinds) != 0 {
-		req, err := labels.NewRequirement(pai.LabelStorageSetKind, selection.In, opts.StorageSetKinds)
-		if err != nil {
+		sslist.Items = []paiv1beta1.StorageSet{*ss}
+	} else {
+		labelSel := labels.NewSelector()
+		if len(opts.StorageSetKinds) != 0 {
+			req, err := labels.NewRequirement(pai.LabelStorageSetKind, selection.In, opts.StorageSetKinds)
+			if err != nil {
+				return nil, err
+			}
+			labelSel = labelSel.Add(*req)
+		}
+		if err := cli.List(ctx, sslist,
+			client.InNamespace(m.options.Namespace),
+			client.MatchingLabelsSelector{Selector: labelSel}); err != nil {
 			return nil, err
 		}
-		labelSel = labelSel.Add(*req)
-	}
-
-	if err := cli.List(ctx, sslist,
-		client.InNamespace(m.options.Namespace),
-		client.MatchingLabelsSelector{Selector: labelSel}); err != nil {
-		return nil, err
 	}
 	list := []Downloader{}
 	for _, ss := range sslist.Items {
-		list = append(list, parseStorageSetDownloaders(&ss, opts)...)
+		sset := StorageSet{Base: Base{Name: ss.Name}, Tenant: opts.Tenant}
+		sset.From(&ss)
+		for _, d := range sset.Downloaders {
+			if opts.Tenant != "" && d.Tenant != opts.Tenant {
+				continue
+			}
+			if slices.Contains(opts.ExcludeKinds, string(d.Kind)) {
+				continue
+			}
+			list = append(list, d)
+		}
 	}
 	return list, nil
-}
-
-func parseStorageSetDownloaders(ss *paiv1beta1.StorageSet, options ListDownloaderOptions) []Downloader {
-	sset := StorageSet{}
-	sset.From(ss)
-	if options.Tenant != "" && sset.Tenant != options.Tenant {
-		return nil
-	}
-	downloaders := map[string]Downloader{}
-	for _, d := range ss.Spec.Downloaders {
-		if slices.Contains(options.ExcludeKinds, string(d.Kind)) {
-			continue
-		}
-		downloaders[d.Name] = Downloader{
-			StorageDownloaderState: v1beta1.StorageDownloaderState{StorageDownloader: d},
-			StorageSetName:         sset.Name,
-			StorageSetKind:         sset.Kind,
-			FullName:               string(sset.Kind) + "/" + sset.Name + NameJobNameSeparator + d.Name,
-			Tenant:                 sset.Tenant,
-			Region:                 options.Region,
-			CreateTimestamp:        ss.CreationTimestamp,
-			Creator:                sset.Creator,
-		}
-	}
-	for _, s := range ss.Status.DownloaderStates {
-		d, ok := downloaders[s.Name]
-		if !ok {
-			continue
-		}
-		down := d.StorageDownloader
-		d.StorageDownloaderState = *s.DeepCopy()
-		d.StorageDownloader = down
-
-		if d.CompletionTimestamp != nil {
-			d.Phase = DownloaderPhaseSucceeded
-			if d.Message == "paused" {
-				d.Phase = DownloaderPhaseStopped
-			}
-		} else if d.StartTimestamp != nil {
-			d.Phase = DownloaderPhaseRunning
-		} else {
-			d.Phase = DownloaderPhasePending
-		}
-		downloaders[s.Name] = d
-	}
-	return maps.Values(downloaders)
 }
 
 type StorageSetDownloaderCmdAction string
