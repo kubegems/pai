@@ -465,6 +465,8 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 		if err != nil {
 			return err
 		}
+		// once shared, readonly
+		readonly := vol.Readonly || (ss.Labels != nil && ss.Labels[pai.LabelShared] == "true")
 		switch ss.Spec.Kind {
 		case paiv1beta1.StorageProviderKindPersistentVolumeClaim:
 			pvcname := tryKeys(ss.Status.State.Status, StorageSetStatusKeyPersistentVolumeClaim)
@@ -472,7 +474,7 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 				return fmt.Errorf("storage set %s has no pvc yet", ss.Name)
 			}
 			volumeSource.PersistentVolumeClaim = &v1.PersistentVolumeClaimVolumeSource{
-				ClaimName: pvcname, ReadOnly: vol.Readonly,
+				ClaimName: pvcname, ReadOnly: readonly,
 			}
 		case paiv1beta1.StorageProviderKindGit:
 			if err := r.injectGitInitContainer(ctx, job, role, task, ss.Spec.Config, vol.Name); err != nil {
@@ -484,7 +486,7 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 			volumeSource.EmptyDir = &v1.EmptyDirVolumeSource{}
 		}
 		volumes = append(volumes, v1.Volume{Name: vol.Name, VolumeSource: volumeSource})
-		volumeMounts = append(volumeMounts, v1.VolumeMount{Name: vol.Name, MountPath: vol.Path, ReadOnly: vol.Readonly})
+		volumeMounts = append(volumeMounts, v1.VolumeMount{Name: vol.Name, MountPath: vol.Path, ReadOnly: readonly})
 	}
 	// set volumes and volumeMounts
 	task.Template.Spec.Volumes = append(task.Template.Spec.Volumes, volumes...)
