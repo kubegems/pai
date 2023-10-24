@@ -196,42 +196,40 @@ func (a *API) routesPublicStoragesets() *route.Group {
 		)
 }
 
-func (a *API) routesStoragesets() []*route.Group {
-	return []*route.Group{
-		route.NewGroup("/{kind}").Tag("Tenant Storageset").
-			Parameters(
-				route.PathParameter("kind", "storageset kind").
-					In("datasets", "modelsets", "codesets", "outputs", "wokspaces"),
-			).
-			AddRoutes(
-				route.GET("").Doc("list codesets").
-					To(a.ListStorageSet).
-					Parameters(
-						route.QueryParameter("search", "search codeset by name").Optional(),
-						route.QueryParameter("label-selector", "filter by label selector").Optional(),
-					).
-					Response([]StorageSet{}).
-					Parameters(pagesParams...),
-				route.GET("/{name}").Doc("get codeset").
-					To(a.GetStorageSet).
-					Parameters(
-						route.PathParameter("codeset", "codeset name")).
-					Response(StorageSet{}),
-				route.POST("").Doc("create codeset").
-					To(a.ApplyStorageSet).
-					Parameters(
-						route.BodyParameter("codeset", StorageSet{})).
-					Response(StorageSet{}),
-				route.PUT("/{name}").Doc("update codeset").
-					To(a.ApplyStorageSet).
-					Parameters(
-						route.PathParameter("codeset", "codeset name"),
-						route.BodyParameter("codeset", StorageSet{})).
-					Response(StorageSet{}),
-				route.DELETE("/{name}").Doc("delete codeset").
-					To(a.DeleteStorageSet).
-					Parameters(
-						route.PathParameter("codeset", "codeset name")),
-			),
-	}
+func (a *API) routesStoragesets() *route.Group {
+	return route.NewGroup("/{kind}").Tag("Tenant Storageset").
+		Parameters(
+			route.PathParameter("kind", "storageset kind").
+				In("datasets", "modelsets", "codesets", "outputs", "wokspaces"),
+		).
+		AddRoutes(
+			route.GET("").Doc("list codesets").
+				To(a.ListStorageSet).
+				Parameters(
+					route.QueryParameter("search", "search codeset by name").Optional(),
+					route.QueryParameter("label-selector", "filter by label selector").Optional(),
+				).
+				Response([]StorageSet{}).
+				Parameters(pagesParams...),
+			route.GET("/{name}*").Doc("get codeset").
+				To(a.GetStorageSet).
+				Parameters(
+					route.PathParameter("codeset", "codeset name")).
+				Response(StorageSet{}),
+			route.POST("").Doc("create codeset").
+				To(a.ApplyStorageSet).
+				Parameters(
+					route.BodyParameter("codeset", StorageSet{})).
+				Response(StorageSet{}),
+			route.PUT("/{name}*").Doc("update codeset").
+				To(a.ApplyStorageSet).
+				Parameters(
+					route.PathParameter("codeset", "codeset name"),
+					route.BodyParameter("codeset", StorageSet{})).
+				Response(StorageSet{}),
+			route.DELETE("/{name}*").Doc("delete codeset").
+				To(a.DeleteStorageSet).
+				Parameters(
+					route.PathParameter("codeset", "codeset name")),
+		)
 }
