@@ -276,7 +276,7 @@ func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) err
 	if err != nil {
 		return err
 	}
-	if len(ss.Downloaders) == 0 {
+	if len(ss.Downloaders) == 0 && ss.Kind != StorageSetKindCodeset {
 		ss.Downloaders = []Downloader{
 			{
 				StorageDownloaderState: paiv1beta1.StorageDownloaderState{

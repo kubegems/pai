@@ -18,6 +18,7 @@ package api
 import (
 	"net/http"
 
+	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
@@ -69,4 +70,38 @@ func (a *API) DeleteRegionPriority(resp http.ResponseWriter, req *http.Request) 
 		return
 	}
 	response.OK(resp, "ok")
+}
+
+func (a *API) routePriority() *route.Group {
+	return route.NewGroup("/priority").Tag("Region Priority").
+		AddRoutes(
+			route.GET("").Doc("list region priority").
+				To(a.ListPriority).
+				Response([]Priority{}),
+			route.POST("").Doc("create region priority").
+				To(a.CreateUpdatePriority).
+				Parameters(
+					route.BodyParameter("body", Priority{}),
+				).
+				Response([]Priority{}),
+			route.GET("/{priority}").Doc("get region priority").
+				Parameters(
+					route.PathParameter("priority", "priority name"),
+				).
+				To(a.GetRegionPriority).
+				Response(Priority{}),
+			route.PUT("/{priority}").Doc("update region priority").
+				To(a.CreateUpdatePriority).
+				Parameters(
+					route.PathParameter("priority", "priority name"),
+					route.BodyParameter("body", Priority{}),
+				).
+				Response(Priority{}),
+			route.DELETE("/{priority}").Doc("delete region priority").
+				To(a.DeleteRegionPriority).
+				Parameters(
+					route.PathParameter("priority", "priority name"),
+				).
+				Response(Priority{}),
+		)
 }

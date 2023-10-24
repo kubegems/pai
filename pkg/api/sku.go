@@ -20,6 +20,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
@@ -167,4 +168,66 @@ func (a *API) UpdateRegionSKU(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 	response.OK(resp, sku)
+}
+
+func (a *API) routesSkus() []*route.Group {
+	return []*route.Group{
+		route.NewGroup("/sku-resources").Tag("Region SKU").
+			AddRoutes(
+				route.GET("").Doc("list sku resources").
+					To(a.ListRegionSKUResources).
+					Parameters(
+						route.QueryParameter("gpu-name", "filter by gpu name. e.g. gpu-name=A100").Optional(),
+						route.QueryParameter("sgpu-name", "filter by sgpu name.").Optional(),
+					).
+					Response(SKUClusterResources{}),
+			),
+		route.NewGroup("/sku-infos").Tag("Region SKU").
+			AddRoutes(
+				route.GET("").Doc("list enabled sku").
+					To(a.ListEnabledSkuInfos).
+					Parameters(
+						route.QueryParameter("device-name",
+							"filter by device name. e.g. device-name=A100").Optional(),
+						route.QueryParameter("resource-name",
+							"filter by resource name. e.g. resource-name=cpu").Optional().
+							In("cpu", "gpu", "sgpu"),
+					).
+					Response([]SKUInfo{}),
+			),
+		route.NewGroup("/skus").Tag("Region SKU").
+			AddRoutes(
+				route.GET("").Doc("list skus").
+					To(a.ListRegionSKUs).
+					Parameters(pagesParams...).
+					Parameters(
+						route.QueryParameter("device-name",
+							"filter by device name. e.g. device-name=A100").Optional(),
+						route.QueryParameter("resource-name",
+							"filter by resource name. e.g. resource-name=cpu").Optional().
+							In("cpu", "gpu", "sgpu"),
+					).
+					Response([]SKU{}),
+				route.POST("").Doc("create sku").
+					To(a.CreateRegionSKU).
+					Parameters(
+						route.BodyParameter("body", SKU{}),
+					).
+					Response(SKU{}),
+				route.GET("/{sku}").Doc("get sku").
+					To(a.GetRegionSKU).
+					Parameters(
+						route.PathParameter("sku", "sku name")).
+					Response(SKU{}),
+				route.DELETE("/{sku}").Doc("delete sku").
+					Parameters(
+						route.PathParameter("sku", "sku name")).
+					To(a.DeleteRegionSKU),
+				route.PUT("/{sku}").Doc("update sku").
+					To(a.UpdateRegionSKU).
+					Parameters(
+						route.PathParameter("sku", "sku name")).
+					Response(SKU{}),
+			),
+	}
 }

@@ -18,6 +18,7 @@ package api
 import (
 	"net/http"
 
+	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
@@ -100,68 +101,6 @@ func (a *API) LabelRegionNode(resp http.ResponseWriter, req *http.Request) {
 	response.OK(resp, "ok")
 }
 
-func (a *API) ListRegionTenants(resp http.ResponseWriter, req *http.Request) {
-	region := request.Path(req, "region", "")
-	tenants, err := a.service.ListRegionTenants(req.Context(), region)
-	if err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, SortBase(req, tenants))
-}
-
-func (a *API) GetRegionTenant(resp http.ResponseWriter, req *http.Request) {
-	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
-	rt, err := a.service.GetRegionTenant(req.Context(), region, tenant)
-	if err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, rt)
-}
-
-func (a *API) CreateRegionTenant(resp http.ResponseWriter, req *http.Request) {
-	region := request.Path(req, "region", "")
-	rt := &service.RegionTenant{Region: region}
-	if err := request.Body(req, rt); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	if rt.Name == "" {
-		response.BadRequest(resp, "name cannot be empty")
-		return
-	}
-	SetCreatorFromContext(req.Context(), rt)
-	if err := a.service.CreateRegionTenant(req.Context(), rt); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, rt)
-}
-
-func (a *API) UpdateRegionTenant(resp http.ResponseWriter, req *http.Request) {
-	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
-	rt := &service.RegionTenant{Region: region, Base: service.Base{Name: tenant}}
-	if err := request.Body(req, rt); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	if err := a.service.UpdateRegionTenant(req.Context(), rt); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, rt)
-}
-
-func (a *API) DeleteRegionTenant(resp http.ResponseWriter, req *http.Request) {
-	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
-	if err := a.service.DeleteRegionTenant(req.Context(), region, tenant); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, "ok")
-}
-
 func (a *API) ListRegionNodePods(resp http.ResponseWriter, req *http.Request) {
 	region, node := request.Path(req, "region", ""), request.Path(req, "node", "")
 	pods, err := a.service.ListRegionNodePods(req.Context(), region, service.ListNodePodOptions{
@@ -176,4 +115,51 @@ func (a *API) ListRegionNodePods(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 	response.OK(resp, pods)
+}
+
+func (a *API) routeRegionStatus() *route.Group {
+	return route.NewGroup("/region-status").Tag("Tenant Region Enable").AddRoutes(
+		route.GET("/{region}").Doc("check region enabled status").
+			To(a.GetRegionTenantStatus).
+			Parameters(
+				route.PathParameter("region", "region name"),
+			).Response(RegionStatus{}),
+	)
+}
+
+func (a *API) routeRegionNodes() *route.Group {
+	return route.NewGroup("/nodes").Tag("Region Node").AddSubGroup(
+		route.NewGroup("/{node}/pods").Tag("Region Node Pod").
+			Parameters(route.PathParameter("node", "node name")).
+			AddRoutes(
+				route.GET("").Doc("list pods on node").
+					Parameters(
+						route.QueryParameter("tenant", "filter by tenant").Optional(),
+						route.QueryParameter("queue", "filter by queue").Optional(),
+						route.QueryParameter("sku", "filter by  sku").Optional(),
+					).
+					To(a.ListRegionNodePods),
+			),
+	)
+}
+
+func (a *API) routeRegions() *route.Group {
+	return route.NewGroup("/regions").Tag("Region").AddRoutes(
+		route.GET("").Doc("list regions").To(a.ListRegions).
+			Response([]Region{}),
+		route.POST("").Doc("create region").To(a.CreateRegion).
+			Parameters(route.BodyParameter("region", Region{})).
+			Response(Region{}),
+		route.GET("/{region}").Doc("get region").
+			To(a.GetRegion).
+			Response(RegionWithDetail{}).
+			Parameters(
+				route.PathParameter("region", "region name"),
+			),
+		route.DELETE("/{region}").Doc("delete region").
+			To(a.RemoveRegion).
+			Parameters(
+				route.PathParameter("region", "region name"),
+			),
+	)
 }

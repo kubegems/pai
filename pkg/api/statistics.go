@@ -19,6 +19,7 @@ import (
 	"net/http"
 
 	corev1 "k8s.io/api/core/v1"
+	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
@@ -77,4 +78,28 @@ func (a *API) SummaryCluster(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 	response.OK(resp, capacity)
+}
+
+func (a *API) routeTenantSummary() *route.Group {
+	return route.NewGroup("/summary").Tag("Statistics").AddRoutes(
+		route.GET("").To(a.Summary).Response(Summary{}).Doc("summary of tenant resources"),
+		route.GET("/{resource}").To(a.SummaryResource).
+			Parameters(route.PathParameter("resource", "resource name").In("cpu", "memory", "gpu", "job")).
+			Response(ResourceSummary{}),
+	)
+}
+
+func (a *API) routeregionSummary() *route.Group {
+	return route.NewGroup("/summary").Tag("Statistics").AddRoutes(
+		route.GET("").To(a.SummaryCluster).Response(Summary{}).Doc("summary of region resources"),
+		route.GET("/{resource}").To(a.SummaryResource).
+			Parameters(route.PathParameter("resource", "resource name").In("cpu", "memory", "gpu", "job")).
+			Response(ResourceSummary{}),
+	)
+}
+
+func (a *API) routeRegionCapacity() *route.Group {
+	return route.NewGroup("/capacity").Tag("Statistics").AddRoutes(
+		route.GET("").To(a.SummaryClusterCapacity).Response(ClusterCapacity{}),
+	)
 }

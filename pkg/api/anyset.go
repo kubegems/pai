@@ -16,6 +16,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -23,164 +24,25 @@ import (
 	"time"
 
 	"k8s.io/apimachinery/pkg/labels"
+	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
 )
 
-type CodeSet = service.StorageSet
-
-func (a *API) ListPublicCodeSets(resp http.ResponseWriter, req *http.Request) {
-	a.ListPublicStorageSet(resp, req, service.StorageSetKindCodeset)
-}
-
-func (a *API) GetPublicCodeSet(resp http.ResponseWriter, req *http.Request) {
-	a.GetPublicStorageSet(resp, req, service.StorageSetKindCodeset)
-}
-
-func (a *API) ListReginTenantCodeSets(resp http.ResponseWriter, req *http.Request) {
-	a.ListStorageSet(resp, req, service.StorageSetKindCodeset)
-}
-
-func (a *API) CreateCodeSet(resp http.ResponseWriter, req *http.Request) {
-	a.ApplyStorageSet(resp, req, service.StorageSetKindCodeset)
-}
-
-func (a *API) UpdateCodeSet(resp http.ResponseWriter, req *http.Request) {
-	a.ApplyStorageSet(resp, req, service.StorageSetKindCodeset)
-}
-
-func (a *API) GetCodeSet(resp http.ResponseWriter, req *http.Request) {
-	a.GetStorageSet(resp, req, service.StorageSetKindCodeset)
-}
-
-func (a *API) DeleteCodeSet(resp http.ResponseWriter, req *http.Request) {
-	a.DeleteStorageSet(resp, req, service.StorageSetKindCodeset)
-}
-
-type DataSet = service.StorageSet
-
-func (a *API) ListPublicDataSets(resp http.ResponseWriter, req *http.Request) {
-	a.ListPublicStorageSet(resp, req, service.StorageSetKindDataset)
-}
-
-func (a *API) GetPublicDataSet(resp http.ResponseWriter, req *http.Request) {
-	a.GetPublicStorageSet(resp, req, service.StorageSetKindDataset)
-}
-
-func (a *API) ListDataSets(resp http.ResponseWriter, req *http.Request) {
-	a.ListStorageSet(resp, req, service.StorageSetKindDataset)
-}
-
-func (a *API) CreateDataSet(resp http.ResponseWriter, req *http.Request) {
-	a.ApplyStorageSet(resp, req, service.StorageSetKindDataset)
-}
-
-func (a *API) UpdateDataSet(resp http.ResponseWriter, req *http.Request) {
-	a.ApplyStorageSet(resp, req, service.StorageSetKindDataset)
-}
-
-func (a *API) GetRegionDataSet(resp http.ResponseWriter, req *http.Request) {
-	a.GetStorageSet(resp, req, service.StorageSetKindDataset)
-}
-
-func (a *API) ReCacheDataSet(resp http.ResponseWriter, req *http.Request) {
-	a.ReCacheStorageSet(resp, req, service.StorageSetKindDataset)
-}
-
-func (a *API) DeleteDataSet(resp http.ResponseWriter, req *http.Request) {
-	a.DeleteStorageSet(resp, req, service.StorageSetKindDataset)
-}
-
-type ModelSet = service.StorageSet
-
-func (a *API) ListPublicModelSets(resp http.ResponseWriter, req *http.Request) {
-	a.ListPublicStorageSet(resp, req, service.StorageSetKindModelset)
-}
-
-func (a *API) GetPublicModelSet(resp http.ResponseWriter, req *http.Request) {
-	a.GetPublicStorageSet(resp, req, service.StorageSetKindModelset)
-}
-
-func (a *API) ListModelSets(resp http.ResponseWriter, req *http.Request) {
-	a.ListStorageSet(resp, req, service.StorageSetKindModelset)
-}
-
-func (a *API) CreateModelSet(resp http.ResponseWriter, req *http.Request) {
-	a.ApplyStorageSet(resp, req, service.StorageSetKindModelset)
-}
-
-func (a *API) UpdateModelSet(resp http.ResponseWriter, req *http.Request) {
-	a.ApplyStorageSet(resp, req, service.StorageSetKindModelset)
-}
-
-func (a *API) GetModelSet(resp http.ResponseWriter, req *http.Request) {
-	a.GetStorageSet(resp, req, service.StorageSetKindModelset)
-}
-
-func (a *API) ReCacheModelSet(resp http.ResponseWriter, req *http.Request) {
-	a.ReCacheStorageSet(resp, req, service.StorageSetKindModelset)
-}
-
-func (a *API) DeleteModelSet(resp http.ResponseWriter, req *http.Request) {
-	a.DeleteStorageSet(resp, req, service.StorageSetKindModelset)
-}
-
-type Workspace = service.StorageSet
-
-func (a *API) ListWorkspaces(resp http.ResponseWriter, req *http.Request) {
-	a.ListStorageSet(resp, req, service.StorageSetKindWorkspace)
-}
-
-func (a *API) CreateWorkspace(resp http.ResponseWriter, req *http.Request) {
-	a.ApplyStorageSet(resp, req, service.StorageSetKindWorkspace)
-}
-
-func (a *API) UpdateWorkspace(resp http.ResponseWriter, req *http.Request) {
-	a.ApplyStorageSet(resp, req, service.StorageSetKindWorkspace)
-}
-
-func (a *API) GetWorkspace(resp http.ResponseWriter, req *http.Request) {
-	a.GetStorageSet(resp, req, service.StorageSetKindWorkspace)
-}
-
-func (a *API) DeleteWorkspace(resp http.ResponseWriter, req *http.Request) {
-	a.DeleteStorageSet(resp, req, service.StorageSetKindWorkspace)
-}
-
-type Output = service.StorageSet
-
-func (a *API) ListOutputs(resp http.ResponseWriter, req *http.Request) {
-	a.ListStorageSet(resp, req, service.StorageSetKindOutput)
-}
-
-func (a *API) CreateOutput(resp http.ResponseWriter, req *http.Request) {
-	a.ApplyStorageSet(resp, req, service.StorageSetKindOutput)
-}
-
-func (a *API) UpdateOutput(resp http.ResponseWriter, req *http.Request) {
-	a.ApplyStorageSet(resp, req, service.StorageSetKindOutput)
-}
-
-func (a *API) GetOutput(resp http.ResponseWriter, req *http.Request) {
-	a.GetStorageSet(resp, req, service.StorageSetKindOutput)
-}
-
-func (a *API) DeleteOutput(resp http.ResponseWriter, req *http.Request) {
-	a.DeleteStorageSet(resp, req, service.StorageSetKindOutput)
-}
+type StorageSet = service.StorageSet
 
 // storageset is tenant related, when shared, it will become region related
 // so storageset's "name" is not unique, it's unique in tenant
 // make sure the name is unique before share.
 
-func (a *API) ListPublicStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
+func (a *API) ListPublicStorageSet(resp http.ResponseWriter, req *http.Request) {
 	tenant := request.Query(req, "tenant", "")
-	a.listStorageSet(resp, req, tenant, true, kind)
+	a.listStorageSet(resp, req, tenant, true)
 }
 
-func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
-	region, fullname := request.Path(req, "region", ""), request.Path(req, string(kind), "")
+func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request) {
+	region, fullname := request.Path(req, "region", ""), request.Path(req, "name", "")
 	_, _ = region, fullname
 	ss := &service.StorageSet{FullName: fullname}
 	if err := a.service.GetStorageSet(req.Context(), ss); err != nil {
@@ -190,15 +52,17 @@ func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request, k
 	response.OK(resp, ss)
 }
 
-func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
-	a.listStorageSet(resp, req, request.Path(req, "tenant", ""), false, kind)
+func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request) {
+	a.listStorageSet(resp, req, request.Path(req, "tenant", ""), false)
 }
 
-func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request,
-	tenant string, shared bool, kind service.StorageSetKind,
-) {
+func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request, tenant string, shared bool) {
 	region := request.Path(req, "region", "")
 	source := request.Query(req, "source", "")
+
+	raw_kind := strings.TrimSuffix(request.Path(req, "kind", ""), "s")
+	kind := service.StorageSetKind(raw_kind)
+
 	excludeSources := request.Query(req, "exclude-sources", []string{})
 	labelSelector := request.Query(req, "label-selector", labels.Everything().String())
 	creator := request.Query(req, "creator", "")
@@ -235,44 +99,55 @@ func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request,
 	response.OK(resp, paged)
 }
 
-func (a *API) GetStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
-	region, tenant, name := request.Path(req, "region", ""),
-		request.Path(req, "tenant", ""), request.Path(req, string(kind), "")
-
-	ss := &service.StorageSet{}
-	ss.Region, ss.Tenant, ss.Name, ss.Kind = region, tenant, name, kind
-	if err := a.service.GetStorageSet(req.Context(), ss); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, ss)
+func (a *API) ApplyStorageSet(resp http.ResponseWriter, req *http.Request) {
+	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) error {
+		SetCreatorFromContext(req.Context(), ss)
+		if err := a.service.ApplyStorageSet(ctx, ss); err != nil {
+			return err
+		}
+		response.OK(resp, ss)
+		return nil
+	})
 }
 
-func (a *API) DeleteStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
-	region, tenant, name := request.Path(req, "region", ""),
-		request.Path(req, "tenant", ""), request.Path(req, string(kind), "")
-
-	ss := &service.StorageSet{}
-	ss.Region, ss.Tenant, ss.Name, ss.Kind = region, tenant, name, kind
-	if err := a.service.DeleteStorageSet(req.Context(), ss); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, "ok")
+func (a *API) GetStorageSet(resp http.ResponseWriter, req *http.Request) {
+	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) error {
+		if err := a.service.GetStorageSet(ctx, ss); err != nil {
+			return err
+		}
+		response.OK(resp, ss)
+		return nil
+	})
 }
 
-func (a *API) ApplyStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
+func (a *API) DeleteStorageSet(resp http.ResponseWriter, req *http.Request) {
+	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) error {
+		if err := a.service.DeleteStorageSet(ctx, ss); err != nil {
+			return err
+		}
+		response.OK(resp, "ok")
+		return nil
+	})
+}
+
+func (a *API) onStorageSet(resp http.ResponseWriter, req *http.Request,
+	callback func(ctx context.Context, ss *service.StorageSet) error,
+) {
+	raw_kind := strings.TrimSuffix(request.Path(req, "kind", ""), "s")
+	kind := service.StorageSetKind(raw_kind)
 	region, tenant, name := request.Path(req, "region", ""),
-		request.Path(req, "tenant", ""), request.Path(req, string(kind), "")
+		request.Path(req, "tenant", ""), request.Path(req, "name", "")
 
 	ss := &service.StorageSet{}
-	if err := ReadEntityWithValidateCtx(req, ss); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	if name != "" && name != ss.Name {
-		response.BadRequest(resp, fmt.Sprintf("name in path [%s] and body [%s] not match", name, ss.Name))
-		return
+	if req.Method == http.MethodPost || req.Method == http.MethodPut {
+		if err := ReadEntityWithValidateCtx(req, ss); err != nil {
+			response.Error(resp, err)
+			return
+		}
+		if name != "" && name != ss.Name {
+			response.BadRequest(resp, fmt.Sprintf("name in path [%s] and body [%s] not match", name, ss.Name))
+			return
+		}
 	}
 	if name != "" {
 		ss.Name = name
@@ -283,16 +158,80 @@ func (a *API) ApplyStorageSet(resp http.ResponseWriter, req *http.Request, kind 
 		return
 	}
 	ss.Region, ss.Tenant, ss.Kind = region, tenant, kind
-	SetCreatorFromContext(req.Context(), ss)
-	if err := a.service.ApplyStorageSet(req.Context(), ss); err != nil {
+
+	if err := callback(req.Context(), ss); err != nil {
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, ss)
 }
 
 var storagesetRegexp = regexp.MustCompile(`^[A-z0-9]([A-z0-9/\-_]*[A-z0-9])?$`)
 
 func validateStoragesetName(name string) bool {
 	return storagesetRegexp.MatchString(name)
+}
+
+func (a *API) routesPublicStoragesets() *route.Group {
+	return route.NewGroup("/{kind}").Tag("Region Public Storageset").Parameters(
+		route.PathParameter("kind", "storageset kind").
+			In("datasets", "modelsets", "codesets", "outputs", "wokspaces"),
+	).
+		AddRoutes(
+			route.GET("").Doc("list storageset").To(a.ListPublicStorageSet).
+				Parameters(pagesParams...).
+				Parameters(
+					route.QueryParameter("source", "filter by source").Optional(),
+					route.QueryParameter("tenant", "filter by tenant").Optional(),
+					route.QueryParameter("creator", "filter by creator").Optional(),
+					route.QueryParameter("label-selector", "filter by label selector").Optional(),
+					route.QueryParameter("exclude-sources", "filter out sources, eg. =a,b,c").Optional(),
+				).
+				Response([]StorageSet{}),
+			route.GET("/{name}*").Doc("get storageset").
+				To(a.GetPublicStorageSet).
+				Response(StorageSet{}).
+				Parameters(
+					route.PathParameter("dataset", "dataset name"),
+				),
+		)
+}
+
+func (a *API) routesStoragesets() []*route.Group {
+	return []*route.Group{
+		route.NewGroup("/{kind}").Tag("Tenant Storageset").
+			Parameters(
+				route.PathParameter("kind", "storageset kind").
+					In("datasets", "modelsets", "codesets", "outputs", "wokspaces"),
+			).
+			AddRoutes(
+				route.GET("").Doc("list codesets").
+					To(a.ListStorageSet).
+					Parameters(
+						route.QueryParameter("search", "search codeset by name").Optional(),
+						route.QueryParameter("label-selector", "filter by label selector").Optional(),
+					).
+					Response([]StorageSet{}).
+					Parameters(pagesParams...),
+				route.GET("/{name}").Doc("get codeset").
+					To(a.GetStorageSet).
+					Parameters(
+						route.PathParameter("codeset", "codeset name")).
+					Response(StorageSet{}),
+				route.POST("").Doc("create codeset").
+					To(a.ApplyStorageSet).
+					Parameters(
+						route.BodyParameter("codeset", StorageSet{})).
+					Response(StorageSet{}),
+				route.PUT("/{name}").Doc("update codeset").
+					To(a.ApplyStorageSet).
+					Parameters(
+						route.PathParameter("codeset", "codeset name"),
+						route.BodyParameter("codeset", StorageSet{})).
+					Response(StorageSet{}),
+				route.DELETE("/{name}").Doc("delete codeset").
+					To(a.DeleteStorageSet).
+					Parameters(
+						route.PathParameter("codeset", "codeset name")),
+			),
+	}
 }

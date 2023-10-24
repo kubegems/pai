@@ -20,6 +20,7 @@ import (
 
 	"github.com/containers/image/v5/docker/reference"
 	liboci "kubegems.io/library/oci"
+	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 )
@@ -46,4 +47,15 @@ func (a *API) TestImageAuth(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 	response.OK(resp, "ok")
+}
+
+func (a *API) routeTools() *route.Group {
+	return route.NewGroup("/tools").Tag("Tools").AddRoutes(
+		route.POST("/test-image-auth").Doc("test image auth").
+			Parameters(
+				route.BodyParameter("body", TestImageAuthRequest{}),
+			).
+			To(a.TestImageAuth).
+			Response("ok"),
+	)
 }

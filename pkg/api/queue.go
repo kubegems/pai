@@ -18,6 +18,7 @@ package api
 import (
 	"net/http"
 
+	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
@@ -33,4 +34,15 @@ func (a *API) GetRegionQueue(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 	response.OK(resp, queue)
+}
+
+func (a *API) routeQueue() *route.Group {
+	return route.NewGroup("/queues").Tag("Region Queue").
+		AddRoutes(
+			route.GET("/{queue}").Doc("get queue").
+				To(a.GetRegionQueue).
+				Parameters(
+					route.PathParameter("queue", "queue name")).
+				Response(Queue{}),
+		)
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/apis/pai"
@@ -13,20 +14,11 @@ import (
 	"kubegems.io/pai/pkg/service"
 )
 
-func (a *API) ReCacheStorageSet(resp http.ResponseWriter, req *http.Request, kind service.StorageSetKind) {
-	region, tenant, name := request.Path(req, "region", ""),
-		request.Path(req, "tenant", ""), request.Path(req, string(kind), "")
-	ss := &service.StorageSet{}
-	ss.Region, ss.Tenant, ss.Name, ss.Kind = region, tenant, name, kind
-	if err := a.service.RefreshStorageSetDownloaders(req.Context(), region, tenant, name, string(kind)); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	response.OK(resp, "ok")
-}
+const AdminTenantName = "default"
 
 func (a *API) ListStorageSetJobs(resp http.ResponseWriter, req *http.Request) {
-	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
+	// when tenant is empty, it's admin list,show only tenant(default)
+	region, tenant := request.Path(req, "region", AdminTenantName), request.Path(req, "tenant", "")
 	creator := request.Query(req, "creator", "")
 	excludes := request.Query(req, "exclude-kinds", []string{})
 	kinds := request.Query(req, "storageset-kinds", []string{
@@ -107,7 +99,7 @@ func (a *API) onDownloader(resp http.ResponseWriter, req *http.Request, readbody
 	fn func(ctx context.Context, d service.Downloader),
 ) {
 	kind := service.StorageSetKind(request.Path(req, "kind", ""))
-	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
+	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", AdminTenantName)
 	ssname := request.Path(req, "name", "")
 	downloaderName := request.Path(req, "job", "")
 	storageDownloader := v1beta1.StorageDownloader{}
@@ -136,4 +128,44 @@ func (a *API) onDownloader(resp http.ResponseWriter, req *http.Request, readbody
 		Region:                 region,
 	}
 	fn(req.Context(), down)
+}
+
+func (a *API) routeStoragesetJobs() *route.Group {
+	return route.NewGroup("/storageset-jobs").Tag("StorageSetJob").
+		AddRoutes(
+			route.GET("").Doc("list storageset-jobs").
+				To(a.ListStorageSetJobs).
+				Parameters(pagesParams...).
+				Parameters(
+					route.QueryParameter("storageset-kinds", "filter by storageset kind").In("dataset", "modelset"),
+					route.QueryParameter("exclude-kinds", "filter out job kind,split by ','. example: Default,Modelx"),
+					route.QueryParameter("storageset-name", "filter by storageset name"),
+				).
+				Response([]StorageSetJob{}),
+			route.POST("/{kind}/{name}*@{job}:{action}").Doc("storageset-job control").
+				To(a.ControlStorageSetJob).
+				Parameters(
+					route.PathParameter("name", "storageset-job name"),
+					route.PathParameter("action", "storageset-job action").In("restart", "stop", "start"),
+					route.BodyParameter("body", StorageSetJobCommand{}),
+				),
+			route.POST("/{kind}/{name}*").Doc("add storageset jobs").
+				To(a.ApplyStorageSetDownloader).
+				Parameters(
+					route.PathParameter("kind", "storageset kind").In("dataset", "modelset"),
+					route.PathParameter("name", "storageset name"),
+					route.BodyParameter("body", StorageSetJob{}),
+				),
+			route.PUT("/{kind}/{name}*@{job}").Doc("add storageset jobs").
+				To(a.ApplyStorageSetDownloader).
+				Parameters(
+					route.PathParameter("kind", "storageset kind").In("dataset", "modelset"),
+					route.PathParameter("name", "storageset name"),
+					route.BodyParameter("body", StorageSetJob{}),
+				),
+			route.DELETE("/{kind}/{name}*@{job}").Doc("remove storageset jobs").
+				To(a.DeleteStorageSetDownloader).
+				Parameters(
+					route.PathParameter("modelset", "modelset name")),
+		)
 }

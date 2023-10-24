@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
@@ -149,4 +150,62 @@ func (a *API) ListJobMounts(resp http.ResponseWriter, req *http.Request) {
 	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, job string, kind JobKind) (any, error) {
 		return a.service.GetJobStorageSets(ctx, region, tenant, job)
 	})
+}
+
+func (a *API) routeJobs() *route.Group {
+	return route.NewGroup("/jobs").Tag("Tenant Job").
+		AddRoutes(
+			route.GET("").Doc("list jobs").
+				To(a.ListJobs).
+				Parameters(
+					route.QueryParameter("kind", "filter by job kind").In("training", "modeling"),
+					route.QueryParameter("phase", "filter by job phase").In("Pending", "Running", "Completed", "Failed"),
+					route.QueryParameter("creator", "filter by job creator"),
+				).
+				Parameters(pagesParams...).
+				Response(Job{}),
+			route.POST("").Doc("create job").
+				To(a.CreateJob).
+				Parameters(
+					route.QueryParameter("kind", "job kind").In("training", "modeling")).
+				Parameters(
+					route.BodyParameter("job", Job{})).
+				Response(Job{}),
+			route.GET("/{job}").Doc("get job").
+				To(a.GetJob).
+				Parameters(
+					route.PathParameter("job", "job name")).
+				Response(Job{}),
+			route.DELETE("/{job}").Doc("delete job").
+				To(a.DeleteJob).
+				Parameters(
+					route.PathParameter("job", "job name")),
+			route.POST("/{job}:start").Doc("start job").
+				To(a.StartJob).
+				Parameters(
+					route.PathParameter("job", "job name")).
+				Response(Job{}),
+			route.PUT("/{job}").Doc("update job").
+				To(a.UpdateJob).
+				Parameters(
+					route.PathParameter("job", "job name"),
+					route.BodyParameter("job", Job{}),
+				).
+				Response(Job{}),
+			route.POST("/{job}:stop").Doc("stop job").
+				To(a.StopJob).
+				Parameters(
+					route.PathParameter("job", "job name")).
+				Response(Job{}),
+			route.GET("/{job}/pods").Doc("list job  pods").
+				Parameters(
+					route.PathParameter("job", "job name")).
+				To(a.ListJobVersionPods).
+				Response(JobPods{}),
+			route.GET("/{job}/mounts").Doc("list job mounts").
+				Parameters(
+					route.PathParameter("job", "job name")).
+				To(a.ListJobMounts).
+				Response(JobMounts{}),
+		)
 }

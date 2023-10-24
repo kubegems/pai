@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
@@ -115,4 +116,26 @@ func (a *API) VisualConfigFunc(resp http.ResponseWriter, req *http.Request,
 		return
 	}
 	response.OK(resp, val)
+}
+
+func (a *API) routeVisualConfig() *route.Group {
+	return route.NewGroup("/visualconfig").Tag("VisualConfig").
+		AddRoutes(
+			route.GET("").Doc("list visualconfig").
+				To(a.ListVisualConfig).
+				Parameters(pagesParams...).
+				Response(VisualConfig{}),
+			route.GET("/{name}").Doc("get visualconfig").
+				To(a.GetVisualConfig).
+				Response(VisualConfig{}),
+			route.POST("").Doc("create visualconfig").
+				To(a.CreateVisualConfig).
+				Response(VisualConfig{}),
+			route.PUT("/{name}").Doc("update visualconfig").
+				To(a.UpdateVisualConfig).
+				Response(VisualConfig{}),
+			route.DELETE("/{name}").Doc("delete visualconfig").
+				To(a.DeleteVisualConfig).
+				Response(VisualConfig{}),
+		)
 }

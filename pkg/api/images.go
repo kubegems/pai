@@ -20,6 +20,7 @@ import (
 	"net/http"
 
 	"k8s.io/apimachinery/pkg/labels"
+	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
@@ -100,4 +101,44 @@ func (a *API) DeleteImage(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 	response.OK(resp, "ok")
+}
+
+func (a *API) routesImages() []*route.Group {
+	return []*route.Group{
+		route.NewGroup("/images").Tag("Tenant Images").
+			AddRoutes(
+				route.GET("").Doc("list images").
+					To(a.ListImages).
+					Parameters(
+						route.QueryParameter("label-selector", "filter by label selector").Optional(),
+					).
+					Response([]Image{}),
+				route.POST("").Doc("create image").
+					To(a.ApplyImage).
+					Response(Image{}).
+					Parameters(
+						route.BodyParameter("image", Image{})),
+				route.GET("/{image}").Doc("get image").
+					To(a.GetImage).
+					Parameters(
+						route.PathParameter("image", "image name")).
+					Response(Image{}),
+				route.PUT("/{image}").Doc("update image").
+					To(a.ApplyImage).
+					Response(Image{}).
+					Parameters(
+						route.PathParameter("image", "image name"),
+						route.BodyParameter("image", Image{})),
+				route.DELETE("/{image}").Doc("delete Image").
+					To(a.DeleteImage).
+					Parameters(
+						route.PathParameter("image", "image name")),
+			),
+		route.NewGroup("/images-selectors").Tag("Tenant Images").
+			AddRoutes(
+				route.GET("").Doc("list image selectors").
+					To(a.ListImageSelectors).
+					Response([]ImageSelector{}),
+			),
+	}
 }
