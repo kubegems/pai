@@ -35,6 +35,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 )
 
+// same with controller's service account
+const StorageSetDownloaderServiceAccount = "kubegems-pai-controller"
+
 func (r *StorageSetReconciler) UpdateByJobPodStatucChanges() predicate.Predicate {
 	return predicate.Funcs{
 		UpdateFunc: func(e event.UpdateEvent) bool {
@@ -176,6 +179,11 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 	maps.Copy(labels, storageSet.Labels)
 	pai.MergeLabelsAnnotations(pod, labels, nil)
 
+	storagesetKind := "unknown"
+	if storageSet.Labels != nil {
+		storagesetKind = storageSet.Labels[pai.LabelStorageSetKind]
+	}
+
 	workDir := tryKeysDef("/data", downloader.Config, "pwd", "workdir", "cwd")
 	c := corev1.Container{
 		Name:         "downloader",
@@ -183,6 +191,20 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		Image:        tryKeysDef(r.images.Base, downloader.Config, "image", "docker"),
 		WorkingDir:   workDir,
 		VolumeMounts: []corev1.VolumeMount{{Name: "data", MountPath: workDir}},
+		Env: []corev1.EnvVar{
+			{
+				Name:  "PAI_STORAGE_SET_NAME",
+				Value: storageSet.Name,
+			},
+			{
+				Name:  "PAI_STORAGE_SET_NAMESPACE",
+				Value: storageSet.Namespace,
+			},
+			{
+				Name:  "PAI_STORAGE_SET_KIND",
+				Value: storagesetKind,
+			},
+		},
 	}
 
 	switch downloader.Kind {
@@ -197,16 +219,21 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 	case paiv1beta1.StorageDownloaderKindHuggingFace:
 		c.Image = tryKeysDef(r.images.HuggingFace, downloader.Config, "image", "docker")
 		c.Command = nil // use default entrypoint
-		kind := tryKeys(downloader.Config, "type", "repo-type")
-		if kind == "" && storageSet.Labels != nil {
-			switch val := storageSet.Labels[pai.LabelStorageSetKind]; val {
-			case pai.LabelStorageSetKindModelSet:
-				kind = "model"
-			case pai.LabelStorageSetKindDataSet:
-				kind = "dataset"
-			}
+
+		typ := tryKeysDef(storagesetKind, downloader.Config, "type", "repo-type")
+		switch typ {
+		case pai.LabelStorageSetKindModelSet:
+			typ = "model"
+		case pai.LabelStorageSetKindDataSet:
+			typ = "dataset"
 		}
-		c.Args = []string{"-t", kind, tryKeys(downloader.Config, "name")}
+
+		args := []string{"--type", typ}
+		if token := tryKeys(downloader.Config, "token"); token != "" {
+			args = append(args, "--token", token)
+		}
+		args = append(args, tryKeys(downloader.Config, "name", "repo-name"))
+		c.Args = args
 	case paiv1beta1.StorageDownloaderKindModelx:
 		modelxurl := tryKeys(downloader.Config, "name", "url")
 		// add https:// prefix if no scheme provided
@@ -226,8 +253,9 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		return fmt.Errorf("unknown downloader kind: %s", downloader.Kind)
 	}
 	pod.Spec = corev1.PodSpec{
-		RestartPolicy: corev1.RestartPolicyOnFailure,
-		Containers:    []corev1.Container{c},
+		RestartPolicy:      corev1.RestartPolicyOnFailure,
+		ServiceAccountName: StorageSetDownloaderServiceAccount,
+		Containers:         []corev1.Container{c},
 		Volumes: []corev1.Volume{
 			{
 				Name: "data",
