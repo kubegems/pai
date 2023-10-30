@@ -20,6 +20,11 @@ func (a *API) ListStorageSetJobs(resp http.ResponseWriter, req *http.Request) {
 	// when tenant is empty, it's admin list,show only tenant(default)
 	region, tenant := request.Path(req, "region", AdminTenantName), request.Path(req, "tenant", "")
 	creator := request.Query(req, "creator", "")
+	storagestNames := request.Query(req, "storageset-names", []string{})
+	// backward compatible
+	if storagestName := request.Query(req, "storageset-name", ""); storagestName != "" {
+		storagestNames = append(storagestNames, storagestName)
+	}
 	excludes := request.Query(req, "exclude-kinds", []string{})
 	kinds := request.Query(req, "storageset-kinds", []string{
 		pai.LabelStorageSetKindDataSet,
@@ -27,10 +32,7 @@ func (a *API) ListStorageSetJobs(resp http.ResponseWriter, req *http.Request) {
 	})
 	ctx := req.Context()
 	downloaders, err := a.service.ListStorageSetDownloaders(ctx, region, service.ListDownloaderOptions{
-		StorageSetName:  request.Query(req, "storageset-name", ""),
-		StorageSetKinds: kinds,
-		Tenant:          tenant,
-		ExcludeKinds:    excludes,
+		StorageSetNames: storagestNames, StorageSetKinds: kinds, Tenant: tenant, ExcludeKinds: excludes,
 	})
 	if err != nil {
 		response.Error(resp, err)
@@ -139,7 +141,7 @@ func (a *API) routeStoragesetJobs() *route.Group {
 				Parameters(
 					route.QueryParameter("storageset-kinds", "filter by storageset kind").In("dataset", "modelset"),
 					route.QueryParameter("exclude-kinds", "filter out job kind,split by ','. example: Default,Modelx"),
-					route.QueryParameter("storageset-name", "filter by storageset name"),
+					route.QueryParameter("storageset-names", "filter by storageset names,split by ','"),
 				).
 				Response([]StorageSetJob{}),
 			route.POST("/{kind}/{name}*@{job}:{action}").Doc("storageset-job control").

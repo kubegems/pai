@@ -73,7 +73,7 @@ func parseStorageSetDownloaders(ss *paiv1beta1.StorageSet, sset *StorageSet) []D
 }
 
 type ListDownloaderOptions struct {
-	StorageSetName  string
+	StorageSetNames []string
 	StorageSetKinds []string
 	ExcludeKinds    []string
 	Tenant          string
@@ -107,8 +107,14 @@ func (m *CoreService) ListStorageSetDownloaders(ctx context.Context, region stri
 		return nil, err
 	}
 	sslist := &paiv1beta1.StorageSetList{}
-	if opts.StorageSetName != "" {
-		sset := StorageSet{Base: Base{Name: opts.StorageSetName}, Tenant: opts.Tenant}
+
+	// nolint: nestif
+	if len(opts.StorageSetNames) == 1 && len(opts.StorageSetKinds) == 1 {
+		sset := StorageSet{
+			Base:   Base{Name: opts.StorageSetNames[0]},
+			Kind:   StorageSetKind(opts.StorageSetKinds[0]),
+			Tenant: opts.Tenant,
+		}
 		ss := &paiv1beta1.StorageSet{}
 		sset.To(ss, m.options.Namespace)
 		if err := cli.Get(ctx, client.ObjectKeyFromObject(ss), ss); err != nil {
@@ -139,6 +145,9 @@ func (m *CoreService) ListStorageSetDownloaders(ctx context.Context, region stri
 				continue
 			}
 			if slices.Contains(opts.ExcludeKinds, string(d.Kind)) {
+				continue
+			}
+			if len(opts.StorageSetNames) > 0 && !slices.Contains(opts.StorageSetNames, d.StorageSetName) {
 				continue
 			}
 			list = append(list, d)
