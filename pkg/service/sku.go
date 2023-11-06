@@ -265,8 +265,10 @@ func GetSKUResources(node corev1.Node,
 			instance.Labels = map[string]string{label: product}
 		}
 	}
-	if instance.Name == "" && anno != "" && node.Annotations != nil {
-		instance.Name = node.Annotations[anno]
+	if anno != "" && node.Annotations != nil {
+		if rawname := node.Annotations[anno]; rawname != "" {
+			instance.Name = rawname
+		}
 	}
 	if instance.Name == "" {
 		instance.Name = prd
