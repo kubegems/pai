@@ -147,6 +147,9 @@ func SKUMatch(sku *paiv1beta1.StockKeepingUnit, node paiv1beta1.Node) (*paiv1bet
 		}
 		resourceName, require := corev1.ResourceName(item.Name), item.Limit
 		free := node.Status.Resource.Capacity.Name(resourceName, resource.DecimalSI)
+		if free.IsZero() {
+			continue
+		}
 		free.Sub(*node.Status.Resource.Requests.Name(resourceName, resource.DecimalSI))
 		if free.Cmp(require) < 0 {
 			return &paiv1beta1.SkuMatchDetail{
