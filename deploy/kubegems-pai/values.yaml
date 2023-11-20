@@ -140,6 +140,7 @@ api:
     secrets: []
 
 mysql:
+  enabled: true
   architecture: standalone
   image:
     repository: kubegems/mysql
