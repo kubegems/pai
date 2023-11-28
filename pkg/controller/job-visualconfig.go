@@ -55,6 +55,8 @@ const (
 	VisualConfigIngressHostsAnnotation    = "visualconfig.kubegems.io/ingress-hosts"
 	VisualConfigIngressHostPortAnnotation = "visualconfig.kubegems.io/ingress-host-port"
 	VisualConfigForJobLabel               = "visualconfig.kubegems.io/for-job"
+	// 2023-11-27: 添加控制节点优先选项，即优先将vc的pod调度到非gpu节点，默认启用，当这个label为yes时，不启用
+	VisualConfigDisableCtrlNodePrefered = "visualconfig.kubegems.io/disable-ctrl-node-prefered"
 
 	HostForTFBoard      = "tensorboard"
 	HostForPortExposure = "portExposure"
@@ -527,6 +529,29 @@ func (r *VisualConfigReconciler) syncWorkload(ctx context.Context, obj *paiv1bet
 				},
 			},
 			Spec: corev1.PodSpec{
+				Affinity: func() *corev1.Affinity {
+					if obj.Labels[VisualConfigDisableCtrlNodePrefered] != "yes" {
+						return &corev1.Affinity{
+							NodeAffinity: &corev1.NodeAffinity{
+								PreferredDuringSchedulingIgnoredDuringExecution: []corev1.PreferredSchedulingTerm{
+									{
+										Weight: 100,
+										Preference: corev1.NodeSelectorTerm{
+											MatchExpressions: []corev1.NodeSelectorRequirement{
+												{
+													Key:      pai.LabelNodeRole,
+													Operator: corev1.NodeSelectorOpExists,
+													Values:   []string{pai.NodeRoleController},
+												},
+											},
+										},
+									},
+								},
+							},
+						}
+					}
+					return nil
+				}(),
 				SchedulerName: "volcano",
 				Containers: []corev1.Container{
 					{
