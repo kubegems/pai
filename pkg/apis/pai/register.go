@@ -45,13 +45,15 @@ const (
 	LabelMountSource      = "pai.kubegems.io/mount-source"
 	LabelEnabled          = "pai.kubegems.io/enabled"
 
+	// 设计了四个节点角色，分别是compute, storage, manager, app, 方便为后续更细粒度的资源调度做准备
+	// 1. compute节点角色，用于运行计算任务，如训练任务，推理任务等
+	// 2. storage节点角色，用于存储数据，如数据集，模型集等
+	// 3. manager节点角色，用于管理集群，如kubelet，kube-proxy等
+	// 4. app节点角色，用于运行应用，推理服务等
 	LabelNodeRoleCompute = "pai.kubegems.io/node-role.compute"
 	LabelNodeRoleStorage = "pai.kubegems.io/node-role.storage"
 	LabelNodeRoleManager = "pai.kubegems.io/node-role.manager"
 	LabelNodeRoleApp     = "pai.kubegems.io/node-role.app"
-
-	NodeRoleCompute    = "compute"
-	NodeRoleController = "controller"
 
 	AnnotationCreator      = "pai.kubegems.io/creator"
 	AnnotationSKUName      = "pai.kubegems.io/sku-name" // sku name
