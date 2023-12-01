@@ -134,9 +134,9 @@ type SKUResource struct {
 }
 
 type SKUConfig struct {
-	FLOPS       resource.Quantity `json:"flops"`
-	Price       float32           `json:"price"` // unit price per hour
-	Accelerator string            `json:"accelerator"`
+	FLOPS       float32 `json:"flops"`
+	Price       float32 `json:"price"` // unit price per hour
+	Accelerator string  `json:"accelerator"`
 }
 
 type SKUClusterResources map[string][]SKUResource
