@@ -30,6 +30,7 @@ env:
   IMAGE_NAME: ${{ github.repository }}
   GOPROXY: "https://goproxy.cn,direct"
   REGISTRY: registry.cn-beijing.aliyuncs.com
+  GOPRIVATE: "kubegems.io/*"
 
 jobs:
   build:
