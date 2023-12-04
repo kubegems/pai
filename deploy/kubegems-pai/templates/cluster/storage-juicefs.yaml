@@ -13,9 +13,9 @@ metadata:
   namespace: juicefs-system
 spec:
   kind: helm
-  url: https://juicedata.github.io/charts
-  chart: juicefs-csi-driver
-  version: "0.17.2"
+  url: {{ .Values.controller.juicefs.chart.url }}
+  chart: {{ .Values.controller.juicefs.chart.name }}
+  version: {{ .Values.controller.juicefs.chart.version }}
   values:
     storageClasses: [] # optional, default is empty
     controller:

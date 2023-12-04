@@ -189,6 +189,10 @@ controller:
   replicas: 1
   juicefs:
     enabled: true
+    chart:
+      repository: https://juicedata.github.io/charts
+      name: juicefs-csi-driver
+      version: "0.19.2"
     mountPod:
       image:
         repository: kubegems/juicefs-mount
