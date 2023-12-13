@@ -540,7 +540,7 @@ func (r *VisualConfigReconciler) syncWorkload(ctx context.Context, obj *paiv1bet
 											MatchExpressions: []corev1.NodeSelectorRequirement{
 												{
 													Key:      pai.LabelNodeRoleManager,
-													Operator: corev1.NodeSelectorOpExists,
+													Operator: corev1.NodeSelectorOpIn,
 													Values:   []string{"true"},
 												},
 											},
