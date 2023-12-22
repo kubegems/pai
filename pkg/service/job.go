@@ -351,8 +351,7 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 	}
 	switch job.Config.Kind {
 	case pai.JobKindModeling:
-		// limit modeling job to modeling queue
-		job.Config.Queue = controller.DefaultModelingQueueName
+		job.Config.Queue = tenant // tenant queue
 		job.Config.Priority = controller.LowPriorityClassName
 		applyJobAffinityPreferLabel(job, pai.LabelNodeRoleCompute)
 	// only training job need output now
@@ -366,8 +365,7 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 		}
 		applyJobAffinityPreferLabel(job, pai.LabelNodeRoleCompute)
 	case pai.JobKindInference:
-		// limit inference job to inference queue
-		job.Config.Queue = controller.DefaultInferenceQueueName
+		job.Config.Queue = tenant // tenant queue
 		if job.Config.Priority == "" {
 			job.Config.Priority = controller.PreemptPriorityClassName
 		}
