@@ -1,4 +1,4 @@
-{{- if and .Values.controller.enabled .Values.controller.ingress.tls (not .Values.controller.ingress.tls.existsSecretName) -}}
+{{- if and .Values.controller.enabled .Values.controller.ingress.tls.enabled (not .Values.controller.ingress.tls.existsSecretName) -}}
 
 apiVersion: v1
 kind: Secret
