@@ -460,22 +460,32 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 	c := getOrCreateContainer(task, role.Name)
 	volumes, volumeMounts := []v1.Volume{}, []v1.VolumeMount{}
 	for _, vol := range role.Mounts {
-		volumeSource := v1.VolumeSource{}
 		ss, err := r.getStorageSet(ctx, vol.Name, job.Namespace)
 		if err != nil {
 			return err
 		}
-		// once shared, readonly
-		readonly := vol.Readonly || (ss.Labels != nil && ss.Labels[pai.LabelShared] == "true")
 		switch ss.Spec.Kind {
 		case paiv1beta1.StorageProviderKindPersistentVolumeClaim:
 			pvcname := tryKeys(ss.Status.State.Status, StorageSetStatusKeyPersistentVolumeClaim)
 			if pvcname == "" {
 				return fmt.Errorf("storage set %s has no pvc yet", ss.Name)
 			}
-			volumeSource.PersistentVolumeClaim = &v1.PersistentVolumeClaimVolumeSource{
-				ClaimName: pvcname, ReadOnly: readonly,
-			}
+			// once shared, readonly
+			readonly := vol.Readonly || (ss.Labels != nil && ss.Labels[pai.LabelShared] == "true")
+			volumes = append(volumes, v1.Volume{Name: vol.Name, VolumeSource: v1.VolumeSource{
+				PersistentVolumeClaim: &v1.PersistentVolumeClaimVolumeSource{ClaimName: pvcname, ReadOnly: readonly},
+			}})
+			volumeMounts = append(volumeMounts, v1.VolumeMount{
+				Name:      vol.Name,
+				MountPath: vol.Path,
+				ReadOnly:  readonly,
+				// https://juicefs.com/docs/csi/guide/pv/#automatic-mount-point-recovery
+				// set mount propagation to HostToContainer to support automatic mount point recovery from host
+				MountPropagation: func() *v1.MountPropagationMode {
+					mode := v1.MountPropagationHostToContainer
+					return &mode
+				}(),
+			})
 		case paiv1beta1.StorageProviderKindGit:
 			if err := r.injectGitInitContainer(ctx, job, role, task, ss.Spec.Config, vol.Name); err != nil {
 				return err
@@ -483,10 +493,11 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 			if c.WorkingDir == "" {
 				c.WorkingDir = vol.Path
 			}
-			volumeSource.EmptyDir = &v1.EmptyDirVolumeSource{}
+			volumes = append(volumes, v1.Volume{Name: vol.Name, VolumeSource: v1.VolumeSource{
+				EmptyDir: &v1.EmptyDirVolumeSource{},
+			}})
+			volumeMounts = append(volumeMounts, v1.VolumeMount{Name: vol.Name, MountPath: vol.Path})
 		}
-		volumes = append(volumes, v1.Volume{Name: vol.Name, VolumeSource: volumeSource})
-		volumeMounts = append(volumeMounts, v1.VolumeMount{Name: vol.Name, MountPath: vol.Path, ReadOnly: readonly})
 	}
 	// set volumes and volumeMounts
 	task.Template.Spec.Volumes = append(task.Template.Spec.Volumes, volumes...)
@@ -566,8 +577,8 @@ func (r *VolcanoJobProvider) applyDistributionInfo(ctx context.Context,
 	vl := v1.Volume{Name: "pai-distribution", VolumeSource: v1.VolumeSource{
 		EmptyDir: &v1.EmptyDirVolumeSource{},
 	}}
-	pai.InjectArray[v1.Volume](&task.Template.Spec.Volumes, vl, func(v any) string {
-		return v.(v1.Volume).Name
+	pai.InjectArray[v1.Volume](&task.Template.Spec.Volumes, vl, func(v v1.Volume) string {
+		return v.Name
 	})
 
 	vm := v1.VolumeMount{Name: "pai-distribution", MountPath: "/distribution"}
@@ -586,16 +597,16 @@ func (r *VolcanoJobProvider) applyDistributionInfo(ctx context.Context,
 		})
 	}
 
-	pai.MergeArray[v1.EnvVar](&initContainer.Env, &job.Spec.DistributionSpec.Env, func(v any) string {
-		return v.(v1.EnvVar).Name
+	pai.MergeArray[v1.EnvVar](&initContainer.Env, &job.Spec.DistributionSpec.Env, func(v v1.EnvVar) string {
+		return v.Name
 	})
 
-	pai.InjectArray[v1.VolumeMount](&container.VolumeMounts, vm, func(v any) string {
-		return v.(v1.VolumeMount).Name
+	pai.InjectArray[v1.VolumeMount](&container.VolumeMounts, vm, func(v v1.VolumeMount) string {
+		return v.Name
 	})
 
-	pai.InjectArray[v1.VolumeMount](&initContainer.VolumeMounts, vm, func(v any) string {
-		return v.(v1.VolumeMount).Name
+	pai.InjectArray[v1.VolumeMount](&initContainer.VolumeMounts, vm, func(v v1.VolumeMount) string {
+		return v.Name
 	})
 	return nil
 }

@@ -47,7 +47,7 @@ func SetShared(obj client.Object) {
 const letters = "0123456789abcdefghijklmnopqrstuvwxyz"
 
 func IngressHost(prefix, _, host string) string {
-	name := randString(6)
+	name := RandString(6)
 	if prefix == "" {
 		return name + "." + host
 	}
@@ -74,7 +74,7 @@ func tryKeys(m map[string]string, keys ...string) string {
 	return ""
 }
 
-func randString(n int) string {
+func RandString(n int) string {
 	b := make([]byte, n)
 	for i := range b {
 		b[i] = letters[rand.Intn(len(letters))]

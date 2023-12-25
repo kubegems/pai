@@ -92,6 +92,7 @@ func GetStorageSetDownloaderState(
 	return &status.DownloaderStates[len(status.DownloaderStates)-1]
 }
 
+// nolint funlen
 func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 	storageSet *paiv1beta1.StorageSet,
 	downloader *paiv1beta1.StorageDownloader,
@@ -186,54 +187,38 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 
 	workDir := tryKeysDef("/data", downloader.Config, "pwd", "workdir", "cwd")
 	c := corev1.Container{
-		Name:         "downloader",
-		Command:      []string{"sh", "-c"},
-		Image:        tryKeysDef(r.images.Base, downloader.Config, "image", "docker"),
-		WorkingDir:   workDir,
-		VolumeMounts: []corev1.VolumeMount{{Name: "data", MountPath: workDir}},
+		Name:            "downloader",
+		Image:           tryKeysDef(r.images.Base, downloader.Config, "image", "docker"),
+		WorkingDir:      workDir,
+		VolumeMounts:    []corev1.VolumeMount{{Name: "data", MountPath: workDir}},
+		ImagePullPolicy: corev1.PullPolicy(tryKeysDef(string(corev1.PullIfNotPresent), downloader.Config, "pull-policy")),
 		Env: []corev1.EnvVar{
-			{
-				Name:  "PAI_STORAGE_SET_NAME",
-				Value: storageSet.Name,
-			},
-			{
-				Name:  "PAI_STORAGE_SET_NAMESPACE",
-				Value: storageSet.Namespace,
-			},
-			{
-				Name:  "PAI_STORAGE_SET_KIND",
-				Value: storagesetKind,
-			},
+			{Name: "PAI_STORAGE_SET_NAME", Value: storageSet.Name},
+			{Name: "PAI_STORAGE_SET_NAMESPACE", Value: storageSet.Namespace},
+			{Name: "PAI_STORAGE_SET_KIND", Value: storagesetKind},
 		},
 	}
 
 	switch downloader.Kind {
-	case paiv1beta1.StorageDownloaderKindDefault:
-		c.Args = []string{tryKeysDef("true", downloader.Config, "command", "script", "shell")}
+	case paiv1beta1.StorageDownloaderKindDefault, "":
+		if script := tryKeys(downloader.Config, "script", "shell"); script != "" {
+			c.Command = []string{"/bin/sh", "-c"}
+			c.Args = []string{script}
+		} else {
+			c.Command = strings.Fields(tryKeys(downloader.Config, "command"))
+			c.Args = strings.Fields(tryKeys(downloader.Config, "args"))
+		}
 	case paiv1beta1.StorageDownloaderKindGit:
 		if err := completedGitContainer(&c, downloader.Config, r.images.Git); err != nil {
 			return err
 		}
 	case paiv1beta1.StorageDownloaderKindURI:
+		c.Command = []string{"/bin/sh", "-c"}
 		c.Args = []string{fmt.Sprintf(`wget -P %s %s`, workDir, tryKeysDef("", downloader.Config, "url", "uri", "urls"))}
 	case paiv1beta1.StorageDownloaderKindHuggingFace:
-		c.Image = tryKeysDef(r.images.HuggingFace, downloader.Config, "image", "docker")
-		c.Command = nil // use default entrypoint
-
-		typ := tryKeysDef(storagesetKind, downloader.Config, "type", "repo-type")
-		switch typ {
-		case pai.LabelStorageSetKindModelSet:
-			typ = "model"
-		case pai.LabelStorageSetKindDataSet:
-			typ = "dataset"
+		if err := completeHFContainer(&c, r.images.HuggingFace, downloader.Config); err != nil {
+			return err
 		}
-
-		args := []string{"--type", typ}
-		if token := tryKeys(downloader.Config, "token"); token != "" {
-			args = append(args, "--token", token)
-		}
-		args = append(args, tryKeys(downloader.Config, "name", "repo-name"))
-		c.Args = args
 	case paiv1beta1.StorageDownloaderKindModelx:
 		modelxurl := tryKeys(downloader.Config, "name", "url")
 		// add https:// prefix if no scheme provided
@@ -248,9 +233,6 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			tryKeysDef("modelx", downloader.Config, "command", "cmd", "shell"),
 		}
 		c.Args = []string{tryKeysDef("pull", downloader.Config, "action"), modelxurl, "."}
-
-	default:
-		return fmt.Errorf("unknown downloader kind: %s", downloader.Kind)
 	}
 	pod.Spec = corev1.PodSpec{
 		RestartPolicy:      corev1.RestartPolicyOnFailure,
@@ -283,7 +265,7 @@ func GenerateDownloaderPodName(ssname string, downloader *paiv1beta1.StorageDown
 }
 
 func completedGitContainer(c *corev1.Container, config map[string]string, gitimage string) error {
-	giturl := tryKeys(config, "url", "addr", "address", "giturl", "git-url", "gitUrl")
+	giturl := tryKeys(config, "url")
 	if giturl == "" {
 		return fmt.Errorf("git url not provided")
 	}
@@ -300,15 +282,31 @@ func completedGitContainer(c *corev1.Container, config map[string]string, gitima
 		_ = sshkey
 		return fmt.Errorf("ssh not supported yet")
 	}
-	args := []string{"clone"}
-	if branch := tryKeys(config, "branch", "ref", "reference", "tag"); branch != "" {
-		args = append(args, "--branch", branch)
+	branch := tryKeys(config, "branch", "ref", "reference", "tag")
+	dest := tryKeysDef(".", config, "dest", "dir")            // clone to current directory by default
+	c.Image = tryKeysDef(gitimage, config, "image", "docker") // allow override git image
+	c.Args = []string{
+		gitu.String(), // git url
+		branch,        // branch
+		dest,          // dest
 	}
-	dest := tryKeysDef(".", config, "dest", "destination", "dir", "directory") // clone to current directory by default
-	args = append(args, "--depth=1")                                           // shallow clone
-	args = append(args, gitu.String(), dest)                                   // from url to dest
-	c.Image = tryKeysDef(gitimage, config, "image", "docker")                  // allow override git image
-	c.Command = []string{"git"}
+	return nil
+}
+
+func completeHFContainer(c *corev1.Container, hfimage string, config map[string]string) error {
+	c.Image = tryKeysDef(hfimage, config, "image", "docker")
+	typ := tryKeysDef("model", config, "type", "repo-type")
+	switch typ {
+	case pai.LabelStorageSetKindModelSet:
+		typ = "model"
+	case pai.LabelStorageSetKindDataSet:
+		typ = "dataset"
+	}
+	args := []string{"--type", typ}
+	if token := tryKeys(config, "token"); token != "" {
+		args = append(args, "--token", token)
+	}
+	args = append(args, tryKeys(config, "name", "repo"))
 	c.Args = args
 	return nil
 }

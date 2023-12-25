@@ -89,7 +89,7 @@ func NewDefaultOptions() *Options {
 			Base:                    "library/busybox:latest",
 			HuggingFace:             "kubegems/huggingface-downloader:latest",
 			Modelx:                  "kubegems/modelx:latest",
-			Git:                     "alpine/git:latest",
+			Git:                     "kubegems/git-downloader:latest",
 			DistributionInitializer: "kubegems/distribution-initializer:latest",
 		},
 		WebhookAddr:       ":8443",

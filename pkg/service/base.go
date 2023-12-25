@@ -32,6 +32,7 @@ var _ NameTimed = Base{}
 
 type Base struct {
 	Name        string            `json:"name"`
+	DisplayName string            `json:"displayName,omitempty"`
 	Creator     string            `json:"creator"`
 	Description string            `json:"description"`
 	CreatedAt   time.Time         `json:"createdAt"`
@@ -75,6 +76,12 @@ func (b *Base) From(metadata client.Object) {
 				b.UpdatedAt = uptim
 			}
 		}
+		if displayName := annotations[pai.AnnotationDisplayName]; displayName != "" {
+			b.DisplayName = displayName
+		}
+	}
+	if b.DisplayName == "" {
+		b.DisplayName = b.Name
 	}
 }
 
@@ -90,21 +97,6 @@ func SortBase[T NameTimed](list []T) {
 }
 
 var EncodeToK8sName = controller.EncodeToK8sName
-
-func EncodeNameToObj(b client.Object, name string) {
-	if name == "" {
-		name = b.GetName()
-	}
-	annotations := b.GetAnnotations()
-	if annotations == nil {
-		annotations = map[string]string{}
-	}
-	encodename := EncodeToK8sName(name)
-	if encodename != name {
-		annotations[pai.AnnotationOriginalName] = encodename
-	}
-	b.SetName(encodename)
-}
 
 func DecodeNameFromK8s(obj client.Object) string {
 	if annotations := obj.GetAnnotations(); annotations != nil {
@@ -135,6 +127,11 @@ func (b *Base) To(obj client.Object) {
 		annotations[pai.AnnotationCreator] = b.Creator
 	}
 	annotations[pai.AnnotationUpdateTime] = time.Now().Format(time.RFC3339)
+
+	// displayName to annotations
+	if b.DisplayName != b.Name {
+		annotations[pai.AnnotationDisplayName] = b.DisplayName
+	}
 	obj.SetAnnotations(annotations)
 }
 

@@ -166,6 +166,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 		}
 	}
 	j.Name = strings.TrimPrefix(paijob.Name, fmt.Sprintf("%s-", j.Tenant))
+	j.DisplayName = strings.TrimPrefix(j.DisplayName, fmt.Sprintf("%s-", j.Tenant))
 	j.Config.Paused = paijob.Spec.Paused
 	j.Config.Priority, j.Config.Queue = paijob.Spec.PriorityName, paijob.Spec.QueueName
 	j.Config.Preempt = paijob.Spec.PriorityName == controller.PreemptPriorityClassName

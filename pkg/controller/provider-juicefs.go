@@ -430,11 +430,11 @@ func GetBaseIngressSetting(opts *IngressOptions) *IngressNetworkBaseSetting {
 }
 
 func randS3SecretKey() string {
-	return randString(16)
+	return RandString(16)
 }
 
 func randS3AccessKey() string {
-	return randString(16)
+	return RandString(16)
 }
 
 func TenantStorageClassName(tenant string) string {

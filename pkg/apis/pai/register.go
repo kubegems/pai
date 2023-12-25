@@ -63,6 +63,10 @@ const (
 	AnnotationProductName  = "pai.kubegems.io/product-name"
 	AnnotationSkuConfig    = "pai.kubegems.io/sku-config"
 
+	// LabelDisplayName is used to display the name of the resource
+	// and it can be changed by user
+	AnnotationDisplayName = "pai.kubegems.io/display-name"
+
 	AnnotationNetworkAttachmentName = "k8s.v1.cni.cncf.io/networks"
 
 	// is virtual tenant which is not create related resources
@@ -94,7 +98,7 @@ func MergeMap[M ~map[K]V, K comparable, V any](dest, src M) M {
 	return dest
 }
 
-func InjectArray[T any](dest *[]T, v T, keyFunc func(any) string) {
+func InjectArray[T any](dest *[]T, v T, keyFunc func(T) string) {
 	for _, d := range *dest {
 		if keyFunc(d) == keyFunc(v) {
 			return
@@ -103,7 +107,7 @@ func InjectArray[T any](dest *[]T, v T, keyFunc func(any) string) {
 	*dest = append(*dest, v)
 }
 
-func MergeArray[T any](dest, src *[]T, keyFunc func(any) string) {
+func MergeArray[T any](dest, src *[]T, keyFunc func(T) string) {
 	for _, v := range *src {
 		InjectArray(dest, v, keyFunc)
 	}
