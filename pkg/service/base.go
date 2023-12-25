@@ -129,8 +129,10 @@ func (b *Base) To(obj client.Object) {
 	annotations[pai.AnnotationUpdateTime] = time.Now().Format(time.RFC3339)
 
 	// displayName to annotations
-	if b.DisplayName != b.Name {
+	if b.DisplayName != "" {
 		annotations[pai.AnnotationDisplayName] = b.DisplayName
+	} else {
+		delete(annotations, pai.AnnotationDisplayName)
 	}
 	obj.SetAnnotations(annotations)
 }
