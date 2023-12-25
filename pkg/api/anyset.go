@@ -153,10 +153,10 @@ func (a *API) onStorageSet(resp http.ResponseWriter, req *http.Request,
 		ss.Name = name
 	}
 	// check storage set name
-	if !validateStoragesetName(ss.Name) {
-		response.BadRequest(resp, fmt.Sprintf("invalid name %s", ss.Name))
-		return
-	}
+	// if !validateStoragesetName(ss.Name) {
+	// 	response.BadRequest(resp, fmt.Sprintf("invalid name %s", ss.Name))
+	// 	return
+	// }
 	ss.Region, ss.Tenant, ss.Kind = region, tenant, kind
 
 	if err := callback(req.Context(), ss); err != nil {
