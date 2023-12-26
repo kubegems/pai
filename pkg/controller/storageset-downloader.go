@@ -72,6 +72,14 @@ func (r *StorageSetReconciler) SyncDownloaders(ctx context.Context, storageSet *
 	for i := range storageSet.Status.DownloaderStates {
 		if exists[storageSet.Status.DownloaderStates[i].Name] {
 			newstates = append(newstates, storageSet.Status.DownloaderStates[i])
+		} else {
+			// remove pod if exists
+			podName, podNamespace := GenerateDownloaderPodName(storageSet.Name,
+				&storageSet.Status.DownloaderStates[i].StorageDownloader), storageSet.Namespace
+			pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: podName, Namespace: podNamespace}}
+			if err := client.IgnoreNotFound(r.Client.Delete(ctx, pod)); err != nil {
+				return err
+			}
 		}
 	}
 	storageSet.Status.DownloaderStates = newstates
@@ -275,14 +283,14 @@ func completedGitContainer(c *corev1.Container, config map[string]string, gitima
 	}
 	switch gitu.Scheme {
 	case "http", "https":
-		username, password := tryKeys(config, "username", "user", "name"), tryKeys(config, "password", "pass", "token", "psw")
+		username, password := tryKeys(config, "username", "user"), tryKeys(config, "password", "token")
 		gitu.User = url.UserPassword(username, password)
 	case "ssh", "git+ssh", "":
-		sshkey := tryKeys(config, "ssh", "key", "sshkey", "ssh-key", "sshKey")
+		sshkey := tryKeys(config, "ssh-key")
 		_ = sshkey
 		return fmt.Errorf("ssh not supported yet")
 	}
-	branch := tryKeys(config, "branch", "ref", "reference", "tag")
+	branch := tryKeysDef("main", config, "branch", "ref", "tag")
 	dest := tryKeysDef(".", config, "dest", "dir")            // clone to current directory by default
 	c.Image = tryKeysDef(gitimage, config, "image", "docker") // allow override git image
 	c.Args = []string{
