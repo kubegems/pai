@@ -401,20 +401,23 @@ func applyJobAffinityPreferLabel(job *Job, labelName string) {
 		if val.NodeAffinity == nil {
 			val.NodeAffinity = &v1.NodeAffinity{}
 		}
-		val.NodeAffinity.PreferredDuringSchedulingIgnoredDuringExecution = append(
-			val.NodeAffinity.PreferredDuringSchedulingIgnoredDuringExecution,
-			v1.PreferredSchedulingTerm{
-				Preference: v1.NodeSelectorTerm{
-					MatchExpressions: []v1.NodeSelectorRequirement{
-						{
-							Key:      labelName,
-							Operator: v1.NodeSelectorOpIn,
-							Values:   []string{"true"},
-						},
-					},
+		updated := []v1.PreferredSchedulingTerm{}
+		for _, term := range val.NodeAffinity.PreferredDuringSchedulingIgnoredDuringExecution {
+			// remove all exist label
+			if len(term.Preference.MatchExpressions) == 1 &&
+				term.Preference.MatchExpressions[0].Key == labelName {
+				continue
+			}
+			updated = append(updated, term)
+		}
+		updated = append(updated, v1.PreferredSchedulingTerm{
+			Preference: v1.NodeSelectorTerm{
+				MatchExpressions: []v1.NodeSelectorRequirement{
+					{Key: labelName, Operator: v1.NodeSelectorOpIn, Values: []string{"true"}},
 				},
 			},
-		)
+		})
+		val.NodeAffinity.PreferredDuringSchedulingIgnoredDuringExecution = updated
 		job.Config.Roles[i].Affinity = val
 	}
 }
