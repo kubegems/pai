@@ -58,11 +58,12 @@ type JobRole struct {
 	Affinity             *corev1.Affinity              `json:"affinity,omitempty"`
 	SHMSize              resource.Quantity             `json:"shmSize,omitempty"`
 	Command              []string                      `json:"command,omitempty"`
+	Privileged           bool                          `json:"privileged,omitempty"`
 	WorkingDir           string                        `json:"workingDir,omitempty"`
 	Mounts               []StorageSetMount             `json:"mounts,omitempty"`
 	Env                  []corev1.EnvVar               `json:"env,omitempty"`
 	Ports                []JobSpecPort                 `json:"ports,omitempty"`
-	PodSpec              *corev1.PodSpec               `json:"podSpec,omitempty"` // override pod spec
+	PodSpec              *corev1.PodSpec               `json:"podSpec,omitempty"` // remove validation
 }
 
 type JobDistributionSpec struct {

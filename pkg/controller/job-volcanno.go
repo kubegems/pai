@@ -28,6 +28,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/wait"
+	"k8s.io/utils/pointer"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -334,6 +335,14 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 		}
 		if err := r.applyDistributionInfo(ctx, job, &role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid distribution info: %w", role.Name, err)
+		}
+		if role.Privileged {
+			for i := range task.Template.Spec.Containers {
+				if task.Template.Spec.Containers[i].SecurityContext == nil {
+					task.Template.Spec.Containers[i].SecurityContext = &v1.SecurityContext{}
+				}
+				task.Template.Spec.Containers[i].SecurityContext.Privileged = pointer.Bool(true)
+			}
 		}
 		tasks = append(tasks, task)
 	}
