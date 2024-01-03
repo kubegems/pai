@@ -80,9 +80,6 @@ func (b *Base) From(metadata client.Object) {
 			b.DisplayName = displayName
 		}
 	}
-	if b.DisplayName == "" {
-		b.DisplayName = b.Name
-	}
 }
 
 type NameTimed interface {
