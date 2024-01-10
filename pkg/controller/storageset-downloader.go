@@ -273,7 +273,7 @@ func GenerateDownloaderPodName(ssname string, downloader *paiv1beta1.StorageDown
 }
 
 func completedGitContainer(c *corev1.Container, config map[string]string, gitimage string) error {
-	giturl := tryKeys(config, "url")
+	giturl := tryKeys(config, "url", "addr")
 	if giturl == "" {
 		return fmt.Errorf("git url not provided")
 	}
