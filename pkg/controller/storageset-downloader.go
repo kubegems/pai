@@ -290,7 +290,7 @@ func completedGitContainer(c *corev1.Container, config map[string]string, gitima
 		_ = sshkey
 		return fmt.Errorf("ssh not supported yet")
 	}
-	branch := tryKeysDef("main", config, "branch", "ref", "tag")
+	branch := tryKeys(config, "branch", "ref", "tag")
 	dest := tryKeysDef(".", config, "dest", "dir")            // clone to current directory by default
 	c.Image = tryKeysDef(gitimage, config, "image", "docker") // allow override git image
 	c.Args = []string{
