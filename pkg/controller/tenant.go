@@ -18,6 +18,7 @@ package controller
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -88,9 +89,17 @@ func (r *TenantReconciler) syncQueue(ctx context.Context, tenant *paiv1beta1.Ten
 			queue.Spec.Limit = make(map[corev1.ResourceName]resource.Quantity)
 		}
 		for name, quality := range tenant.Spec.Resources.Requests {
+			// skip sku
+			if strings.HasPrefix(string(name), "sku/") {
+				continue
+			}
 			queue.Spec.Request[name] = quality
 		}
 		for name, quality := range tenant.Spec.Resources.Limits {
+			// skip sku
+			if strings.HasPrefix(string(name), "sku/") {
+				continue
+			}
 			queue.Spec.Limit[name] = quality
 		}
 		return controllerutil.SetControllerReference(tenant, queue, r.Client.Scheme())

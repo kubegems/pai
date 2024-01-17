@@ -17,6 +17,8 @@ package controller
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/containers/image/v5/docker/reference"
@@ -85,6 +87,11 @@ func (r *JobReconciler) Sync(ctx context.Context, job *paiv1beta1.Job) error {
 	// is start
 	// nolint complexity
 	if !job.Spec.Paused && isFinalPhase(job.Status.State.Phase) {
+		// check sku limit
+		if err := r.checkSKULimit(ctx, job); err != nil {
+			job.Status.State.Phase = paiv1beta1.JobPhaseFailed
+			return fmt.Errorf("check sku limit: %w", err)
+		}
 		// job image pull secret
 		if err := r.syncJobPullSecret(ctx, job); err != nil {
 			return err
@@ -208,6 +215,68 @@ func (r *JobReconciler) Remove(ctx context.Context, job *paiv1beta1.Job) error {
 	}
 	if err := r.NetworkProvider.RemoveJobNetwork(ctx, job); err != nil {
 		return err
+	}
+	return nil
+}
+
+func (r *JobReconciler) checkSKULimit(ctx context.Context, job *paiv1beta1.Job) error {
+	if job.Labels == nil {
+		return nil
+	}
+	tenantname := job.Labels[pai.LabelTenant]
+	if tenantname == "" {
+		return nil
+	}
+	tenant := &paiv1beta1.Tenant{
+		ObjectMeta: metav1.ObjectMeta{Name: tenantname, Namespace: job.Namespace},
+	}
+	if err := client.IgnoreNotFound(r.Client.Get(ctx, client.ObjectKeyFromObject(tenant), tenant)); err != nil {
+		return err
+	}
+	skulimits := make(map[string]int64)
+	for resourcename, capacity := range tenant.Spec.Resources.Limits {
+		if !strings.HasPrefix(string(resourcename), "sku/") {
+			continue
+		}
+		// zero is no limit
+		if capacity.IsZero() {
+			continue
+		}
+		skulimits[strings.TrimPrefix(string(resourcename), "sku/")] = capacity.Value()
+	}
+	// no sku limit for tenant
+	if len(skulimits) == 0 {
+		return nil
+	}
+	// find inuse sku
+	joblist := &paiv1beta1.JobList{}
+	if err := r.Client.List(ctx, joblist,
+		client.InNamespace(job.Namespace),
+		client.MatchingLabels{pai.LabelTenant: tenantname}); err != nil {
+		return err
+	}
+	inusesku := make(map[string]int64)
+	for _, job := range joblist.Items {
+		if job.Status.State.Phase != paiv1beta1.JobPhaseRunning &&
+			job.Status.State.Phase != paiv1beta1.JobPhasePending {
+			continue
+		}
+		for _, role := range job.Spec.Roles {
+			sku := role.StockKeepingUnitName
+			if sku == "" {
+				continue
+			}
+			inusesku[sku] = inusesku[sku] + 1
+		}
+	}
+	for _, role := range job.Spec.Roles {
+		skuname := role.StockKeepingUnitName
+		if skuname == "" {
+			continue
+		}
+		if limit, haslimit := skulimits[skuname]; haslimit && inusesku[skuname] >= limit {
+			return fmt.Errorf("role [%s]: sku [%s] reach limit %d/%d", role.Name, skuname, inusesku[skuname], limit)
+		}
 	}
 	return nil
 }

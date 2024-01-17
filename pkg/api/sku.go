@@ -54,10 +54,14 @@ type SKUInfo struct {
 
 func (a *API) ListEnabledSkuInfos(resp http.ResponseWriter, req *http.Request) {
 	region := request.Path(req, "region", "")
+	tenant := request.Path(req, "tenant", "")
 	filterdevice := request.Query(req, "device-name", []string{})
 	resourceName := request.Query(req, "resource-name", "")
 
-	filter := service.ListSKUOptions{FilterDeviceNames: filterdevice}
+	filter := service.ListSKUOptions{
+		FilterDeviceNames: filterdevice,
+		Tenant:            tenant,
+	}
 	filter.ApplyResourceName(resourceName)
 
 	list, err := a.service.ListSKUs(req.Context(), region, filter)
@@ -168,6 +172,22 @@ func (a *API) UpdateRegionSKU(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 	response.OK(resp, sku)
+}
+
+func (a *API) routesTenantSkus() *route.Group {
+	return route.NewGroup("/sku-infos").Tag("Region SKU").
+		AddRoutes(
+			route.GET("").Doc("list enabled sku").
+				To(a.ListEnabledSkuInfos).
+				Parameters(
+					route.QueryParameter("device-name",
+						"filter by device name. e.g. device-name=A100").Optional(),
+					route.QueryParameter("resource-name",
+						"filter by resource name. e.g. resource-name=cpu").Optional().
+						In("cpu", "gpu", "sgpu"),
+				).
+				Response([]SKUInfo{}),
+		)
 }
 
 func (a *API) routesSkus() []*route.Group {

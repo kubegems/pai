@@ -18,11 +18,11 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
 	"golang.org/x/exp/maps"
-	"golang.org/x/exp/slices"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -36,13 +36,14 @@ const SKUPricePrecision = 10000
 
 // SKU 为平台预设的资源单元
 type SKU struct {
-	Base      `json:",inline"`
-	Region    string       `json:"region"    validate:"required"`
-	Resources SKUResources `json:"resources" validate:"required"`
-	Config    SKUConfig    `json:"config"`
-	Enabled   bool         `json:"enabled"`
-	Kind      string       `json:"kind"` // "modeling", "training", "inference"
-	SoldOut   bool         `json:"soldOut"`
+	Base         `json:",inline"`
+	OriginalName string       `json:"originalName"`
+	Region       string       `json:"region"       validate:"required"`
+	Resources    SKUResources `json:"resources"    validate:"required"`
+	Config       SKUConfig    `json:"config"`
+	Enabled      bool         `json:"enabled"`
+	Kind         string       `json:"kind"` // "modeling", "training", "inference"
+	SoldOut      bool         `json:"soldOut"`
 }
 
 func (s SKU) To(paisku *paiv1beta1.StockKeepingUnit, ns string) {
@@ -66,6 +67,7 @@ func jsonstr(v interface{}) string {
 
 func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
 	s.Base.From(paisku)
+	s.OriginalName = paisku.Name
 	if labels := paisku.Labels; labels != nil {
 		s.Enabled, _ = strconv.ParseBool(labels[pai.LabelEnabled])
 		s.Kind = labels[pai.LabelJobKind]
@@ -321,6 +323,7 @@ type ListSKUOptions struct {
 	IncludeResources  []corev1.ResourceName // include resource name
 	ExcludeResources  []corev1.ResourceName // exclude resource name
 	WithDisabled      bool                  // list with disabled sku
+	Tenant            string                // filter by tenant can use sku
 }
 
 func (o *ListSKUOptions) ApplyResourceName(name string) {
@@ -349,6 +352,25 @@ func (m *CoreService) ListSKUs(ctx context.Context, region string, opts ListSKUO
 	skulist := &paiv1beta1.StockKeepingUnitList{}
 	if err := cli.List(ctx, skulist, listOpts...); err != nil {
 		return nil, err
+	}
+	if opts.Tenant != "" {
+		paitenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: opts.Tenant, Namespace: m.options.Namespace}}
+		if err := cli.Get(ctx, client.ObjectKeyFromObject(paitenant), paitenant); err != nil {
+			return nil, err
+		}
+		enabledSku := map[string]bool{}
+		for resname := range paitenant.Spec.Resources.Limits {
+			if strings.HasPrefix(string(resname), "sku/") {
+				skuname := strings.TrimPrefix(string(resname), "sku/")
+				enabledSku[skuname] = true
+			}
+		}
+		// if no sku limit set in tenant, use all sku
+		if len(enabledSku) > 0 {
+			skulist.Items = slices.DeleteFunc(skulist.Items, func(item paiv1beta1.StockKeepingUnit) bool {
+				return !enabledSku[item.Name]
+			})
+		}
 	}
 	list := []SKU{}
 	for _, item := range skulist.Items {
