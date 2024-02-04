@@ -19,9 +19,14 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
+	"github.com/dustin/go-humanize"
+	"github.com/minio/madmin-go"
+	"github.com/minio/minio-go/v7/pkg/credentials"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -42,8 +47,13 @@ const (
 	StorageSetStatusKeyS3SecretKey               = "s3.secretKey"
 	StorageSetStatusKeyS3Bucket                  = "s3.bucket"
 
-	StorageSetStatusKeyPublicS3AccessKey = "s3-public.accessKey"
-	StorageSetStatusKeyPublicS3SecretKey = "s3-public.secretKey"
+	// StorageSetStatusKeyPublicS3AccessKey = "s3-public.accessKey"
+	// StorageSetStatusKeyPublicS3SecretKey = "s3-public.secretKey"
+
+	StorageSetStatusKeyReadOnlyAccessKey  = "readonly.accessKey"
+	StorageSetStatusKeyReadOnlySecretKey  = "readonly.secretKey"
+	StorageSetStatusKeyReadWriteAccessKey = "readwrite.accessKey"
+	StorageSetStatusKeyReadWriteSecretKey = "readwrite.secretKey"
 )
 
 var DefaultStorageCapacity = resource.MustParse("10Gi")
@@ -83,8 +93,8 @@ func (p *JuiceFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1be
 	}
 	tenant.Status.State.Staus[StorageSetStatusKeyS3AccessKey] = s3.AccessKey
 	tenant.Status.State.Staus[StorageSetStatusKeyS3SecretKey] = s3.SecretKey
-	tenant.Status.State.Staus[StorageSetStatusKeyPublicS3AccessKey] = s3.PublicAccessKey
-	tenant.Status.State.Staus[StorageSetStatusKeyPublicS3SecretKey] = s3.PublicSecretKey
+	// tenant.Status.State.Staus[StorageSetStatusKeyPublicS3AccessKey] = s3.PublicAccessKey
+	// tenant.Status.State.Staus[StorageSetStatusKeyPublicS3SecretKey] = s3.PublicSecretKey
 	return nil
 }
 
@@ -106,6 +116,55 @@ func (p *JuiceFSStorageProvider) GetTenantNameFromStorageSet(storageSet *paiv1be
 			storageSet.Namespace, storageSet.Name, pai.LabelTenant)
 	}
 	return tenantname, nil
+}
+
+// 从storageset->tenant->找到gateway部署的serviceName和namespace
+func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.StorageSet) error {
+	tenantname, err := p.GetTenantNameFromStorageSet(ss)
+	if err != nil {
+		return err
+	}
+	tenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: tenantname, Namespace: ss.Namespace}}
+	if err := p.Cli.Get(ctx, client.ObjectKeyFromObject(tenant), tenant); err != nil {
+		return err
+	}
+
+	serviceName := TenantGateWayName(tenantname)
+	service := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: serviceName, Namespace: ss.Namespace}}
+	if err := p.Cli.Get(ctx, client.ObjectKeyFromObject(service), service); err != nil {
+		return err
+	}
+	s3Address := "http://" + service.Name + "." + ss.Namespace + ":9000"
+	adminAK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
+	adminSK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
+	bucketName := ss.Name
+	cli, err := initAdminClient(adminAK, adminSK, s3Address)
+	if err != nil {
+		return err
+	}
+	//1.创建该桶的只读用户
+	readOnlyAk, readOnlySk, err := createS3User(ctx, cli, bucketName, true)
+	if err != nil {
+		return err
+	}
+	//2.创建读写用户
+	readWriteAk, readWriteSk, err := createS3User(ctx, cli, bucketName, false)
+	if err != nil {
+		return err
+	}
+	//3.设置桶的quota
+	if err = setS3BucketQuota(ctx, cli, bucketName, ss.Status.State.Status[StorageSetStatusKeyPersistentVolumeClaimSize]); err != nil {
+		return err
+	}
+	//4.把创建的两个用户写到storageset的State.Status下面
+	ss.Status.State.Status[StorageSetStatusKeyReadOnlyAccessKey] = readOnlyAk
+	ss.Status.State.Status[StorageSetStatusKeyReadOnlySecretKey] = readOnlySk
+	ss.Status.State.Status[StorageSetStatusKeyReadWriteAccessKey] = readWriteAk
+	ss.Status.State.Status[StorageSetStatusKeyReadWriteSecretKey] = readWriteSk
+	//需要外部s3客户端访问,需要通过ingress
+	//ss.Status.State.Status[StorageSetStatusKeyS3Endpoint] = s3Address
+	return nil
+
 }
 
 // nolint: funlen
@@ -158,17 +217,17 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 	ss.Status.State.Status[StorageSetStatusKeyS3Endpoint] = meta.S3Addr
 	ss.Status.State.Status[StorageSetStatusKeyS3Bucket] = pvc.Name
 
-	if isPublic {
-		ss.Status.State.Status[StorageSetStatusKeyS3AccessKey] = tryKeys(
-			tenant.Status.State.Staus, StorageSetStatusKeyPublicS3AccessKey)
-		ss.Status.State.Status[StorageSetStatusKeyS3SecretKey] = tryKeys(
-			tenant.Status.State.Staus, StorageSetStatusKeyPublicS3SecretKey)
-	} else {
-		ss.Status.State.Status[StorageSetStatusKeyS3AccessKey] = tryKeys(
-			tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
-		ss.Status.State.Status[StorageSetStatusKeyS3SecretKey] = tryKeys(
-			tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
-	}
+	// if isPublic {
+	// 	ss.Status.State.Status[StorageSetStatusKeyS3AccessKey] = tryKeys(
+	// 		tenant.Status.State.Staus, StorageSetStatusKeyPublicS3AccessKey)
+	// 	ss.Status.State.Status[StorageSetStatusKeyS3SecretKey] = tryKeys(
+	// 		tenant.Status.State.Staus, StorageSetStatusKeyPublicS3SecretKey)
+	// } else {
+	// 	ss.Status.State.Status[StorageSetStatusKeyS3AccessKey] = tryKeys(
+	// 		tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
+	// 	ss.Status.State.Status[StorageSetStatusKeyS3SecretKey] = tryKeys(
+	// 		tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
+	// }
 	return nil
 }
 
@@ -213,10 +272,10 @@ type TenantStorageOptions struct {
 }
 
 type S3Meta struct {
-	AccessKey       string `json:"accessKey,omitempty"`
-	SecretKey       string `json:"secretKey,omitempty"`
-	PublicAccessKey string `json:"publicAccessKey,omitempty"`
-	PublicSecretKey string `json:"publicSecretKey,omitempty"`
+	AccessKey string `json:"accessKey,omitempty"`
+	SecretKey string `json:"secretKey,omitempty"`
+	// PublicAccessKey string `json:"publicAccessKey,omitempty"`
+	// PublicSecretKey string `json:"publicSecretKey,omitempty"`
 }
 
 func (m *StorageApplyer) applyPerTenantStorage(ctx context.Context, tenant *paiv1beta1.Tenant) (*S3Meta, error) {
@@ -251,8 +310,8 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 		pai.MergeLabelsAnnotations(ingress, ss.Labels, ss.Annotations)
 		pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
 			"nginx.ingress.kubernetes.io/proxy-body-size": "0",
-			"nginx.ingress.kubernetes.io/app-root":        fmt.Sprintf("/buckets/%s/browse", ssname),
-			"nginx.ingress.kubernetes.io/use-regex":       "true",
+			//"nginx.ingress.kubernetes.io/app-root":        fmt.Sprintf("/buckets/%s/browse", ssname),不需要重定向,网管自动重定向
+			"nginx.ingress.kubernetes.io/use-regex": "true",
 		})
 		consolePathRegexp := fmt.Sprintf(
 			`/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|\w+\.json|users|buckets(/%s(/.*)?)?)$`, ssname)
@@ -325,7 +384,7 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 		ObjectMeta: metav1.ObjectMeta{Name: TenantStorageClassName(tenantname), Namespace: m.namespace},
 	}
 	shared := IsShared(paitenant)
-	pubak, pubsk := "anonymous", "anonymous"
+	//pubak, pubsk := "anonymous", "anonymous"
 	_, err := controllerutil.CreateOrPatch(ctx, m.client, tenantplugin, func() error {
 		pai.MergeLabelsAnnotations(tenantplugin, map[string]string{pai.LabelTenant: tenantname}, nil)
 
@@ -353,8 +412,8 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 		ak = setPathIfEmpty(tenantplugin.Spec.Values.Object, ak, "gateway", "username")
 		sk = setPathIfEmpty(tenantplugin.Spec.Values.Object, sk, "gateway", "password")
 		setPath(tenantplugin.Spec.Values.Object, shared, "publicGateway", "enabled")
-		pubak = setPathIfEmpty(tenantplugin.Spec.Values.Object, pubak, "publicGateway", "username")
-		pubsk = setPathIfEmpty(tenantplugin.Spec.Values.Object, pubsk, "publicGateway", "password")
+		// pubak = setPathIfEmpty(tenantplugin.Spec.Values.Object, pubak, "publicGateway", "username")
+		// pubsk = setPathIfEmpty(tenantplugin.Spec.Values.Object, pubsk, "publicGateway", "password")
 
 		tenantplugin.Spec.ValuesFrom = []pluginv1beta1.ValuesFrom{
 			{
@@ -367,7 +426,8 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 	if err != nil {
 		return nil, err
 	}
-	return &S3Meta{AccessKey: ak, SecretKey: sk, PublicAccessKey: pubak, PublicSecretKey: pubsk}, nil
+	//return &S3Meta{AccessKey: ak, SecretKey: sk, PublicAccessKey: pubak, PublicSecretKey: pubsk}, nil
+	return &S3Meta{AccessKey: ak, SecretKey: sk}, nil
 }
 
 const (
@@ -443,4 +503,122 @@ func TenantStorageClassName(tenant string) string {
 
 func TenantGateWayName(tenant string) string {
 	return JuiceFSTenantPluginPrefix + tenant + "-gateway"
+}
+
+// setS3BucketQuota - sets a bucket's quota, if quota is set to '0'
+// quota is disabled.
+func setS3BucketQuota(ctx context.Context, cli *madmin.AdminClient, bucket, quota string) error {
+	q, e := humanize.ParseBytes(quota)
+	if e != nil {
+		return e
+	}
+	bucketQuota := &madmin.BucketQuota{
+		Quota: q,
+		Type:  madmin.HardQuota,
+	}
+	return cli.SetBucketQuota(ctx, bucket, bucketQuota)
+}
+
+func createS3User(ctx context.Context, cli *madmin.AdminClient, bucket string, readOnly bool) (string, string, error) {
+	ak, sk, policyName := randS3AccessKey(), randS3SecretKey(), bucket+"-readwrite"
+	if err := cli.AddUser(ctx, ak, sk); err != nil {
+		return "", "", err
+	}
+	var rawPolicy []byte
+	// 创建读写的policy
+	rawPolicy = generateBucketReadWrite(bucket)
+	if readOnly {
+		// 创建只读的policy
+		policyName = bucket + "-readonly"
+		rawPolicy = generateBucketReadOnly(bucket)
+	}
+	if err := cli.AddCannedPolicy(ctx, policyName, rawPolicy); err != nil {
+		return "", "", err
+	}
+	//给用户绑定policy
+	if err := cli.SetPolicy(ctx, policyName, ak, false); err != nil {
+		return "", "", err
+	}
+	return ak, sk, nil
+}
+
+func initAdminClient(ak, sk, endpoint string) (*madmin.AdminClient, error) {
+	target, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	useTLS := true
+	if target.Scheme == "http" {
+		useTLS = false
+	}
+	host := target.Host
+	creds := credentials.NewStaticV4(ak, sk, "")
+	api, e := madmin.NewWithOptions(host, &madmin.Options{
+		Creds:  creds,
+		Secure: useTLS,
+	})
+	if e != nil {
+		return nil, err
+	}
+	var transport http.RoundTripper = &http.Transport{
+		DialContext: (&net.Dialer{
+			Timeout:   10 * time.Second,
+			KeepAlive: 15 * time.Second,
+		}).DialContext,
+		MaxIdleConnsPerHost:   256,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 10 * time.Second,
+		// Set this value so that the underlying transport round-tripper
+		// doesn't try to auto decode the body of objects with
+		// content-encoding set to `gzip`.
+		//
+		// Refer:
+		//    https://golang.org/src/net/http/transport.go?h=roundTrip#L1843
+		DisableCompression: true,
+	}
+	api.SetCustomTransport(transport)
+	api.SetAppInfo("pai", "0.0.1")
+	return api, nil
+}
+
+// 创建桶的读写权限
+func generateBucketReadWrite(bucket string) []byte {
+	readWrite := `
+	{
+		"Version":"2012-10-17",
+		"Statement":[
+			{
+				"Effect":"Allow",
+				"Action":[
+					"s3:*"
+				],
+				"Resource":[
+					"arn:aws:s3:::%s/*"
+				]
+			}
+		]
+	}`
+	return []byte(fmt.Sprintf(readWrite, bucket))
+}
+
+// 创建指定桶的只读权限
+func generateBucketReadOnly(bucket string) []byte {
+	readOnly := `
+	{
+		"Version":"2012-10-17",
+		"Statement":[
+			{
+				"Effect":"Allow",
+				"Action":[
+					"s3:GetBucketLocation",
+					"s3:GetObject"
+				],
+				"Resource":[
+					"arn:aws:s3:::%s/*"
+				]
+			}
+		]
+	}`
+	return []byte(fmt.Sprintf(readOnly, bucket))
 }

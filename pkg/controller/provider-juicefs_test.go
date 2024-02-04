@@ -15,7 +15,10 @@
 
 package controller
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func Test_setKeyIfEmpty(t *testing.T) {
 	type args struct {
@@ -61,4 +64,59 @@ func Test_setKeyIfEmpty(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCreatePolicy(t *testing.T) {
+	cli, err := initAdminClient("minioadmin", "minioadmin", "http://127.0.0.1:9000")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := context.Background()
+	var u = []struct {
+		ak     string
+		sk     string
+		policy string
+		status string
+		bucket string
+	}{
+		{
+			ak:     "zhengke",
+			sk:     "zhengke1234",
+			policy: "zhengke-readonly",
+			status: "readonly",
+			bucket: "readonly",
+		},
+		{
+			ak:     "zhengke1",
+			sk:     "zhengke1234",
+			policy: "zhengke-readwrite",
+			status: "readwrite",
+			bucket: "readwrite",
+		},
+	}
+	for _, element := range u {
+		//创建只读用户
+		if err = cli.AddUser(ctx, element.ak, element.sk); err != nil {
+			t.Fatal(err)
+		}
+		var rawPolicy []byte
+		if element.status == "readonly" {
+			// 创建只读的policy
+			rawPolicy = generateBucketReadOnly(element.bucket)
+
+		} else if element.status == "readwrite" {
+			// 创建只读的policy
+			rawPolicy = generateBucketReadWrite(element.bucket)
+		}
+		if err = cli.AddCannedPolicy(ctx, element.policy, rawPolicy); err != nil {
+			t.Fatal(err)
+		}
+		//给用户绑定policy
+		if err = cli.SetPolicy(ctx, element.policy, element.ak, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Log("finished")
+
 }

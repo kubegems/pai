@@ -46,7 +46,8 @@ type StorageSetReconciler struct {
 
 func (r *StorageSetReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&paiv1beta1.StorageSet{}).
+		//For(&paiv1beta1.StorageSet{}).
+		Watches(&source.Kind{Type: &paiv1beta1.StorageSet{}}, &handler.EnqueueRequestForObject{}).
 		Watches(&source.Kind{Type: &paiv1beta1.Tenant{}}, UpdateStorageSetOnTenantUpdate(mgr.GetClient())).
 		Watches(
 			&source.Kind{Type: &corev1.Pod{}},
@@ -94,6 +95,9 @@ func (r *StorageSetReconciler) Sync(ctx context.Context, storageSet *paiv1beta1.
 		if err := r.applyPvcDownloaders(ctx, storageSet); err != nil {
 			return err
 		}
+		if err := r.applyS3Info(ctx, storageSet); err != nil {
+			return err
+		}
 	case paiv1beta1.StorageProviderKindGit:
 	default:
 		return fmt.Errorf("unknown storage provider kind %s", storageSet.Spec.Kind)
@@ -118,4 +122,7 @@ func (r *StorageSetReconciler) removeStorageSetPvc(ctx context.Context, storageS
 
 func (r *StorageSetReconciler) applyPvcDownloaders(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
 	return r.SyncDownloaders(ctx, storageSet)
+}
+func (r *StorageSetReconciler) applyS3Info(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
+	return r.provider.SyncS3Info(ctx, storageSet)
 }
