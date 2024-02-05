@@ -106,7 +106,7 @@ func TestCreatePolicy(t *testing.T) {
 			rawPolicy = generateBucketReadOnly(element.bucket)
 
 		} else if element.status == "readwrite" {
-			// 创建只读的policy
+			// 创建读写的policy
 			rawPolicy = generateBucketReadWrite(element.bucket)
 		}
 		if err = cli.AddCannedPolicy(ctx, element.policy, rawPolicy); err != nil {

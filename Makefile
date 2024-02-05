@@ -6,7 +6,8 @@ VERSION?=$(shell echo "${GIT_VERSION}" | sed -e 's/^v//')
 
 BIN_DIR?=bin
 IMAGE_REGISTRY?=registry.cn-beijing.aliyuncs.com
-IMAGE_TAG=${GIT_VERSION}
+#IMAGE_TAG=${GIT_VERSION}
+IMAGE_TAG=v1.0.2-zk
 
 GOPRIVATE=kubegems.io/*
 GOPACKAGE=$(shell go list -m)

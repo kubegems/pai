@@ -56,14 +56,6 @@ func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request) {
 	a.listStorageSet(resp, req, request.Path(req, "tenant", ""), false)
 }
 
-func (a *API) ListStorageSetV2(resp http.ResponseWriter, req *http.Request) {
-	a.listStorageSetV2(resp, req, request.Path(req, "tenant", ""), false)
-}
-
-func (a *API) listStorageSetV2(resp http.ResponseWriter, req *http.Request, tenant string, shared bool) {
-
-}
-
 func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request, tenant string, shared bool) {
 	region := request.Path(req, "region", "")
 	source := request.Query(req, "source", "")
