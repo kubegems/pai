@@ -67,7 +67,7 @@ func Test_setKeyIfEmpty(t *testing.T) {
 }
 
 func TestCreatePolicy(t *testing.T) {
-	cli, err := initAdminClient("minioadmin", "minioadmin", "http://127.0.0.1:9000")
+	cli, err := NewAdminClient("minioadmin", "minioadmin", "http://127.0.0.1:9000")
 	if err != nil {
 		t.Fatal(err)
 	}
