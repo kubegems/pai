@@ -80,6 +80,7 @@ const (
 	StorageDownloaderKindHDFS        StorageDownloaderKind = "HDFS"
 	StorageDownloaderKindHuggingFace StorageDownloaderKind = "HuggingFace"
 	StorageDownloaderKindModelx      StorageDownloaderKind = "ModelX"
+	StorageDownloaderKindPythonEnv   StorageDownloaderKind = "PythonEnv"
 )
 
 type StorageDownloaderConfig map[string]string

@@ -241,6 +241,18 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			tryKeysDef("modelx", downloader.Config, "command", "cmd", "shell"),
 		}
 		c.Args = []string{tryKeysDef("pull", downloader.Config, "action"), modelxurl, "."}
+	case paiv1beta1.StorageDownloaderKindPythonEnv:
+		requires := tryKeys(downloader.Config, "requir", "requires")
+		//init wrokespace python env
+		// base image is continuumio/anaconda3
+		c.Command = []string{"/bin/sh", "-c"}
+		virtualName := fmt.Sprintf("%s/py", workDir)
+		pythonVersion := fmt.Sprintf("python=%s", tryKeys(downloader.Config, "version", "versions"))
+		cmdLine := fmt.Sprintf(`echo %s > requirements.txt && conda create --prefix=%s python=%s && conda activate %s && pip install -r requirements.txt`,
+			requires, virtualName, pythonVersion, virtualName)
+		// conda create --prefix=/data/py python=xxx && conda activate /data/py && pip install -r requirements.txt
+		c.Args = []string{cmdLine}
+
 	}
 	pod.Spec = corev1.PodSpec{
 		RestartPolicy:      corev1.RestartPolicyOnFailure,

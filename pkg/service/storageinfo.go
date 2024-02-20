@@ -106,7 +106,7 @@ func (m *CoreService) PreviewStorageSetObject(ctx context.Context, region, tenan
 }
 
 // 上传对象到数据集
-func (m *CoreService) UploadStorageSetObject(ctx context.Context, region, tenantName, bucket, object string, req *http.Request) error {
+func (m *CoreService) UploadStorageSetObject(ctx context.Context, region, tenantName, bucket string, req *http.Request) error {
 	s3Cli, err := m.generateS3Client(ctx, region, tenantName, bucket, false)
 	if err != nil {
 		return err
