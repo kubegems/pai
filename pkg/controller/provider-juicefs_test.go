@@ -66,6 +66,22 @@ func Test_setKeyIfEmpty(t *testing.T) {
 	}
 }
 
+func TestGetAccountInfo(t *testing.T) {
+	cli, err := NewAdminClient("minioadmin", "minioadmin", "http://127.0.0.1:9000")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := context.Background()
+
+	u, err := cli.GetUserInfo(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log(u)
+
+}
+
 func TestCreatePolicy(t *testing.T) {
 	cli, err := NewAdminClient("minioadmin", "minioadmin", "http://127.0.0.1:9000")
 	if err != nil {

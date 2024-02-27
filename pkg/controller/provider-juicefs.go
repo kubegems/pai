@@ -129,10 +129,6 @@ func (p *JuiceFSStorageProvider) GetTenantNameFromStorageSet(storageSet *paiv1be
 }
 
 func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.StorageSet) error {
-	if _, ok := ss.Status.State.Status[StorageSetStatusKeyReadOnlyAccessKey]; ok {
-		return nil
-	}
-
 	tenantname, err := p.GetTenantNameFromStorageSet(ss)
 	if err != nil {
 		return err
@@ -142,13 +138,6 @@ func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.
 		return err
 	}
 
-	// serviceName := TenantGateWayName(tenantname)
-	// service := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: serviceName, Namespace: ss.Namespace}}
-	// if err := p.Cli.Get(ctx, client.ObjectKeyFromObject(service), service); err != nil {
-	// 	return err
-	// }
-	// s3Address := "http://" + service.Name + "." + ss.Namespace + ":9000"
-
 	s3Address := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3InnerEndpoint)
 	adminAK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
 	adminSK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
@@ -157,27 +146,26 @@ func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.
 	if err != nil {
 		return err
 	}
-	//1.创建该桶的只读用户
-	readOnlyAk, readOnlySk, err := createS3User(ctx, cli, bucketName, true)
+	readOnlyAk, readOnlySk, err := createOrUpdateS3User(ctx, cli, bucketName,
+		ss.Status.State.Status[StorageSetStatusKeyReadOnlyAccessKey],
+		ss.Status.State.Status[StorageSetStatusKeyReadOnlySecretKey], true)
 	if err != nil {
 		return err
 	}
-	//2.创建读写用户
-	readWriteAk, readWriteSk, err := createS3User(ctx, cli, bucketName, false)
+	readWriteAk, readWriteSk, err := createOrUpdateS3User(ctx, cli, bucketName,
+		ss.Status.State.Status[StorageSetStatusKeyReadWriteAccessKey],
+		ss.Status.State.Status[StorageSetStatusKeyReadWriteSecretKey], false)
 	if err != nil {
 		return err
 	}
-	//3.设置桶的quota
-	if err = setS3BucketQuota(ctx, cli, bucketName, ss.Status.State.Status[StorageSetStatusKeyPersistentVolumeClaimSize]); err != nil {
-		return err
-	}
-	//4.把创建的两个用户写到storageset的State.Status下面
 	ss.Status.State.Status[StorageSetStatusKeyReadOnlyAccessKey] = readOnlyAk
 	ss.Status.State.Status[StorageSetStatusKeyReadOnlySecretKey] = readOnlySk
 	ss.Status.State.Status[StorageSetStatusKeyReadWriteAccessKey] = readWriteAk
 	ss.Status.State.Status[StorageSetStatusKeyReadWriteSecretKey] = readWriteSk
+	if err = setS3BucketQuota(ctx, cli, bucketName, ss.Status.State.Status[StorageSetStatusKeyPersistentVolumeClaimSize]); err != nil {
+		return err
+	}
 	return nil
-
 }
 
 // nolint: funlen
@@ -577,6 +565,25 @@ func TenantStorageClassName(tenant string) string {
 
 func TenantGateWayName(tenant string) string {
 	return JuiceFSTenantPluginPrefix + tenant + "-gateway"
+}
+
+func createOrUpdateS3User(ctx context.Context, cli *madmin.AdminClient, bucketName, ak, sk string, readOnly bool) (string, string, error) {
+	if ak == "" {
+		accessKey, secretKey, err := createS3User(ctx, cli, bucketName, readOnly)
+		if err != nil {
+			return "", "", err
+		}
+		return accessKey, secretKey, nil
+	}
+	_, err := cli.GetUserInfo(ctx, ak)
+	if err != nil {
+		accessKey, secretKey, err := createS3User(ctx, cli, bucketName, readOnly)
+		if err != nil {
+			return "", "", err
+		}
+		return accessKey, secretKey, nil
+	}
+	return ak, sk, nil
 }
 
 // setS3BucketQuota - sets a bucket's quota, if quota is set to '0'
