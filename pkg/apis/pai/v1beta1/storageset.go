@@ -81,6 +81,8 @@ const (
 	StorageDownloaderKindHuggingFace StorageDownloaderKind = "HuggingFace"
 	StorageDownloaderKindModelx      StorageDownloaderKind = "ModelX"
 	StorageDownloaderKindPythonEnv   StorageDownloaderKind = "PythonEnv"
+	StorageDownloaderKindCopyData    StorageDownloaderKind = "CopyData"
+	StorageDownloaderKindModelPub    StorageDownloaderKind = "ModelPub"
 )
 
 type StorageDownloaderConfig map[string]string

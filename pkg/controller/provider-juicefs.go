@@ -45,6 +45,7 @@ const (
 	StorageSetStatusKeyPersistentVolumeClaim     = "pvc"
 	StorageSetStatusKeyPersistentVolumeClaimSize = "pvc.size"
 	StorageSetStatusKeyS3Endpoint                = "s3.endpoint"
+	StorageSetStatusKeyS3InnerEndpoint           = "s3.innerEndpoint"
 	StorageSetStatusKeyS3AccessKey               = "s3.accessKey"
 	StorageSetStatusKeyS3SecretKey               = "s3.secretKey"
 	StorageSetStatusKeyS3Bucket                  = "s3.bucket"
@@ -96,11 +97,13 @@ func (p *JuiceFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1be
 	tenant.Status.State.Staus[StorageSetStatusKeyS3AccessKey] = s3.AccessKey
 	tenant.Status.State.Staus[StorageSetStatusKeyS3SecretKey] = s3.SecretKey
 
-	to, err := p.StorageApplyer.applyTenantIngress(ctx, "in", tenant, true)
+	to, err := p.StorageApplyer.applyTenantIngress(ctx, "in", tenant, false)
 	if err != nil {
 		return err
 	}
+
 	tenant.Status.State.Staus[StorageSetStatusKeyS3Endpoint] = to.S3Addr
+	tenant.Status.State.Staus[StorageSetStatusKeyS3InnerEndpoint] = "http://" + TenantGateWayName(tenant.Name) + ".juicefs-system:9000"
 	//能获取到minio-gateway对应的service吗？
 	return nil
 }
@@ -126,6 +129,10 @@ func (p *JuiceFSStorageProvider) GetTenantNameFromStorageSet(storageSet *paiv1be
 }
 
 func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.StorageSet) error {
+	if _, ok := ss.Status.State.Status[StorageSetStatusKeyReadOnlyAccessKey]; ok {
+		return nil
+	}
+
 	tenantname, err := p.GetTenantNameFromStorageSet(ss)
 	if err != nil {
 		return err
@@ -142,7 +149,7 @@ func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.
 	// }
 	// s3Address := "http://" + service.Name + "." + ss.Namespace + ":9000"
 
-	s3Address := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3Endpoint)
+	s3Address := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3InnerEndpoint)
 	adminAK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
 	adminSK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
 	bucketName := ss.Name
@@ -347,7 +354,7 @@ func (m *StorageApplyer) applyTenantIngress(ctx context.Context,
 						Path: "/", PathType: &pt,
 						Backend: networkingv1.IngressBackend{Service: &networkingv1.IngressServiceBackend{
 							Name: destsvc,
-							Port: networkingv1.ServiceBackendPort{Name: "http"},
+							Port: networkingv1.ServiceBackendPort{Number: 9000},
 						}},
 					},
 				},

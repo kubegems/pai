@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/klauspost/compress/zip"
 	mc "github.com/minio/mc/cmd"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -33,37 +35,87 @@ type UsageInfo struct {
 	ObjectsCount uint64 `json:"objectsCount"`
 }
 
-// 获取各个数据集的使用量情况
-func (m *CoreService) ListStorageSetUsage(ctx context.Context, region, tenantName string) (ssu StorageSetUsageInfo, err error) {
+var getCacheUsageFactory = getUsageFactory()
+
+type cacheUsageInfos struct {
+	cache        map[string]UsageInfo
+	lastModified time.Time
+}
+
+func getUsageFactory() func(cli client.Client, region, tenant, name, ns string) (map[string]UsageInfo, error) {
+	cache := make(map[uint32]*cacheUsageInfos)
+	mutex := &sync.Mutex{}
+	fnHash := func(r, t string) uint32 {
+		confHash := fnv.New32a()
+		confHash.Write([]byte(r + t))
+		return confHash.Sum32()
+	}
+	return func(cli client.Client, region, tenant, name, ns string) (map[string]UsageInfo, error) {
+		hash := fnHash(region, tenant)
+		mutex.Lock()
+		defer mutex.Unlock()
+		if u, ok := cache[hash]; ok && time.Since(u.lastModified) < time.Second*5 {
+			if name != "" {
+				//直接用桶名
+				return map[string]UsageInfo{name: u.cache[name]}, nil
+			} else {
+				return u.cache, nil
+			}
+		}
+		tenantObj := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: tenant, Namespace: ns}}
+		if err := cli.Get(context.Background(), client.ObjectKeyFromObject(tenantObj), tenantObj); err != nil {
+			return nil, err
+		}
+		adminAK := tenantObj.Status.State.Staus[controller.StorageSetStatusKeyS3AccessKey]
+		adminSK := tenantObj.Status.State.Staus[controller.StorageSetStatusKeyS3SecretKey]
+		endpoint := tenantObj.Status.State.Staus[controller.StorageSetStatusKeyS3InnerEndpoint]
+		adminCli, err := controller.NewAdminClient(adminAK, adminSK, endpoint)
+		if err != nil {
+			return nil, err
+		}
+		info, err := adminCli.DataUsageInfo(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		cu := &cacheUsageInfos{
+			cache:        make(map[string]UsageInfo),
+			lastModified: time.Now(),
+		}
+		for k, v := range info.BucketsUsage {
+			cu.cache[k] = UsageInfo{
+				Size:         v.Size,
+				ObjectsCount: v.ObjectsCount,
+			}
+		}
+		cache[hash] = cu
+		if name != "" {
+			//直接用桶名
+			return map[string]UsageInfo{name: cu.cache[name]}, nil
+		}
+		return cu.cache, nil
+	}
+}
+
+// 获取数据集的使用量情况
+func (m *CoreService) ListStorageSetUsage(ctx context.Context, region, tenantName, kind, name string) (ssu UsageInfo, err error) {
+	ss := &StorageSet{
+		Region: region,
+		Tenant: tenantName,
+		Kind:   StorageSetKind(strings.TrimSuffix(kind, "s")),
+	}
+	ss.Name = name
+	if err = staticCheckStorageSet(ss); err != nil {
+		return
+	}
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return
 	}
-	tenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: tenantName, Namespace: m.options.Namespace}}
-	if err = cli.Get(ctx, client.ObjectKeyFromObject(tenant), tenant); err != nil {
-		return
-	}
-	adminAK := tenant.Status.State.Staus[controller.StorageSetStatusKeyS3AccessKey]
-	adminSK := tenant.Status.State.Staus[controller.StorageSetStatusKeyS3SecretKey]
-	endpoint := tenant.Status.State.Staus[controller.StorageSetStatusKeyS3Endpoint]
-	adminCli, err := controller.NewAdminClient(adminAK, adminSK, endpoint)
+	usg, err := getCacheUsageFactory(cli, region, tenantName, ss.ObjectName(), m.options.Namespace)
 	if err != nil {
 		return
 	}
-	info, err := adminCli.DataUsageInfo(ctx)
-	if err != nil {
-		return
-	}
-	ssu.ObjectsTotalCount = info.ObjectsTotalCount
-	ssu.BucketsCount = info.BucketsCount
-	ssu.ObjectsTotalSize = info.ObjectsTotalSize
-	ssu.StorageSetUsage = make(map[string]UsageInfo)
-	for k, v := range info.BucketsUsage {
-		ssu.StorageSetUsage[k] = UsageInfo{
-			Size:         v.Size,
-			ObjectsCount: v.ObjectsCount,
-		}
-	}
+	ssu = usg[ss.ObjectName()]
 	return
 }
 
@@ -77,12 +129,12 @@ type StorageSetObject struct {
 }
 
 // 列举数据集的对象列表
-func (m *CoreService) ListStorageSetObjects(ctx context.Context, region, tenantName, bucket string, readonly bool) (sos []StorageSetObject, e error) {
-	s3Cli, err := m.generateS3Client(ctx, region, tenantName, bucket, readonly)
+func (m *CoreService) ListStorageSetObjects(ctx context.Context, region, tenantName, kind, bucket, prefix string, readonly bool) (sos []StorageSetObject, e error) {
+	s3Cli, bucketName, err := m.generateS3Client(ctx, region, tenantName, kind, bucket, readonly)
 	if err != nil {
 		return
 	}
-	for object := range s3Cli.ListObjects(ctx, bucket, minio.ListObjectsOptions{Prefix: "", Recursive: false}) {
+	for object := range s3Cli.ListObjects(ctx, bucketName, minio.ListObjectsOptions{Prefix: prefix, Recursive: false}) {
 		sos = append(sos, StorageSetObject{
 			ETag:         object.ETag,
 			Key:          object.Key,
@@ -96,23 +148,135 @@ func (m *CoreService) ListStorageSetObjects(ctx context.Context, region, tenantN
 }
 
 // 预览数据集的对象
-func (m *CoreService) PreviewStorageSetObject(ctx context.Context, region, tenantName, bucket, object string, readonly bool) (*minio.Object, error) {
-	s3Cli, err := m.generateS3Client(ctx, region, tenantName, bucket, readonly)
+func (m *CoreService) PreviewStorageSetObject(ctx context.Context, region, tenantName, kind, bucket, object string, readonly bool) ([]byte, error) {
+	s3Cli, bucketName, err := m.generateS3Client(ctx, region, tenantName, kind, bucket, readonly)
 	if err != nil {
 		return nil, err
 	}
-	return s3Cli.GetObject(ctx, bucket, object, minio.GetObjectOptions{})
+	reader, err := s3Cli.GetObject(ctx, bucketName, object, minio.GetObjectOptions{})
+	if err != nil {
+		return nil, err
+	}
+	defer reader.Close()
+	return io.ReadAll(reader)
+	//return s3Cli.GetObject(ctx, bucketName, object, minio.GetObjectOptions{})
+}
+
+// 下载对象
+func (m *CoreService) DownloadStorageSetObject(ctx context.Context, region, tenantName, kind, bucket, object string, readonly bool, w http.ResponseWriter) error {
+	s3Cli, bucketName, err := m.generateS3Client(ctx, region, tenantName, kind, bucket, readonly)
+	if err != nil {
+		return err
+	}
+
+	isFolder := strings.HasSuffix(object, "/")
+	if isFolder {
+		//目录
+		objects, err := listBucketObjects(s3Cli, listObjectsOpts{
+			ctx:        ctx,
+			prefix:     object,
+			bucketName: bucketName,
+			recursive:  true,
+		})
+		if err != nil {
+			return err
+		}
+		resp, pw := io.Pipe()
+		go func() {
+			defer pw.Close()
+			zipw := zip.NewWriter(pw)
+			defer zipw.Close()
+			for i, obj := range objects {
+				name := objects[i].name
+				objectContent, err := s3Cli.GetObject(ctx, bucketName, obj.name, minio.GetObjectOptions{})
+				if err != nil {
+					continue
+				}
+				modified, _ := time.Parse(time.RFC3339, obj.lastModified.Format(time.RFC3339))
+				f, err := zipw.CreateHeader(&zip.FileHeader{
+					Name:     name,
+					NonUTF8:  false,
+					Method:   zip.Deflate,
+					Modified: modified,
+				})
+				if err != nil {
+					// Ignore errors, move to next
+					continue
+				}
+				_, err = io.Copy(f, objectContent)
+				if err != nil {
+					// We have a partial object, report error.
+					pw.CloseWithError(err)
+					return
+				}
+			}
+
+		}()
+		defer resp.Close()
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", "attachment; filename="+filepath.Base(strings.TrimSuffix(object, "/"))+".zip")
+		w.WriteHeader(http.StatusOK)
+		_, err = io.Copy(w, resp)
+		if err != nil {
+			return err
+		}
+	}
+
+	reader, err := s3Cli.GetObject(ctx, bucketName, object, minio.GetObjectOptions{})
+	if err != nil {
+		return err
+	}
+	defer reader.Close()
+	w.Header().Set("Content-Disposition", "attachment; filename="+filepath.Base(object))
+	_, err = io.Copy(w, reader)
+	return err
 
 }
 
+type listObjectsOpts struct {
+	ctx        context.Context
+	prefix     string
+	bucketName string
+	recursive  bool
+}
+type bucketObject struct {
+	name         string
+	size         int64
+	lastModified time.Time
+	etag         string
+}
+
+func listBucketObjects(cli *minio.Client, listOpts listObjectsOpts) ([]*bucketObject, error) {
+	var objs []*bucketObject
+	opts := minio.ListObjectsOptions{
+		Prefix:    listOpts.prefix,
+		Recursive: listOpts.recursive,
+	}
+	for lsObj := range cli.ListObjects(listOpts.ctx, listOpts.bucketName, opts) {
+		if lsObj.Err != nil {
+			return nil, lsObj.Err
+		}
+		objs = append(objs, &bucketObject{
+			name:         lsObj.Key,
+			size:         lsObj.Size,
+			lastModified: lsObj.LastModified,
+			etag:         lsObj.ETag,
+		})
+	}
+	return objs, nil
+}
+
 // 上传对象到数据集
-func (m *CoreService) UploadStorageSetObject(ctx context.Context, region, tenantName, bucket string, req *http.Request) error {
-	s3Cli, err := m.generateS3Client(ctx, region, tenantName, bucket, false)
+func (m *CoreService) UploadStorageSetObject(ctx context.Context, region, tenantName, kind, bucket string, req *http.Request) error {
+	s3Cli, bucketName, err := m.generateS3Client(ctx, region, tenantName, kind, bucket, false)
 	if err != nil {
 		return err
 	}
 	req.ParseMultipartForm(32 << 20)
 	mForm := req.MultipartForm
+	if mForm == nil {
+		return fmt.Errorf("no file found in form")
+	}
 
 	for k := range mForm.File {
 		file, fileHeader, err := req.FormFile(k)
@@ -124,7 +288,7 @@ func (m *CoreService) UploadStorageSetObject(ctx context.Context, region, tenant
 			contentType = "application/octet-stream"
 		}
 		size := fileHeader.Size
-		_, err = s3Cli.PutObject(ctx, bucket, k, file, size, minio.PutObjectOptions{
+		_, err = s3Cli.PutObject(ctx, bucketName, k, file, size, minio.PutObjectOptions{
 			ContentType:      contentType,
 			DisableMultipart: true, // Do not upload as multipart stream for console uploader.
 		})
@@ -144,8 +308,8 @@ type DeleteStorageSetObjects struct {
 }
 
 // 删除对象
-func (m *CoreService) DeleteStorageSetObject(ctx context.Context, region, tenantName, bucket string, objects []DeleteStorageSetObjects) error {
-	ak, sk, endpoint, err := m.getS3Credentials(ctx, region, tenantName, bucket, false)
+func (m *CoreService) DeleteStorageSetObject(ctx context.Context, region, tenantName, kind, bucket string, objects []DeleteStorageSetObjects) error {
+	bucketName, ak, sk, endpoint, err := m.getS3Credentials(ctx, region, tenantName, kind, bucket, false)
 	if err != nil {
 		return err
 	}
@@ -155,7 +319,7 @@ func (m *CoreService) DeleteStorageSetObject(ctx context.Context, region, tenant
 			AccessKey:  ak,
 			SecretKey:  sk,
 			Signature:  "S3v4",
-			HostURL:    getObjectUrl(endpoint, bucket, del.Path),
+			HostURL:    getObjectUrl(endpoint, bucketName, del.Path),
 			AppName:    "pai",
 			AppVersion: "v0.0.1",
 			Insecure:   false,
@@ -219,31 +383,35 @@ func deleteMultiObjects(ctx context.Context, client *mc.S3Client, path string, r
 	return nil
 }
 
-func (m *CoreService) generateS3Client(ctx context.Context, region, tenantName, bucket string, readonly bool) (*minio.Client, error) {
-	ak, sk, endpoint, err := m.getS3Credentials(ctx, region, tenantName, bucket, readonly)
+func (m *CoreService) generateS3Client(ctx context.Context, region, tenantName, kind, bucket string, readonly bool) (*minio.Client, string, error) {
+	bucketName, ak, sk, endpoint, err := m.getS3Credentials(ctx, region, tenantName, kind, bucket, readonly)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	s3Cli, err := newS3Client(ak, sk, endpoint)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return s3Cli, nil
+	return s3Cli, bucketName, nil
 }
 
-func (m *CoreService) getS3Credentials(ctx context.Context, region, tenantName, bucket string, readonly bool) (string, string, string, error) {
+func (m *CoreService) getS3Credentials(ctx context.Context, region, tenantName, kind, bucket string, readonly bool) (string, string, string, string, error) {
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
-		return "", "", "", err
+		return "", "", "", "", err
 	}
 	tenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: tenantName, Namespace: m.options.Namespace}}
 	if err = cli.Get(ctx, client.ObjectKeyFromObject(tenant), tenant); err != nil {
-		return "", "", "", err
+		return "", "", "", "", err
 	}
-	ss := &StorageSet{}
+	ss := &StorageSet{
+		Region: region,
+		Tenant: tenantName,
+		Kind:   StorageSetKind(strings.TrimSuffix(kind, "s")),
+	}
 	ss.Name = bucket
 	if err = staticCheckStorageSet(ss); err != nil {
-		return "", "", "", err
+		return "", "", "", "", err
 	}
 	storageset := &paiv1beta1.StorageSet{
 		ObjectMeta: metav1.ObjectMeta{
@@ -252,7 +420,7 @@ func (m *CoreService) getS3Credentials(ctx context.Context, region, tenantName, 
 		},
 	}
 	if err := cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset); err != nil {
-		return "", "", "", err
+		return "", "", "", "", err
 	}
 	ak := storageset.Status.State.Status[controller.StorageSetStatusKeyReadWriteAccessKey]
 	sk := storageset.Status.State.Status[controller.StorageSetStatusKeyReadWriteSecretKey]
@@ -260,8 +428,8 @@ func (m *CoreService) getS3Credentials(ctx context.Context, region, tenantName, 
 		ak = storageset.Status.State.Status[controller.StorageSetStatusKeyReadOnlyAccessKey]
 		sk = storageset.Status.State.Status[controller.StorageSetStatusKeyReadOnlySecretKey]
 	}
-	endpoint := tenant.Status.State.Staus[controller.StorageSetStatusKeyS3Endpoint]
-	return ak, sk, endpoint, nil
+	endpoint := tenant.Status.State.Staus[controller.StorageSetStatusKeyS3InnerEndpoint]
+	return ss.ObjectName(), ak, sk, endpoint, nil
 }
 
 var newS3Client = newS3Factory()

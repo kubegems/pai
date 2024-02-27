@@ -3,41 +3,17 @@ package api
 import (
 	"net/http"
 
-	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
 )
 
-func (a *API) routesStorageInfo() *route.Group {
-	return route.NewGroup("/storage-info").Tag("StorageSets Usage").
-		AddRoutes(
-			route.GET("").Doc("list storageset usage").
-				To(a.ListStorageSetUsageInfo).
-				Response(service.StorageSetUsageInfo{}),
-			route.GET("/{name}").Doc("get storageset objects").
-				To(a.ListStorageSetObjects).
-				Parameters(route.QueryParameter("readonly", "operation permission").In(true, false)).
-				Response([]service.StorageSetObject{}),
-			route.GET("/{name}/{object}").Doc("preview storageset object").
-				To(a.PreviewStorageSetObject).
-				Parameters(route.QueryParameter("readonly", "operation permission").In(true, false)),
-			route.PUT("/{name}").Doc("put storageset object").
-				To(a.PutStorageSetObject).
-				Parameters(route.QueryParameter("readonly", "operation permission").In(true, false)),
-			route.DELETE("/{name}").Doc("delete storageset objects").
-				To(a.DeleteStorageSetObject).
-				Parameters(
-					route.QueryParameter("readonly", "operation permission").In(true, false),
-					route.BodyParameter("deletes", []service.DeleteStorageSetObjects{}),
-				),
-		)
-}
-
 func (a *API) ListStorageSetUsageInfo(resp http.ResponseWriter, req *http.Request) {
 	region := request.Path(req, "region", "")
 	tenant := request.Path(req, "tenant", "")
-	result, err := a.service.ListStorageSetUsage(req.Context(), region, tenant)
+	kind := request.Path(req, "kind", "")
+	name := request.Path(req, "name", "")
+	result, err := a.service.ListStorageSetUsage(req.Context(), region, tenant, kind, name)
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -50,8 +26,10 @@ func (a *API) ListStorageSetObjects(resp http.ResponseWriter, req *http.Request)
 	region := request.Path(req, "region", "")
 	tenant := request.Path(req, "tenant", "")
 	bucket := request.Path(req, "name", "")
+	prefix := request.Query(req, "prefix", "")
+	kind := request.Path(req, "kind", "")
 	readonly := request.Query(req, "readonly", true)
-	result, err := a.service.ListStorageSetObjects(req.Context(), region, tenant, bucket, readonly)
+	result, err := a.service.ListStorageSetObjects(req.Context(), region, tenant, kind, bucket, prefix, readonly)
 	if err != nil {
 		response.Error(resp, err)
 		return
@@ -64,14 +42,30 @@ func (a *API) PreviewStorageSetObject(resp http.ResponseWriter, req *http.Reques
 	region := request.Path(req, "region", "")
 	tenant := request.Path(req, "tenant", "")
 	bucket := request.Path(req, "name", "")
+	kind := request.Path(req, "kind", "")
 	object := request.Path(req, "object", "")
 	readonly := request.Query(req, "readonly", true)
-	data, err := a.service.PreviewStorageSetObject(req.Context(), region, tenant, bucket, object, readonly)
+	data, err := a.service.PreviewStorageSetObject(req.Context(), region, tenant, kind, bucket, object, readonly)
 	if err != nil {
 		response.Error(resp, err)
 		return
 	}
 	response.OK(resp, data)
+}
+
+// 下载对象
+func (a *API) DownloadStorageSetObject(resp http.ResponseWriter, req *http.Request) {
+	region := request.Path(req, "region", "")
+	tenant := request.Path(req, "tenant", "")
+	bucket := request.Path(req, "name", "")
+	kind := request.Path(req, "kind", "")
+	object := request.Path(req, "object", "")
+	readonly := request.Query(req, "readonly", true)
+	err := a.service.DownloadStorageSetObject(req.Context(), region, tenant, kind, bucket, object, readonly, resp)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
 }
 
 // 上传对象
@@ -84,8 +78,9 @@ func (a *API) PutStorageSetObject(resp http.ResponseWriter, req *http.Request) {
 	region := request.Path(req, "region", "")
 	tenant := request.Path(req, "tenant", "")
 	bucket := request.Path(req, "name", "")
+	kind := request.Path(req, "kind", "")
 
-	if err := a.service.UploadStorageSetObject(req.Context(), region, tenant, bucket, req); err != nil {
+	if err := a.service.UploadStorageSetObject(req.Context(), region, tenant, kind, bucket, req); err != nil {
 		response.Error(resp, err)
 		return
 	}
@@ -103,12 +98,21 @@ func (a *API) DeleteStorageSetObject(resp http.ResponseWriter, req *http.Request
 	region := request.Path(req, "region", "")
 	tenant := request.Path(req, "tenant", "")
 	bucket := request.Path(req, "name", "")
-	deletes := make([]service.DeleteStorageSetObjects, 0)
-	if err := ReadEntityWithValidateCtx(req, deletes); err != nil {
-		response.Error(resp, err)
-		return
+	kind := request.Path(req, "kind", "")
+	//deletes := make([]service.DeleteStorageSetObjects, 0)
+	path := request.Query(req, "path", "")
+	recursive := request.Query(req, "recursive", false)
+	var deletes = []service.DeleteStorageSetObjects{
+		{
+			Path:      path,
+			Recursive: recursive,
+		},
 	}
-	if err := a.service.DeleteStorageSetObject(req.Context(), region, tenant, bucket, deletes); err != nil {
+	// if err := ReadEntityWithValidateCtx(req, deletes); err != nil {
+	// 	response.Error(resp, err)
+	// 	return
+	// }
+	if err := a.service.DeleteStorageSetObject(req.Context(), region, tenant, kind, bucket, deletes); err != nil {
 		response.Error(resp, err)
 		return
 	}

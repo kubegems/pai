@@ -154,14 +154,14 @@ func (a *API) routeStoragesetJobs() *route.Group {
 			route.POST("/{kind}/{name}*").Doc("add storageset jobs").
 				To(a.ApplyStorageSetDownloader).
 				Parameters(
-					route.PathParameter("kind", "storageset kind").In("dataset", "modelset"),
+					route.PathParameter("kind", "storageset kind").In("dataset", "modelset", "workspace"),
 					route.PathParameter("name", "storageset name"),
 					route.BodyParameter("body", StorageSetJob{}),
 				),
 			route.PUT("/{kind}/{name}*@{job}").Doc("add storageset jobs").
 				To(a.ApplyStorageSetDownloader).
 				Parameters(
-					route.PathParameter("kind", "storageset kind").In("dataset", "modelset"),
+					route.PathParameter("kind", "storageset kind").In("dataset", "modelset", "workspace"),
 					route.PathParameter("name", "storageset name"),
 					route.BodyParameter("body", StorageSetJob{}),
 				),

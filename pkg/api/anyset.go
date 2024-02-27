@@ -211,7 +211,7 @@ func (a *API) routesStoragesets() *route.Group {
 				).
 				Response([]StorageSet{}).
 				Parameters(pagesParams...),
-			route.GET("/{name}*").Doc("get codeset").
+			route.GET("/{name}").Doc("get codeset").
 				To(a.GetStorageSet).
 				Parameters(
 					route.PathParameter("codeset", "codeset name")).
@@ -221,15 +221,46 @@ func (a *API) routesStoragesets() *route.Group {
 				Parameters(
 					route.BodyParameter("codeset", StorageSet{})).
 				Response(StorageSet{}),
-			route.PUT("/{name}*").Doc("update codeset").
+			route.PUT("/{name}").Doc("update codeset").
 				To(a.ApplyStorageSet).
 				Parameters(
 					route.PathParameter("codeset", "codeset name"),
 					route.BodyParameter("codeset", StorageSet{})).
 				Response(StorageSet{}),
-			route.DELETE("/{name}*").Doc("delete codeset").
+			route.DELETE("/{name}").Doc("delete codeset").
 				To(a.DeleteStorageSet).
 				Parameters(
 					route.PathParameter("codeset", "codeset name")),
+		).
+		AddRoutes(
+			route.GET("/{name}/object").Doc("get storageset objects").
+				To(a.ListStorageSetObjects).
+				Parameters(
+					route.QueryParameter("readonly", "operation permission").In(true, false),
+					route.QueryParameter("prefix", "list objects prefix").Optional(),
+				).
+				Response([]service.StorageSetObject{}),
+			route.GET("/{name}/object/{object}*").Doc("preview storageset object").
+				To(a.PreviewStorageSetObject).
+				Parameters(route.QueryParameter("readonly", "operation permission").In(true, false)),
+
+			route.GET("/{name}/download-object/{object}*").Doc("download storageset object").
+				To(a.DownloadStorageSetObject).
+				Parameters(route.QueryParameter("readonly", "operation permission").In(true, false)),
+
+			route.PUT("/{name}/object").Doc("put storageset object").
+				To(a.PutStorageSetObject).
+				Parameters(route.QueryParameter("readonly", "operation permission").In(true, false)),
+			route.DELETE("/{name}/object").Doc("delete storageset objects").
+				To(a.DeleteStorageSetObject).
+				Parameters(
+					route.QueryParameter("readonly", "operation permission").In(true, false),
+					//route.BodyParameter("deletes", []service.DeleteStorageSetObjects{}),
+					route.QueryParameter("path", "object path"),
+					route.QueryParameter("recursive", "recursive delete").In(true, false),
+				),
+			route.GET("/{name}/usage").Doc("get storageset usage").
+				To(a.ListStorageSetUsageInfo).
+				Response(service.UsageInfo{}),
 		)
 }

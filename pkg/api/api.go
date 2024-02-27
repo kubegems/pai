@@ -148,7 +148,6 @@ func (a *API) RegisterRoute(r *route.Group) {
 					route.PathParameter("tenant", "tenant name"),
 				).
 				AddSubGroup(a.routesTenantSkus()).
-				AddSubGroup(a.routesStorageInfo()).
 				AddSubGroup(
 					a.routesStoragesets(),
 					a.routeTenantSummary(),

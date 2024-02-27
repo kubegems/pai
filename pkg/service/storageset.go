@@ -133,10 +133,12 @@ func getMapString(m map[string]string, k string) string {
 }
 
 type StorageSetStatus struct {
-	Host     string `json:"host"`
-	Username string `json:"username"`
-	Password string `json:"password"`
-	Bucket   string `json:"bucket"`
+	Host         string `json:"host"`
+	Username     string `json:"username"`
+	Password     string `json:"password"`
+	Bucket       string `json:"bucket"`
+	Size         uint64 `json:"size"`
+	ObjectsCount uint64 `json:"objectsCount"`
 }
 
 type StorageSetConfig map[string]string
@@ -189,10 +191,19 @@ func (m *CoreService) ListStorageSet(
 		client.MatchingLabelsSelector{Selector: selector}); err != nil {
 		return nil, err
 	}
+
+	usg, err := getCacheUsageFactory(cli, region, options.Tenant, "", m.options.Namespace)
+	if err != nil {
+		return nil, err
+	}
+
 	list := []StorageSet{}
 	for _, ss := range sslist.Items {
+		usage := usg[ss.Name]
 		s := StorageSet{Region: region, Tenant: options.Tenant}
 		s.From(&ss)
+		s.Status.Size = usage.Size
+		s.Status.ObjectsCount = usage.ObjectsCount
 		list = append(list, s)
 	}
 	return list, nil

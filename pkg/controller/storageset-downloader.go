@@ -241,17 +241,26 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			tryKeysDef("modelx", downloader.Config, "command", "cmd", "shell"),
 		}
 		c.Args = []string{tryKeysDef("pull", downloader.Config, "action"), modelxurl, "."}
-	case paiv1beta1.StorageDownloaderKindPythonEnv:
-		requires := tryKeys(downloader.Config, "requir", "requires")
-		//init wrokespace python env
-		// base image is continuumio/anaconda3
+	case paiv1beta1.StorageDownloaderKindPythonEnv: //init workspace python env job
+		var reqCmd string
+		reqs := tryKeys(downloader.Config, "requir", "requires") //tensorflow=2.3.1;fastapi=0.63.0
+		for _, i := range strings.Split(reqs, ";") {
+			reqCmd += (i + " ")
+		}
+		// base image is anaconda/anaconda3
 		c.Command = []string{"/bin/sh", "-c"}
-		virtualName := fmt.Sprintf("%s/py", workDir)
 		pythonVersion := fmt.Sprintf("python=%s", tryKeys(downloader.Config, "version", "versions"))
-		cmdLine := fmt.Sprintf(`echo %s > requirements.txt && conda create --prefix=%s python=%s && conda activate %s && pip install -r requirements.txt`,
-			requires, virtualName, pythonVersion, virtualName)
-		// conda create --prefix=/data/py python=xxx && conda activate /data/py && pip install -r requirements.txt
+		cmdLine := fmt.Sprintf(`conda create --prefix=%s --yes python=%s %s`,
+			workDir, pythonVersion, reqCmd)
+		// conda create --prefix=/data/py --yes python=xxx tensorflow=2.3.1 fastapi=0.63.0
+		if tryKeys(downloader.Config, "reset") == "true" {
+			cmdLine = fmt.Sprintf(`rm -rf ./* && conda create --prefix=%s --yes python=%s %s`,
+				workDir, pythonVersion, reqCmd)
+		}
+
 		c.Args = []string{cmdLine}
+	case paiv1beta1.StorageDownloaderKindCopyData: //copy data job
+	case paiv1beta1.StorageDownloaderKindModelPub: //model publish job
 
 	}
 	pod.Spec = corev1.PodSpec{
@@ -330,3 +339,18 @@ func completeHFContainer(c *corev1.Container, hfimage string, config map[string]
 	c.Args = args
 	return nil
 }
+
+/*
+#anaconda3 Dockerfile
+
+FROM ubuntu:20.04
+RUN apt-get update && \
+    apt-get install -y wget bzip2 && \
+    rm -rf /var/lib/apt/lists/*
+RUN wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh -O /tmp/miniconda.sh && \
+    bash /tmp/miniconda.sh -bfp /usr/local && rm -rf /tmp/miniconda.sh
+ENV PATH=/usr/local/miniconda3/bin:$PATH
+CMD [/bin/bash]
+
+docker build -t anaconda/anaconda3:latest . -f Dockerfile --load
+*/
