@@ -1,6 +1,6 @@
 module kubegems.io/pai
 
-go 1.20
+go 1.21
 
 require (
 	github.com/containers/image/v5 v5.27.1-0.20230908144338-a9b09b31f323
