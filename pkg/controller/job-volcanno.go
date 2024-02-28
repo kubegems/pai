@@ -347,25 +347,40 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 		tasks = append(tasks, task)
 	}
 	vjob.Spec.Tasks = tasks
-	svcPluginParams := []string{
-		"--disable-network-policy",
-	}
-	if job.Spec.DistributionSpec != nil && job.Spec.DistributionSpec.Enabled {
-		svcPluginParams = append(svcPluginParams, "--publish-not-ready-addresses")
-	}
 
-	vjob.Spec.Plugins = map[string][]string{
-		"ssh": {
+	// plugins
+	if err := r.applyPlugins(ctx, vjob, job); err != nil {
+		return fmt.Errorf("invalid plugins: %w", err)
+	}
+	return nil
+}
+
+func (r *VolcanoJobProvider) applyPlugins(ctx context.Context, vjob *batchv1alpha1.Job, job *paiv1beta1.Job) error {
+	plugins := vjob.Spec.Plugins
+	if plugins == nil {
+		plugins = make(map[string][]string)
+	}
+	// svc
+	if job.Spec.DistributionSpec != nil && job.Spec.DistributionSpec.Enabled {
+		plugins["svc"] = []string{
+			"--disable-network-policy",
+			"--publish-not-ready-addresses",
+		}
+	} else {
+		plugins["svc"] = []string{
+			"--disable-network-policy",
+		}
+	}
+	// multi-role job
+	if len(vjob.Spec.Tasks) > 1 {
+		// enable ssh and mpi plugin on multi-role job
+		plugins["ssh"] = []string{
 			// "--ssh-private-key=", // x509 encode private key string
 			// "--ssh-public-key=",  // x509 encode public key string
-		},
-		"svc": svcPluginParams,
-	}
-	if len(vjob.Spec.Tasks) > 1 {
-		master, worker := vjob.Spec.Tasks[0], vjob.Spec.Tasks[1]
-		vjob.Spec.Plugins["mpi"] = []string{
-			"--master", master.Name,
-			"--worker", worker.Name,
+		}
+		plugins["mpi"] = []string{
+			"--master", vjob.Spec.Tasks[0].Name,
+			"--worker", vjob.Spec.Tasks[1].Name,
 		}
 	}
 	return nil
