@@ -197,24 +197,34 @@ func (m *CoreService) ListStorageSet(
 		client.MatchingLabelsSelector{Selector: selector}); err != nil {
 		return nil, err
 	}
-	tenantObj := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: options.Tenant, Namespace: m.options.Namespace}}
-	if err := cli.Get(ctx, client.ObjectKeyFromObject(tenantObj), tenantObj); err != nil {
-		return nil, err
-	}
 
-	usg, err := getCacheUsageFactory(cli, region, options.Tenant, "", m.options.Namespace)
-	if err != nil {
-		return nil, err
+	var (
+		getUsage  bool
+		usg       map[string]UsageInfo
+		tenantObj *paiv1beta1.Tenant
+	)
+	if options.Tenant != "" {
+		tenantObj = &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: options.Tenant, Namespace: m.options.Namespace}}
+		if err := cli.Get(ctx, client.ObjectKeyFromObject(tenantObj), tenantObj); err != nil {
+			return nil, err
+		}
+		usg, err = getCacheUsageFactory(cli, region, options.Tenant, "", m.options.Namespace)
+		if err != nil {
+			return nil, err
+		}
+		getUsage = true
 	}
 
 	list := []StorageSet{}
 	for _, ss := range sslist.Items {
-		usage := usg[ss.Name]
+
 		s := StorageSet{Region: region, Tenant: options.Tenant}
 		s.From(&ss)
-		s.Status.Size = usage.Size
-		s.Status.ObjectsCount = usage.ObjectsCount
-		s.Status.Host = getMapString(ss.Status.State.Status, controller.StorageSetStatusKeyS3Endpoint)
+		if getUsage {
+			s.Status.Size = usg[ss.Name].Size
+			s.Status.ObjectsCount = usg[ss.Name].ObjectsCount
+			s.Status.Host = getMapString(tenantObj.Status.State.Staus, controller.StorageSetStatusKeyS3Endpoint)
+		}
 		list = append(list, s)
 	}
 	return list, nil
