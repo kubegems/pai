@@ -6,10 +6,10 @@ VERSION?=$(shell echo "${GIT_VERSION}" | sed -e 's/^v//')
 
 BIN_DIR?=bin
 IMAGE_REGISTRY?=registry.cn-beijing.aliyuncs.com
-#IMAGE_TAG=${GIT_VERSION}
-IMAGE_TAG=v1.0.2-zk
+IMAGE_TAG=${GIT_VERSION}
 
-GOPRIVATE=kubegems.io/*
+export GOPRIVATE=kubegems.io/*
+export CGO_ENABLED=0
 GOPACKAGE=$(shell go list -m)
 ldflags+=-w -s
 ldflags+=-X '${GOPACKAGE}/pkg/version.gitVersion=${GIT_VERSION}'
@@ -50,7 +50,7 @@ lint: ## Static code check.
 
 define go-build
 	@echo "Building ${1}/${2}"
-	@CGO_ENABLED=0 GOOS=${1} GOARCH=$(2) GOPRIVATE=${GOPRIVATE} go build -gcflags=all="-N -l" -ldflags="${ldflags}" -o ${BIN_DIR}/kubegems-pai-$(1)-$(2) cmd/kubegems-pai/main.go
+	@GOOS=${1} GOARCH=$(2) go build -gcflags=all="-N -l" -ldflags="${ldflags}" -o ${BIN_DIR}/kubegems-pai-$(1)-$(2) cmd/kubegems-pai/main.go
 endef
 ##@ Build
 build: ## Build local binary.
@@ -60,8 +60,6 @@ build: ## Build local binary.
 
 image: ## Build local container image.
 	docker buildx build -t kubegems/kubegems-pai:$(IMAGE_TAG) --load -f Dockerfile ${BIN_DIR}
-image-amd64:
-	docker buildx build --platform linux/amd64 -t kubegems/kubegems-pai:$(IMAGE_TAG) --load -f Dockerfile ${BIN_DIR}
 
 .PHONY: helm
 JUICE_TENANT_VERSION=1.0.0
