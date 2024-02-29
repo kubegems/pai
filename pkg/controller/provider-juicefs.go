@@ -18,10 +18,17 @@ package controller
 import (
 	"context"
 	"fmt"
+	"hash/fnv"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/dustin/go-humanize"
+	"github.com/minio/madmin-go"
+	"github.com/minio/minio-go/v7/pkg/credentials"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -38,12 +45,18 @@ const (
 	StorageSetStatusKeyPersistentVolumeClaim     = "pvc"
 	StorageSetStatusKeyPersistentVolumeClaimSize = "pvc.size"
 	StorageSetStatusKeyS3Endpoint                = "s3.endpoint"
+	StorageSetStatusKeyS3InnerEndpoint           = "s3.innerEndpoint"
 	StorageSetStatusKeyS3AccessKey               = "s3.accessKey"
 	StorageSetStatusKeyS3SecretKey               = "s3.secretKey"
 	StorageSetStatusKeyS3Bucket                  = "s3.bucket"
 
-	StorageSetStatusKeyPublicS3AccessKey = "s3-public.accessKey"
-	StorageSetStatusKeyPublicS3SecretKey = "s3-public.secretKey"
+	// StorageSetStatusKeyPublicS3AccessKey = "s3-public.accessKey"
+	// StorageSetStatusKeyPublicS3SecretKey = "s3-public.secretKey"
+
+	StorageSetStatusKeyReadOnlyAccessKey  = "readonly.accessKey"
+	StorageSetStatusKeyReadOnlySecretKey  = "readonly.secretKey"
+	StorageSetStatusKeyReadWriteAccessKey = "readwrite.accessKey"
+	StorageSetStatusKeyReadWriteSecretKey = "readwrite.secretKey"
 )
 
 var DefaultStorageCapacity = resource.MustParse("10Gi")
@@ -83,8 +96,15 @@ func (p *JuiceFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1be
 	}
 	tenant.Status.State.Staus[StorageSetStatusKeyS3AccessKey] = s3.AccessKey
 	tenant.Status.State.Staus[StorageSetStatusKeyS3SecretKey] = s3.SecretKey
-	tenant.Status.State.Staus[StorageSetStatusKeyPublicS3AccessKey] = s3.PublicAccessKey
-	tenant.Status.State.Staus[StorageSetStatusKeyPublicS3SecretKey] = s3.PublicSecretKey
+
+	to, err := p.StorageApplyer.applyTenantIngress(ctx, "in", tenant, false)
+	if err != nil {
+		return err
+	}
+
+	tenant.Status.State.Staus[StorageSetStatusKeyS3Endpoint] = to.S3Addr
+	tenant.Status.State.Staus[StorageSetStatusKeyS3InnerEndpoint] = "http://" + TenantGateWayName(tenant.Name) + ".juicefs-system:9000"
+	//能获取到minio-gateway对应的service吗？
 	return nil
 }
 
@@ -106,6 +126,46 @@ func (p *JuiceFSStorageProvider) GetTenantNameFromStorageSet(storageSet *paiv1be
 			storageSet.Namespace, storageSet.Name, pai.LabelTenant)
 	}
 	return tenantname, nil
+}
+
+func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.StorageSet) error {
+	tenantname, err := p.GetTenantNameFromStorageSet(ss)
+	if err != nil {
+		return err
+	}
+	tenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: tenantname, Namespace: ss.Namespace}}
+	if err := p.Cli.Get(ctx, client.ObjectKeyFromObject(tenant), tenant); err != nil {
+		return err
+	}
+
+	s3Address := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3InnerEndpoint)
+	adminAK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
+	adminSK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
+	bucketName := ss.Name
+	cli, err := NewAdminClient(adminAK, adminSK, s3Address)
+	if err != nil {
+		return err
+	}
+	readOnlyAk, readOnlySk, err := createOrUpdateS3User(ctx, cli, bucketName,
+		ss.Status.State.Status[StorageSetStatusKeyReadOnlyAccessKey],
+		ss.Status.State.Status[StorageSetStatusKeyReadOnlySecretKey], true)
+	if err != nil {
+		return err
+	}
+	readWriteAk, readWriteSk, err := createOrUpdateS3User(ctx, cli, bucketName,
+		ss.Status.State.Status[StorageSetStatusKeyReadWriteAccessKey],
+		ss.Status.State.Status[StorageSetStatusKeyReadWriteSecretKey], false)
+	if err != nil {
+		return err
+	}
+	ss.Status.State.Status[StorageSetStatusKeyReadOnlyAccessKey] = readOnlyAk
+	ss.Status.State.Status[StorageSetStatusKeyReadOnlySecretKey] = readOnlySk
+	ss.Status.State.Status[StorageSetStatusKeyReadWriteAccessKey] = readWriteAk
+	ss.Status.State.Status[StorageSetStatusKeyReadWriteSecretKey] = readWriteSk
+	if err = setS3BucketQuota(ctx, cli, bucketName, ss.Status.State.Status[StorageSetStatusKeyPersistentVolumeClaimSize]); err != nil {
+		return err
+	}
+	return nil
 }
 
 // nolint: funlen
@@ -151,24 +211,24 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 	}
 	ss.Status.State.Status[StorageSetStatusKeyPersistentVolumeClaim] = pvc.Name
 	ss.Status.State.Status[StorageSetStatusKeyPersistentVolumeClaimSize] = pvc.Status.Capacity.Storage().String()
-	meta, err := p.StorageApplyer.applyStorageSetIngress(ctx, ingressPrefix(ss), tenantname, ss, isPublic)
-	if err != nil {
-		return err
-	}
-	ss.Status.State.Status[StorageSetStatusKeyS3Endpoint] = meta.S3Addr
+	// meta, err := p.StorageApplyer.applyStorageSetIngress(ctx, ingressPrefix(ss), tenantname, ss, isPublic)
+	// if err != nil {
+	// 	return err
+	// }
+	// ss.Status.State.Status[StorageSetStatusKeyS3Endpoint] = meta.S3Addr
 	ss.Status.State.Status[StorageSetStatusKeyS3Bucket] = pvc.Name
 
-	if isPublic {
-		ss.Status.State.Status[StorageSetStatusKeyS3AccessKey] = tryKeys(
-			tenant.Status.State.Staus, StorageSetStatusKeyPublicS3AccessKey)
-		ss.Status.State.Status[StorageSetStatusKeyS3SecretKey] = tryKeys(
-			tenant.Status.State.Staus, StorageSetStatusKeyPublicS3SecretKey)
-	} else {
-		ss.Status.State.Status[StorageSetStatusKeyS3AccessKey] = tryKeys(
-			tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
-		ss.Status.State.Status[StorageSetStatusKeyS3SecretKey] = tryKeys(
-			tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
-	}
+	// if isPublic {
+	// 	ss.Status.State.Status[StorageSetStatusKeyS3AccessKey] = tryKeys(
+	// 		tenant.Status.State.Staus, StorageSetStatusKeyPublicS3AccessKey)
+	// 	ss.Status.State.Status[StorageSetStatusKeyS3SecretKey] = tryKeys(
+	// 		tenant.Status.State.Staus, StorageSetStatusKeyPublicS3SecretKey)
+	// } else {
+	// 	ss.Status.State.Status[StorageSetStatusKeyS3AccessKey] = tryKeys(
+	// 		tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
+	// 	ss.Status.State.Status[StorageSetStatusKeyS3SecretKey] = tryKeys(
+	// 		tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
+	// }
 	return nil
 }
 
@@ -213,10 +273,10 @@ type TenantStorageOptions struct {
 }
 
 type S3Meta struct {
-	AccessKey       string `json:"accessKey,omitempty"`
-	SecretKey       string `json:"secretKey,omitempty"`
-	PublicAccessKey string `json:"publicAccessKey,omitempty"`
-	PublicSecretKey string `json:"publicSecretKey,omitempty"`
+	AccessKey string `json:"accessKey,omitempty"`
+	SecretKey string `json:"secretKey,omitempty"`
+	// PublicAccessKey string `json:"publicAccessKey,omitempty"`
+	// PublicSecretKey string `json:"publicSecretKey,omitempty"`
 }
 
 func (m *StorageApplyer) applyPerTenantStorage(ctx context.Context, tenant *paiv1beta1.Tenant) (*S3Meta, error) {
@@ -235,32 +295,24 @@ func (m *StorageApplyer) removePerTenantStorage(ctx context.Context, tenatname s
 
 var pt = networkingv1.PathTypeImplementationSpecific
 
-// nolint funlen
-func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
-	ingressprefix, tenantname string, ss *paiv1beta1.StorageSet, isPublic bool,
+func (m *StorageApplyer) applyTenantIngress(ctx context.Context,
+	ingressprefix string, tenant *paiv1beta1.Tenant, isPublic bool,
 ) (*TenantStorageOptions, error) {
 	basesetting := GetBaseIngressSetting(m.ingressOptions)
-	destsvc := TenantGateWayName(tenantname)
+	destsvc := TenantGateWayName(tenant.Name)
 	if isPublic {
 		destsvc += "-public"
 	}
-	ssname := ss.Name
+	ssname := tenant.Name
 	ingresshostname := IngressHost(ingressprefix, ssname, basesetting.BaseHost)
 	ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: ssname, Namespace: m.namespace}}
 	if _, err := controllerutil.CreateOrUpdate(ctx, m.client, ingress, func() error {
-		pai.MergeLabelsAnnotations(ingress, ss.Labels, ss.Annotations)
+		pai.MergeLabelsAnnotations(ingress, tenant.Labels, tenant.Annotations)
 		pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
 			"nginx.ingress.kubernetes.io/proxy-body-size": "0",
-			"nginx.ingress.kubernetes.io/app-root":        fmt.Sprintf("/buckets/%s/browse", ssname),
-			"nginx.ingress.kubernetes.io/use-regex":       "true",
+			//"nginx.ingress.kubernetes.io/app-root":        fmt.Sprintf("/buckets/%s/browse", ssname),不需要重定向,网管自动重定向
+			"nginx.ingress.kubernetes.io/use-regex": "true",
 		})
-		consolePathRegexp := fmt.Sprintf(
-			`/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|\w+\.json|users|buckets(/%s(/.*)?)?)$`, ssname)
-		s3path := "/" + ssname
-		// if isPublic {
-		// consolePathRegexp = `/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|\w+\.json|users|buckets(/.*)?)$`
-		// s3path = "/"
-		// }
 		if ingress.Spec.IngressClassName == nil && basesetting.IngressClassName != "" {
 			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
 		}
@@ -280,17 +332,17 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 		ingress.Spec.Rules[0].IngressRuleValue = networkingv1.IngressRuleValue{
 			HTTP: &networkingv1.HTTPIngressRuleValue{
 				Paths: []networkingv1.HTTPIngressPath{
+					// {
+					// 	Path: consolePathRegexp, PathType: &pt,
+					// 	Backend: networkingv1.IngressBackend{Service: &networkingv1.IngressServiceBackend{
+					// 		Name: destsvc, Port: networkingv1.ServiceBackendPort{Name: "console"},
+					// 	}},
+					// },
 					{
-						Path: consolePathRegexp, PathType: &pt,
-						Backend: networkingv1.IngressBackend{Service: &networkingv1.IngressServiceBackend{
-							Name: destsvc, Port: networkingv1.ServiceBackendPort{Name: "console"},
-						}},
-					},
-					{
-						Path: s3path, PathType: &pt,
+						Path: "/", PathType: &pt,
 						Backend: networkingv1.IngressBackend{Service: &networkingv1.IngressServiceBackend{
 							Name: destsvc,
-							Port: networkingv1.ServiceBackendPort{Name: "http"},
+							Port: networkingv1.ServiceBackendPort{Number: 9000},
 						}},
 					},
 				},
@@ -301,7 +353,76 @@ func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
 		return nil, err
 	}
 	return &TenantStorageOptions{S3Addr: basesetting.URL(ingresshostname)}, nil
+
 }
+
+// nolint funlen
+// func (m *StorageApplyer) applyStorageSetIngress(ctx context.Context,
+// 	ingressprefix, tenantname string, ss *paiv1beta1.StorageSet, isPublic bool,
+// ) (*TenantStorageOptions, error) {
+// 	basesetting := GetBaseIngressSetting(m.ingressOptions)
+// 	destsvc := TenantGateWayName(tenantname)
+// 	if isPublic {
+// 		destsvc += "-public"
+// 	}
+// 	ssname := ss.Name
+// 	ingresshostname := IngressHost(ingressprefix, ssname, basesetting.BaseHost)
+// 	ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: ssname, Namespace: m.namespace}}
+// 	if _, err := controllerutil.CreateOrUpdate(ctx, m.client, ingress, func() error {
+// 		pai.MergeLabelsAnnotations(ingress, ss.Labels, ss.Annotations)
+// 		pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
+// 			"nginx.ingress.kubernetes.io/proxy-body-size": "0",
+// 			//"nginx.ingress.kubernetes.io/app-root":        fmt.Sprintf("/buckets/%s/browse", ssname),不需要重定向,网管自动重定向
+// 			"nginx.ingress.kubernetes.io/use-regex": "true",
+// 		})
+// 		consolePathRegexp := fmt.Sprintf(
+// 			`/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|\w+\.json|users|buckets(/%s(/.*)?)?)$`, ssname)
+// 		s3path := "/" + ssname
+// 		// if isPublic {
+// 		// consolePathRegexp = `/(api/v1/)?(login|logout|session|fav.*|(static|styles).*|\w+\.json|users|buckets(/.*)?)$`
+// 		// s3path = "/"
+// 		// }
+// 		if ingress.Spec.IngressClassName == nil && basesetting.IngressClassName != "" {
+// 			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
+// 		}
+// 		if len(ingress.Spec.Rules) == 0 {
+// 			ingress.Spec.Rules = []networkingv1.IngressRule{{}}
+// 		}
+// 		if existshost := ingress.Spec.Rules[0].Host; existshost != "" {
+// 			ingresshostname = existshost
+// 		}
+// 		if basesetting.TLSSecretName != "" {
+// 			ingress.Spec.TLS = []networkingv1.IngressTLS{{
+// 				SecretName: basesetting.TLSSecretName,
+// 				Hosts:      []string{ingresshostname},
+// 			}}
+// 		}
+// 		ingress.Spec.Rules[0].Host = ingresshostname
+// 		ingress.Spec.Rules[0].IngressRuleValue = networkingv1.IngressRuleValue{
+// 			HTTP: &networkingv1.HTTPIngressRuleValue{
+// 				Paths: []networkingv1.HTTPIngressPath{
+// 					{
+// 						Path: consolePathRegexp, PathType: &pt,
+// 						Backend: networkingv1.IngressBackend{Service: &networkingv1.IngressServiceBackend{
+// 							Name: destsvc, Port: networkingv1.ServiceBackendPort{Name: "console"},
+// 						}},
+// 					},
+// 					{
+// 						Path: s3path, PathType: &pt,
+// 						Backend: networkingv1.IngressBackend{Service: &networkingv1.IngressServiceBackend{
+// 							Name: destsvc,
+// 							Port: networkingv1.ServiceBackendPort{Name: "http"},
+// 						}},
+// 					},
+// 				},
+// 			},
+// 		}
+// 		return nil
+// 	}); err != nil {
+// 		return nil, err
+// 	}
+// 	return &TenantStorageOptions{S3Addr: basesetting.URL(ingresshostname)}, nil
+// }
 
 func (m *StorageApplyer) removeStorageSetIngress(ctx context.Context, ssname string) error {
 	ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: ssname, Namespace: m.namespace}}
@@ -325,7 +446,7 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 		ObjectMeta: metav1.ObjectMeta{Name: TenantStorageClassName(tenantname), Namespace: m.namespace},
 	}
 	shared := IsShared(paitenant)
-	pubak, pubsk := "anonymous", "anonymous"
+	//pubak, pubsk := "anonymous", "anonymous"
 	_, err := controllerutil.CreateOrPatch(ctx, m.client, tenantplugin, func() error {
 		pai.MergeLabelsAnnotations(tenantplugin, map[string]string{pai.LabelTenant: tenantname}, nil)
 
@@ -353,8 +474,8 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 		ak = setPathIfEmpty(tenantplugin.Spec.Values.Object, ak, "gateway", "username")
 		sk = setPathIfEmpty(tenantplugin.Spec.Values.Object, sk, "gateway", "password")
 		setPath(tenantplugin.Spec.Values.Object, shared, "publicGateway", "enabled")
-		pubak = setPathIfEmpty(tenantplugin.Spec.Values.Object, pubak, "publicGateway", "username")
-		pubsk = setPathIfEmpty(tenantplugin.Spec.Values.Object, pubsk, "publicGateway", "password")
+		// pubak = setPathIfEmpty(tenantplugin.Spec.Values.Object, pubak, "publicGateway", "username")
+		// pubsk = setPathIfEmpty(tenantplugin.Spec.Values.Object, pubsk, "publicGateway", "password")
 
 		tenantplugin.Spec.ValuesFrom = []pluginv1beta1.ValuesFrom{
 			{
@@ -367,7 +488,8 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 	if err != nil {
 		return nil, err
 	}
-	return &S3Meta{AccessKey: ak, SecretKey: sk, PublicAccessKey: pubak, PublicSecretKey: pubsk}, nil
+	//return &S3Meta{AccessKey: ak, SecretKey: sk, PublicAccessKey: pubak, PublicSecretKey: pubsk}, nil
+	return &S3Meta{AccessKey: ak, SecretKey: sk}, nil
 }
 
 const (
@@ -443,4 +565,208 @@ func TenantStorageClassName(tenant string) string {
 
 func TenantGateWayName(tenant string) string {
 	return JuiceFSTenantPluginPrefix + tenant + "-gateway"
+}
+
+func createOrUpdateS3User(ctx context.Context, cli *madmin.AdminClient, bucketName, ak, sk string, readOnly bool) (string, string, error) {
+	if ak == "" {
+		accessKey, secretKey, err := createS3User(ctx, cli, bucketName, readOnly)
+		if err != nil {
+			return "", "", err
+		}
+		return accessKey, secretKey, nil
+	}
+	_, err := cli.GetUserInfo(ctx, ak)
+	if err != nil {
+		accessKey, secretKey, err := createS3User(ctx, cli, bucketName, readOnly)
+		if err != nil {
+			return "", "", err
+		}
+		return accessKey, secretKey, nil
+	}
+	return ak, sk, nil
+}
+
+// setS3BucketQuota - sets a bucket's quota, if quota is set to '0'
+// quota is disabled.
+func setS3BucketQuota(ctx context.Context, cli *madmin.AdminClient, bucket, quota string) error {
+	q, e := humanize.ParseBytes(quota)
+	if e != nil {
+		return e
+	}
+	bucketQuota := &madmin.BucketQuota{
+		Quota: q,
+		Type:  madmin.HardQuota,
+	}
+	return cli.SetBucketQuota(ctx, bucket, bucketQuota)
+}
+
+func createS3User(ctx context.Context, cli *madmin.AdminClient, bucket string, readOnly bool) (string, string, error) {
+	ak, sk, policyName := randS3AccessKey(), randS3SecretKey(), bucket+"-readwrite"
+	if err := cli.AddUser(ctx, ak, sk); err != nil {
+		return "", "", err
+	}
+	var rawPolicy []byte
+	// 创建读写的policy
+	rawPolicy = generateBucketReadWrite(bucket)
+	if readOnly {
+		// 创建只读的policy
+		policyName = bucket + "-readonly"
+		rawPolicy = generateBucketReadOnly(bucket)
+	}
+	if err := cli.AddCannedPolicy(ctx, policyName, rawPolicy); err != nil {
+		return "", "", err
+	}
+	//给用户绑定policy
+	if err := cli.SetPolicy(ctx, policyName, ak, false); err != nil {
+		return "", "", err
+	}
+	return ak, sk, nil
+}
+
+var NewAdminClient = NewAdminFactory()
+
+func getHash(a, b, c string) uint32 {
+	confHash := fnv.New32a()
+	confHash.Write([]byte(a + b + c))
+	confSum := confHash.Sum32()
+	return confSum
+}
+func NewAdminFactory() func(ak, sk, endpoint string) (*madmin.AdminClient, error) {
+	clientCache := make(map[uint32]*madmin.AdminClient)
+	mutex := &sync.Mutex{}
+	return func(ak, sk, endpoint string) (*madmin.AdminClient, error) {
+		target, err := url.Parse(endpoint)
+		if err != nil {
+			return nil, err
+		}
+		useTLS := true
+		if target.Scheme == "http" {
+			useTLS = false
+		}
+		host := target.Host
+
+		hash := getHash(ak, sk, host)
+		mutex.Lock()
+		defer mutex.Unlock()
+
+		var (
+			api   *madmin.AdminClient
+			found bool
+		)
+		if api, found = clientCache[hash]; !found {
+			creds := credentials.NewStaticV4(ak, sk, "")
+			var e error
+			api, e = madmin.NewWithOptions(host, &madmin.Options{
+				Creds:  creds,
+				Secure: useTLS,
+			})
+			if e != nil {
+				return nil, err
+			}
+			var transport http.RoundTripper = &http.Transport{
+				DialContext: (&net.Dialer{
+					Timeout:   10 * time.Second,
+					KeepAlive: 15 * time.Second,
+				}).DialContext,
+				MaxIdleConnsPerHost:   256,
+				IdleConnTimeout:       90 * time.Second,
+				TLSHandshakeTimeout:   10 * time.Second,
+				ExpectContinueTimeout: 10 * time.Second,
+				// Set this value so that the underlying transport round-tripper
+				// doesn't try to auto decode the body of objects with
+				// content-encoding set to `gzip`.
+				//
+				// Refer:
+				//    https://golang.org/src/net/http/transport.go?h=roundTrip#L1843
+				DisableCompression: true,
+			}
+			api.SetCustomTransport(transport)
+			api.SetAppInfo("pai", "0.0.1")
+			clientCache[hash] = api
+		}
+
+		return api, nil
+	}
+}
+
+// func InitAdminClient(ak, sk, endpoint string) (*madmin.AdminClient, error) {
+// 	target, err := url.Parse(endpoint)
+// 	if err != nil {
+// 		return nil, err
+// 	}
+// 	useTLS := true
+// 	if target.Scheme == "http" {
+// 		useTLS = false
+// 	}
+// 	host := target.Host
+// 	creds := credentials.NewStaticV4(ak, sk, "")
+// 	api, e := madmin.NewWithOptions(host, &madmin.Options{
+// 		Creds:  creds,
+// 		Secure: useTLS,
+// 	})
+// 	if e != nil {
+// 		return nil, err
+// 	}
+// 	var transport http.RoundTripper = &http.Transport{
+// 		DialContext: (&net.Dialer{
+// 			Timeout:   10 * time.Second,
+// 			KeepAlive: 15 * time.Second,
+// 		}).DialContext,
+// 		MaxIdleConnsPerHost:   256,
+// 		IdleConnTimeout:       90 * time.Second,
+// 		TLSHandshakeTimeout:   10 * time.Second,
+// 		ExpectContinueTimeout: 10 * time.Second,
+// 		// Set this value so that the underlying transport round-tripper
+// 		// doesn't try to auto decode the body of objects with
+// 		// content-encoding set to `gzip`.
+// 		//
+// 		// Refer:
+// 		//    https://golang.org/src/net/http/transport.go?h=roundTrip#L1843
+// 		DisableCompression: true,
+// 	}
+// 	api.SetCustomTransport(transport)
+// 	api.SetAppInfo("pai", "0.0.1")
+// 	return api, nil
+// }
+
+// 创建桶的读写权限
+func generateBucketReadWrite(bucket string) []byte {
+	readWrite := `
+	{
+		"Version":"2012-10-17",
+		"Statement":[
+			{
+				"Effect":"Allow",
+				"Action":[
+					"s3:*"
+				],
+				"Resource":[
+					"arn:aws:s3:::%s/*"
+				]
+			}
+		]
+	}`
+	return []byte(fmt.Sprintf(readWrite, bucket))
+}
+
+// 创建指定桶的只读权限
+func generateBucketReadOnly(bucket string) []byte {
+	readOnly := `
+	{
+		"Version":"2012-10-17",
+		"Statement":[
+			{
+				"Effect":"Allow",
+				"Action":[
+					"s3:GetBucketLocation",
+					"s3:GetObject",
+					"s3:ListBucket"
+				],
+				"Resource":[
+					"arn:aws:s3:::%s/*"
+				]
+			}
+		]
+	}`
+	return []byte(fmt.Sprintf(readOnly, bucket))
 }

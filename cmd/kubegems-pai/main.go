@@ -83,6 +83,7 @@ func NewServerCmd() *cobra.Command {
 	return cmd
 }
 
+// node
 func NewNodeCmd() *cobra.Command {
 	options := node.NewDefaultOptions()
 	cmd := &cobra.Command{
@@ -101,6 +102,7 @@ func NewNodeCmd() *cobra.Command {
 	return cmd
 }
 
+// controller --leaderelection --probeaddr=:8080
 func NewControllerCmd() *cobra.Command {
 	options := controller.NewDefaultOptions()
 	cmd := &cobra.Command{

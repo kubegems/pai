@@ -27,6 +27,7 @@ type StorageProvider interface {
 
 	RemoveStorageSet(ctx context.Context, ss *paiv1beta1.StorageSet) error
 	SyncStorageSet(ctx context.Context, ss *paiv1beta1.StorageSet) error
+	SyncS3Info(ctx context.Context, ss *paiv1beta1.StorageSet) error
 }
 
 type NetworkProvider interface {

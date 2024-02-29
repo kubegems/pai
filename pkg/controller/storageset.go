@@ -94,6 +94,9 @@ func (r *StorageSetReconciler) Sync(ctx context.Context, storageSet *paiv1beta1.
 		if err := r.applyPvcDownloaders(ctx, storageSet); err != nil {
 			return err
 		}
+		if err := r.applyS3Info(ctx, storageSet); err != nil {
+			return err
+		}
 	case paiv1beta1.StorageProviderKindGit:
 	default:
 		return fmt.Errorf("unknown storage provider kind %s", storageSet.Spec.Kind)
@@ -118,4 +121,7 @@ func (r *StorageSetReconciler) removeStorageSetPvc(ctx context.Context, storageS
 
 func (r *StorageSetReconciler) applyPvcDownloaders(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
 	return r.SyncDownloaders(ctx, storageSet)
+}
+func (r *StorageSetReconciler) applyS3Info(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
+	return r.provider.SyncS3Info(ctx, storageSet)
 }

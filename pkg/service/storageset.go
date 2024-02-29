@@ -118,11 +118,15 @@ func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 	s.Downloaders = parseStorageSetDownloaders(paiss, s)
 
 	s.FullName = paiss.Name
-
-	s.Status.Host = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Endpoint)
-	s.Status.Username = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3AccessKey)
-	s.Status.Password = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3SecretKey)
+	s.Status.ReadOnlyUserName = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyReadOnlyAccessKey)
+	s.Status.ReadOnlyPassword = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyReadOnlySecretKey)
+	s.Status.ReadWriteUserName = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyReadWriteAccessKey)
+	s.Status.ReadWritePassword = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyReadWriteSecretKey)
 	s.Status.Bucket = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Bucket)
+	//s.Status.Host = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Endpoint)
+	//s.Status.Username = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3AccessKey)
+	//s.Status.Password = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3SecretKey)
+	//s.Status.Bucket = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Bucket)
 }
 
 func getMapString(m map[string]string, k string) string {
@@ -133,10 +137,14 @@ func getMapString(m map[string]string, k string) string {
 }
 
 type StorageSetStatus struct {
-	Host     string `json:"host"`
-	Username string `json:"username"`
-	Password string `json:"password"`
-	Bucket   string `json:"bucket"`
+	Host              string `json:"host"`
+	ReadOnlyUserName  string `json:"readOnlyUserName"`
+	ReadOnlyPassword  string `json:"readOnlyPassword"`
+	ReadWriteUserName string `json:"readWriteUserName"`
+	ReadWritePassword string `json:"readWritePassword"`
+	Bucket            string `json:"bucket"`
+	Size              uint64 `json:"size"`
+	ObjectsCount      uint64 `json:"objectsCount"`
 }
 
 type StorageSetConfig map[string]string
@@ -189,10 +197,34 @@ func (m *CoreService) ListStorageSet(
 		client.MatchingLabelsSelector{Selector: selector}); err != nil {
 		return nil, err
 	}
+
+	var (
+		getUsage  bool
+		usg       map[string]UsageInfo
+		tenantObj *paiv1beta1.Tenant
+	)
+	if options.Tenant != "" {
+		tenantObj = &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: options.Tenant, Namespace: m.options.Namespace}}
+		if err := cli.Get(ctx, client.ObjectKeyFromObject(tenantObj), tenantObj); err != nil {
+			return nil, err
+		}
+		usg, err = getCacheUsageFactory(cli, region, options.Tenant, "", m.options.Namespace)
+		if err != nil {
+			return nil, err
+		}
+		getUsage = true
+	}
+
 	list := []StorageSet{}
 	for _, ss := range sslist.Items {
+
 		s := StorageSet{Region: region, Tenant: options.Tenant}
 		s.From(&ss)
+		if getUsage {
+			s.Status.Size = usg[ss.Name].Size
+			s.Status.ObjectsCount = usg[ss.Name].ObjectsCount
+			s.Status.Host = getMapString(tenantObj.Status.State.Staus, controller.StorageSetStatusKeyS3Endpoint)
+		}
 		list = append(list, s)
 	}
 	return list, nil
