@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 
 	"k8s.io/apimachinery/pkg/labels"
 	"kubegems.io/library/rest/request"
@@ -178,14 +179,17 @@ func IsNotFound(err error) bool {
 const (
 	DBDriverPostgres = "postgres"
 	DBDriverMySQL    = "mysql"
+	DBDriverTiDB     = "tidb"
 )
 
+// nolint: tagalign
 type Options struct {
-	Addr     string `json:"addr" description:"database host addr"`
-	Driver   string `json:"driver" description:"databse driver, mysql or postgres"`
-	Username string `json:"username" description:"database username"`
-	Password string `json:"password" description:"database password"`
-	Database string `json:"database" description:"database to use"`
+	Addr     string            `json:"addr" description:"database host addr"`
+	Driver   string            `json:"driver" description:"databse driver, mysql or postgres"`
+	Username string            `json:"username" description:"database username"`
+	Password string            `json:"password" description:"database password"`
+	Database string            `json:"database" description:"database to use"`
+	Params   map[string]string `json:"params" description:"additional database connection parameters"`
 }
 
 // ConnectionString returns the connection string for the database without the driver schema.
@@ -193,16 +197,37 @@ type Options struct {
 // for postgres, it returns "user:password@host:port/database".
 func (o *Options) ConnectionString() string {
 	switch o.Driver {
-	case DBDriverMySQL:
-		return fmt.Sprintf("mysql://%s:%s@tcp(%s)/%s?parseTime=True&loc=UTC", o.Username, o.Password, o.Addr, o.Database)
+	case DBDriverMySQL, DBDriverTiDB:
+		return fmt.Sprintf("mysql://%s:%s@tcp(%s)/%s?%s", o.Username, o.Password, o.Addr, o.Database, o.QueryString())
 	case DBDriverPostgres:
 		if o.Database == "" {
-			return fmt.Sprintf("postgres://%s:%s@%s?timezone=UTC&sslmode=disable", o.Username, o.Password, o.Addr)
+			return fmt.Sprintf("postgres://%s:%s@%s?%s", o.Username, o.Password, o.Addr, o.QueryString())
 		}
-		return fmt.Sprintf("postgres://%s:%s@%s/%s?timezone=UTC&sslmode=disable", o.Username, o.Password, o.Addr, o.Database)
+		return fmt.Sprintf("postgres://%s:%s@%s/%s?%s", o.Username, o.Password, o.Addr, o.Database, o.QueryString())
 	default:
 		return ""
 	}
+}
+
+func (o *Options) QueryString() string {
+	values := url.Values{}
+	switch o.Driver {
+	case DBDriverMySQL:
+		values.Add("parseTime", "True")
+		values.Add("loc", "UTC")
+	case DBDriverTiDB:
+		values.Add("parseTime", "True")
+		values.Add("loc", "UTC")
+		// https://docs.pingcap.com/tidb/stable/system-variables#tidb_skip_isolation_level_check
+		values.Add("tidb_skip_isolation_level_check", "1")
+	case DBDriverPostgres:
+		values.Add("timezone", "UTC")
+		values.Add("sslmode", "disable")
+	}
+	for k, v := range o.Params {
+		values.Add(k, v)
+	}
+	return values.Encode()
 }
 
 func NewDefaultOptions() *Options {
@@ -212,5 +237,6 @@ func NewDefaultOptions() *Options {
 		Password: "",
 		Driver:   "postgres",
 		Database: "kubegems-pai",
+		Params:   map[string]string{},
 	}
 }

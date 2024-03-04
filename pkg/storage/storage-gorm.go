@@ -62,7 +62,7 @@ func NewGormStorage(ctx context.Context, options *Options) (*GormStorage, error)
 	}
 	var driver gorm.Dialector
 	switch options.Driver {
-	case DBDriverMySQL:
+	case DBDriverMySQL, DBDriverTiDB:
 		driver = mysql.Open(strings.TrimPrefix(dburl, "mysql://"))
 	case DBDriverPostgres:
 		driver = postgres.Open(dburl)
@@ -82,8 +82,8 @@ func createDatabaseIfNotExists(ctx context.Context, options *Options) error {
 	driver, dsn, dbname := nodboptions.Driver, nodboptions.ConnectionString(), options.Database
 
 	switch driver {
-	case DBDriverMySQL:
-		db, err := sql.Open(options.Driver, strings.TrimPrefix(dsn, "mysql://"))
+	case DBDriverMySQL, DBDriverTiDB:
+		db, err := sql.Open("mysql", strings.TrimPrefix(dsn, "mysql://"))
 		if err != nil {
 			return fmt.Errorf("failed to open database connection: %w", err)
 		}
@@ -288,7 +288,7 @@ func (s *GormStorage) applyLabelsSelector(db *gorm.DB, sel labels.Selector) *gor
 	return db
 }
 
-func (s *GormStorage) prepare(ctx context.Context, tablename string) *gorm.DB {
+func (s *GormStorage) prepare(_ context.Context, tablename string) *gorm.DB {
 	db := s.db
 	for _, cond := range s.conditions {
 		key, val := s.quoteKey(cond.Key), cond.Value
@@ -317,7 +317,7 @@ func (s *GormStorage) quoteKeys(key []string) []string {
 
 func (s *GormStorage) quoteKey(key string) string {
 	switch s.options.Driver {
-	case DBDriverMySQL, "":
+	case DBDriverMySQL, DBDriverTiDB, "":
 		return fmt.Sprintf("`%s`", key)
 	case DBDriverPostgres:
 		return fmt.Sprintf(`"%s"`, key)
