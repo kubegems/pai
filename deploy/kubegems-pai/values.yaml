@@ -1,11 +1,7 @@
-# @title 全局配置
-# @order 1
 global:
   imageRegistry: ""
   imageRepository: ""
   imagePullSecrets: []
-  # @title 存储类
-  # @schema type=null
   storageClass: ""
 
 # @title PAI API 配置
@@ -162,9 +158,9 @@ externalDatabase:
   port: 3306
   database: "kubegems-pai"
   username: "root"
-  password: ""
-  existingSecret: "mysql"
-  existingSecretPasswordKey: "mysql-root-password"
+  password: "" # prefer using the secret instead of plain text
+  existingSecret: ""
+  existingSecretPasswordKey: "root-password"
 
 # @title PAI Node Daemon 配置
 node:
