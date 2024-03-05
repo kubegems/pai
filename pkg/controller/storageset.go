@@ -122,6 +122,7 @@ func (r *StorageSetReconciler) removeStorageSetPvc(ctx context.Context, storageS
 func (r *StorageSetReconciler) applyPvcDownloaders(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
 	return r.SyncDownloaders(ctx, storageSet)
 }
+
 func (r *StorageSetReconciler) applyS3Info(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
 	return r.provider.SyncS3Info(ctx, storageSet)
 }

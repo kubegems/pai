@@ -97,7 +97,7 @@ func (r *JobReconciler) StartedEventHandler() handler.EventHandler {
 	}
 }
 
-func (r *JobReconciler) isPodStarted(ctx context.Context, pod corev1.Pod) bool {
+func (r *JobReconciler) isPodStarted(_ context.Context, pod corev1.Pod) bool {
 	// once pod start running, add job to ttl check list
 	for _, status := range pod.Status.ContainerStatuses {
 		if status.State.Running != nil {

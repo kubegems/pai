@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/go-logr/logr"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
@@ -123,10 +124,7 @@ func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 	s.Status.ReadWriteUserName = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyReadWriteAccessKey)
 	s.Status.ReadWritePassword = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyReadWriteSecretKey)
 	s.Status.Bucket = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Bucket)
-	//s.Status.Host = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Endpoint)
-	//s.Status.Username = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3AccessKey)
-	//s.Status.Password = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3SecretKey)
-	//s.Status.Bucket = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Bucket)
+	s.Status.Host = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Endpoint)
 }
 
 func getMapString(m map[string]string, k string) string {
@@ -198,32 +196,24 @@ func (m *CoreService) ListStorageSet(
 		return nil, err
 	}
 
-	var (
-		getUsage  bool
-		usg       map[string]UsageInfo
-		tenantObj *paiv1beta1.Tenant
-	)
+	var statistics map[string]UsageInfo
 	if options.Tenant != "" {
-		tenantObj = &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: options.Tenant, Namespace: m.options.Namespace}}
-		if err := cli.Get(ctx, client.ObjectKeyFromObject(tenantObj), tenantObj); err != nil {
-			return nil, err
-		}
-		usg, err = getCacheUsageFactory(cli, region, options.Tenant, "", m.options.Namespace)
+		tenantStatistics, err := getCacheUsageFactory(ctx, cli, region, options.Tenant, "", m.options.Namespace)
 		if err != nil {
-			return nil, err
+			// ignore statistics error
+			logr.FromContextOrDiscard(ctx).Error(err, "tenant statistics")
+		} else {
+			statistics = tenantStatistics
 		}
-		getUsage = true
 	}
 
 	list := []StorageSet{}
 	for _, ss := range sslist.Items {
-
 		s := StorageSet{Region: region, Tenant: options.Tenant}
 		s.From(&ss)
-		if getUsage {
-			s.Status.Size = usg[ss.Name].Size
-			s.Status.ObjectsCount = usg[ss.Name].ObjectsCount
-			s.Status.Host = getMapString(tenantObj.Status.State.Staus, controller.StorageSetStatusKeyS3Endpoint)
+		if statistics != nil {
+			s.Status.Size = statistics[ss.Name].Size
+			s.Status.ObjectsCount = statistics[ss.Name].ObjectsCount
 		}
 		list = append(list, s)
 	}

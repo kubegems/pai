@@ -1,6 +1,8 @@
 package api
 
 import (
+	"encoding/base64"
+	"io"
 	"net/http"
 
 	"kubegems.io/library/rest/request"
@@ -50,7 +52,14 @@ func (a *API) PreviewStorageSetObject(resp http.ResponseWriter, req *http.Reques
 		response.Error(resp, err)
 		return
 	}
-	response.OK(resp, data)
+	defer data.Close()
+
+	// it's a  hack to make streaming work with json wrap.
+	resp.Header().Set("Content-Type", "application/json")
+	resp.WriteHeader(http.StatusOK)
+	resp.Write([]byte(`{"data":"`))
+	io.Copy(base64.NewEncoder(base64.StdEncoding, resp), data)
+	resp.Write([]byte(`"}`))
 }
 
 // 下载对象
@@ -85,7 +94,6 @@ func (a *API) PutStorageSetObject(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 	response.OK(resp, nil)
-
 }
 
 // 删除对象
@@ -99,19 +107,14 @@ func (a *API) DeleteStorageSetObject(resp http.ResponseWriter, req *http.Request
 	tenant := request.Path(req, "tenant", "")
 	bucket := request.Path(req, "name", "")
 	kind := request.Path(req, "kind", "")
-	//deletes := make([]service.DeleteStorageSetObjects, 0)
 	path := request.Query(req, "path", "")
 	recursive := request.Query(req, "recursive", false)
-	var deletes = []service.DeleteStorageSetObjects{
+	deletes := []service.DeleteStorageSetObjects{
 		{
 			Path:      path,
 			Recursive: recursive,
 		},
 	}
-	// if err := ReadEntityWithValidateCtx(req, deletes); err != nil {
-	// 	response.Error(resp, err)
-	// 	return
-	// }
 	if err := a.service.DeleteStorageSetObject(req.Context(), region, tenant, kind, bucket, deletes); err != nil {
 		response.Error(resp, err)
 		return

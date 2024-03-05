@@ -150,7 +150,7 @@ func (r *JobReconciler) checkPause(ctx context.Context, job *paiv1beta1.Job) err
 	return nil
 }
 
-func (r *JobReconciler) recordHistory(ctx context.Context, job *paiv1beta1.Job) error {
+func (r *JobReconciler) recordHistory(_ context.Context, job *paiv1beta1.Job) error {
 	prehistory := job.Status.State.DeepCopy()
 	// avoid record empty history or pending history
 	if prehistory.StartTimestamp.IsZero() || prehistory.Phase == paiv1beta1.JobPhasePending {

@@ -42,7 +42,9 @@ type cacheUsageInfos struct {
 	lastModified time.Time
 }
 
-func getUsageFactory() func(cli client.Client, region, tenant, name, ns string) (map[string]UsageInfo, error) {
+func getUsageFactory() func(ctx context.Context,
+	cli client.Client, region, tenant, name, ns string,
+) (map[string]UsageInfo, error) {
 	cache := make(map[uint32]*cacheUsageInfos)
 	mutex := &sync.Mutex{}
 	fnHash := func(r, t string) uint32 {
@@ -50,20 +52,20 @@ func getUsageFactory() func(cli client.Client, region, tenant, name, ns string) 
 		confHash.Write([]byte(r + t))
 		return confHash.Sum32()
 	}
-	return func(cli client.Client, region, tenant, name, ns string) (map[string]UsageInfo, error) {
+	return func(ctx context.Context, cli client.Client, region, tenant, name, ns string) (map[string]UsageInfo, error) {
 		hash := fnHash(region, tenant)
 		mutex.Lock()
 		defer mutex.Unlock()
 		if u, ok := cache[hash]; ok && time.Since(u.lastModified) < time.Second*5 {
 			if name != "" {
-				//直接用桶名
+				// 直接用桶名
 				return map[string]UsageInfo{name: u.cache[name]}, nil
 			} else {
 				return u.cache, nil
 			}
 		}
 		tenantObj := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: tenant, Namespace: ns}}
-		if err := cli.Get(context.Background(), client.ObjectKeyFromObject(tenantObj), tenantObj); err != nil {
+		if err := cli.Get(ctx, client.ObjectKeyFromObject(tenantObj), tenantObj); err != nil {
 			return nil, err
 		}
 		adminAK := tenantObj.Status.State.Staus[controller.StorageSetStatusKeyS3AccessKey]
@@ -73,7 +75,7 @@ func getUsageFactory() func(cli client.Client, region, tenant, name, ns string) 
 		if err != nil {
 			return nil, err
 		}
-		info, err := adminCli.DataUsageInfo(context.Background())
+		info, err := adminCli.DataUsageInfo(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -89,7 +91,7 @@ func getUsageFactory() func(cli client.Client, region, tenant, name, ns string) 
 		}
 		cache[hash] = cu
 		if name != "" {
-			//直接用桶名
+			// 直接用桶名
 			return map[string]UsageInfo{name: cu.cache[name]}, nil
 		}
 		return cu.cache, nil
@@ -97,7 +99,9 @@ func getUsageFactory() func(cli client.Client, region, tenant, name, ns string) 
 }
 
 // 获取数据集的使用量情况
-func (m *CoreService) ListStorageSetUsage(ctx context.Context, region, tenantName, kind, name string) (ssu UsageInfo, err error) {
+func (m *CoreService) ListStorageSetUsage(ctx context.Context,
+	region, tenantName, kind, name string,
+) (ssu UsageInfo, err error) {
 	ss := &StorageSet{
 		Region: region,
 		Tenant: tenantName,
@@ -111,7 +115,7 @@ func (m *CoreService) ListStorageSetUsage(ctx context.Context, region, tenantNam
 	if err != nil {
 		return
 	}
-	usg, err := getCacheUsageFactory(cli, region, tenantName, ss.ObjectName(), m.options.Namespace)
+	usg, err := getCacheUsageFactory(ctx, cli, region, tenantName, ss.ObjectName(), m.options.Namespace)
 	if err != nil {
 		return
 	}
@@ -129,7 +133,9 @@ type StorageSetObject struct {
 }
 
 // 列举数据集的对象列表
-func (m *CoreService) ListStorageSetObjects(ctx context.Context, region, tenantName, kind, bucket, prefix string, readonly bool) (sos []StorageSetObject, e error) {
+func (m *CoreService) ListStorageSetObjects(ctx context.Context,
+	region, tenantName, kind, bucket, prefix string, readonly bool,
+) (sos []StorageSetObject, e error) {
 	s3Cli, bucketName, err := m.generateS3Client(ctx, region, tenantName, kind, bucket, readonly)
 	if err != nil {
 		return
@@ -148,7 +154,11 @@ func (m *CoreService) ListStorageSetObjects(ctx context.Context, region, tenantN
 }
 
 // 预览数据集的对象
-func (m *CoreService) PreviewStorageSetObject(ctx context.Context, region, tenantName, kind, bucket, object string, readonly bool) ([]byte, error) {
+const PreviewStorageSetObjectMaxSize = 1024 * 1024 * 10 // 10MB
+
+func (m *CoreService) PreviewStorageSetObject(ctx context.Context,
+	region, tenantName, kind, bucket, object string, readonly bool,
+) (io.ReadCloser, error) {
 	s3Cli, bucketName, err := m.generateS3Client(ctx, region, tenantName, kind, bucket, readonly)
 	if err != nil {
 		return nil, err
@@ -157,13 +167,14 @@ func (m *CoreService) PreviewStorageSetObject(ctx context.Context, region, tenan
 	if err != nil {
 		return nil, err
 	}
-	defer reader.Close()
-	return io.ReadAll(reader)
-	//return s3Cli.GetObject(ctx, bucketName, object, minio.GetObjectOptions{})
+	return reader, nil
 }
 
 // 下载对象
-func (m *CoreService) DownloadStorageSetObject(ctx context.Context, region, tenantName, kind, bucket, object string, readonly bool, w http.ResponseWriter) error {
+// nolint: funlen
+func (m *CoreService) DownloadStorageSetObject(ctx context.Context,
+	region, tenantName, kind, bucket, object string, readonly bool, w http.ResponseWriter,
+) error {
 	s3Cli, bucketName, err := m.generateS3Client(ctx, region, tenantName, kind, bucket, readonly)
 	if err != nil {
 		return err
@@ -171,7 +182,7 @@ func (m *CoreService) DownloadStorageSetObject(ctx context.Context, region, tena
 
 	isFolder := strings.HasSuffix(object, "/")
 	if isFolder {
-		//目录
+		// 目录
 		objects, err := listBucketObjects(s3Cli, listObjectsOpts{
 			ctx:        ctx,
 			prefix:     object,
@@ -210,7 +221,6 @@ func (m *CoreService) DownloadStorageSetObject(ctx context.Context, region, tena
 					return
 				}
 			}
-
 		}()
 		defer resp.Close()
 		w.Header().Set("Content-Type", "application/zip")
@@ -230,7 +240,6 @@ func (m *CoreService) DownloadStorageSetObject(ctx context.Context, region, tena
 	w.Header().Set("Content-Disposition", "attachment; filename="+filepath.Base(object))
 	_, err = io.Copy(w, reader)
 	return err
-
 }
 
 type listObjectsOpts struct {
@@ -247,6 +256,7 @@ type bucketObject struct {
 }
 
 func listBucketObjects(cli *minio.Client, listOpts listObjectsOpts) ([]*bucketObject, error) {
+	// nolint: prealloc
 	var objs []*bucketObject
 	opts := minio.ListObjectsOptions{
 		Prefix:    listOpts.prefix,
@@ -267,7 +277,9 @@ func listBucketObjects(cli *minio.Client, listOpts listObjectsOpts) ([]*bucketOb
 }
 
 // 上传对象到数据集
-func (m *CoreService) UploadStorageSetObject(ctx context.Context, region, tenantName, kind, bucket string, req *http.Request) error {
+func (m *CoreService) UploadStorageSetObject(ctx context.Context,
+	region, tenantName, kind, bucket string, req *http.Request,
+) error {
 	s3Cli, bucketName, err := m.generateS3Client(ctx, region, tenantName, kind, bucket, false)
 	if err != nil {
 		return err
@@ -298,7 +310,6 @@ func (m *CoreService) UploadStorageSetObject(ctx context.Context, region, tenant
 	}
 
 	return nil
-
 }
 
 type DeleteStorageSetObjects struct {
@@ -308,7 +319,9 @@ type DeleteStorageSetObjects struct {
 }
 
 // 删除对象
-func (m *CoreService) DeleteStorageSetObject(ctx context.Context, region, tenantName, kind, bucket string, objects []DeleteStorageSetObjects) error {
+func (m *CoreService) DeleteStorageSetObject(ctx context.Context,
+	region, tenantName, kind, bucket string, objects []DeleteStorageSetObjects,
+) error {
 	bucketName, ak, sk, endpoint, err := m.getS3Credentials(ctx, region, tenantName, kind, bucket, false)
 	if err != nil {
 		return err
@@ -336,7 +349,6 @@ func (m *CoreService) DeleteStorageSetObject(ctx context.Context, region, tenant
 		if err := deleteMultiObjects(ctx, s3Client, del.Path, del.Recursive); err != nil {
 			return err
 		}
-
 	}
 	return nil
 }
@@ -383,7 +395,9 @@ func deleteMultiObjects(ctx context.Context, client *mc.S3Client, path string, r
 	return nil
 }
 
-func (m *CoreService) generateS3Client(ctx context.Context, region, tenantName, kind, bucket string, readonly bool) (*minio.Client, string, error) {
+func (m *CoreService) generateS3Client(ctx context.Context,
+	region, tenantName, kind, bucket string, readonly bool,
+) (*minio.Client, string, error) {
 	bucketName, ak, sk, endpoint, err := m.getS3Credentials(ctx, region, tenantName, kind, bucket, readonly)
 	if err != nil {
 		return nil, "", err
@@ -395,7 +409,9 @@ func (m *CoreService) generateS3Client(ctx context.Context, region, tenantName, 
 	return s3Cli, bucketName, nil
 }
 
-func (m *CoreService) getS3Credentials(ctx context.Context, region, tenantName, kind, bucket string, readonly bool) (string, string, string, string, error) {
+func (m *CoreService) getS3Credentials(ctx context.Context,
+	region, tenantName, kind, bucket string, readonly bool,
+) (string, string, string, string, error) {
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return "", "", "", "", err
@@ -440,6 +456,7 @@ func getClientHash(a, b, c string) uint32 {
 	confSum := confHash.Sum32()
 	return confSum
 }
+
 func newS3Factory() func(ak, sk, endpoint string) (*minio.Client, error) {
 	clientCache := make(map[uint32]*minio.Client)
 	mutex := &sync.Mutex{}
@@ -463,7 +480,6 @@ func newS3Factory() func(ak, sk, endpoint string) (*minio.Client, error) {
 			found bool
 		)
 		if api, found = clientCache[hash]; !found {
-
 			var transport http.RoundTripper = getHTTPTransport()
 			creds := credentials.NewStaticV4(ak, sk, "")
 			var e error
@@ -503,8 +519,9 @@ func getHTTPTransport() *http.Transport {
 		DisableCompression: true,
 	}
 }
+
 func getObjectUrl(endpoint, bucket, prefix string) string {
-	var pathJoinFinalSlash = func(elem ...string) string {
+	pathJoinFinalSlash := func(elem ...string) string {
 		if len(elem) > 0 {
 			if strings.HasSuffix(elem[len(elem)-1], "/") {
 				return path.Join(elem...) + "/"

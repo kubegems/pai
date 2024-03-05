@@ -37,7 +37,7 @@ func SetCreatorFromContext(ctx context.Context, into any) {
 			return
 		}
 	}
-	if setter, ok := into.(interface{ SetCreator(string) }); ok {
+	if setter, ok := into.(interface{ SetCreator(name string) }); ok {
 		setter.SetCreator(api.UsernameFromContext(ctx))
 	}
 }

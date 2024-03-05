@@ -196,6 +196,7 @@ func (a *API) routesPublicStoragesets() *route.Group {
 		)
 }
 
+// nolint: funlen
 func (a *API) routesStoragesets() *route.Group {
 	return route.NewGroup("/{kind}").Tag("Tenant Storageset").
 		Parameters(
@@ -255,7 +256,6 @@ func (a *API) routesStoragesets() *route.Group {
 				To(a.DeleteStorageSetObject).
 				Parameters(
 					route.QueryParameter("readonly", "operation permission").In(true, false),
-					//route.BodyParameter("deletes", []service.DeleteStorageSetObjects{}),
 					route.QueryParameter("path", "object path"),
 					route.QueryParameter("recursive", "recursive delete").In(true, false),
 				),
