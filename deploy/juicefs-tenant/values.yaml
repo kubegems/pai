@@ -90,7 +90,7 @@ gateway:
   image:
     repository: kubegems/juicefs-gateway
     pullPolicy: Always
-    tag: v0.0.2
+    tag: v0.0.3
   replicas: 1
   username: root
   password: password
