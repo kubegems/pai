@@ -355,7 +355,7 @@ func (r *VolcanoJobProvider) toVolcannoJob(ctx context.Context, vjob *batchv1alp
 	return nil
 }
 
-func (r *VolcanoJobProvider) applyPlugins(ctx context.Context, vjob *batchv1alpha1.Job, job *paiv1beta1.Job) error {
+func (r *VolcanoJobProvider) applyPlugins(_ context.Context, vjob *batchv1alpha1.Job, job *paiv1beta1.Job) error {
 	plugins := vjob.Spec.Plugins
 	if plugins == nil {
 		plugins = make(map[string][]string)
@@ -383,6 +383,7 @@ func (r *VolcanoJobProvider) applyPlugins(ctx context.Context, vjob *batchv1alph
 			"--worker", vjob.Spec.Tasks[1].Name,
 		}
 	}
+	vjob.Spec.Plugins = plugins
 	return nil
 }
 
