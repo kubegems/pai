@@ -371,13 +371,20 @@ func (r *VolcanoJobProvider) applyPlugins(_ context.Context, vjob *batchv1alpha1
 			"--disable-network-policy",
 		}
 	}
-	// multi-role job
-	if len(vjob.Spec.Tasks) > 1 {
-		// enable ssh and mpi plugin on multi-role job
+	total_replicas := 0
+	for _, role := range job.Spec.Roles {
+		total_replicas += int(role.Replicas)
+	}
+	// multi-replica job
+	if total_replicas > 1 || len(vjob.Spec.Tasks) > 1 {
 		plugins["ssh"] = []string{
 			// "--ssh-private-key=", // x509 encode private key string
 			// "--ssh-public-key=",  // x509 encode public key string
 		}
+	}
+	// multi-role job
+	if len(vjob.Spec.Tasks) > 1 {
+		// enable ssh and mpi plugin on multi-role job
 		plugins["mpi"] = []string{
 			"--master", vjob.Spec.Tasks[0].Name,
 			"--worker", vjob.Spec.Tasks[1].Name,
