@@ -59,7 +59,6 @@ spec:
           args:
             - gateway
             - juicefs
-            - --console-address=:{{ .Values.gateway.ports.console }}
             - --address=:{{ .Values.gateway.ports.http }}
             - --metrics=:{{ .Values.gateway.ports.metrics }}
             {{- if .Values.gateway.extraArgs }}
@@ -67,6 +66,8 @@ spec:
             {{- end }}
             - $(METAURL)
           env:
+            - name: MINIO_BROWSER
+              value: "false"
             - name: METAURL
               valueFrom:
                 secretKeyRef:
@@ -87,8 +88,6 @@ spec:
               containerPort: {{ .Values.gateway.ports.http }}
             - name: metrics
               containerPort: {{ .Values.gateway.ports.metrics }}
-            - name: console
-              containerPort: {{ .Values.gateway.ports.console }}
           {{- if .Values.gateway.resources }}
           resources:
             {{- toYaml .Values.gateway.resources | nindent 12 }}
@@ -126,9 +125,6 @@ spec:
     - name: metrics
       port: {{ .Values.gateway.ports.metrics }}
       targetPort: metrics
-    - name: console
-      port: {{ .Values.gateway.ports.console }}
-      targetPort: console
   selector:
     {{- include "juicefs-tenant.labels" . | nindent 4 }}
     app.kubernetes.io/component: gateway

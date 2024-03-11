@@ -101,7 +101,6 @@ gateway:
     type: ClusterIP
   ports:
     http: 9000
-    console: 9001
     metrics: 9567
   # resources:
   #   limits:
