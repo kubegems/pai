@@ -55,26 +55,33 @@ type IngressNetworkProvider struct {
 	Client  client.Client
 }
 
-func (p *IngressNetworkProvider) SyncJobNetwork(ctx context.Context, job *paiv1beta1.Job) error {
+func (p *IngressNetworkProvider) SyncJobNetwork(
+	ctx context.Context, job *paiv1beta1.Job,
+) (*NetworkProviderStatus, error) {
 	return p.applySvcIngress(ctx, job)
 }
 
 func (p *IngressNetworkProvider) RemoveJobNetwork(ctx context.Context, job *paiv1beta1.Job) error {
+	if err := p.removeSvcIngress(ctx, job); err != nil {
+		return err
+	}
 	return nil
 }
 
 var defaultPathType = networkingv1.PathTypeImplementationSpecific
 
 // nolint: funlen,gocognit
-func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1beta1.Job) error {
+func (p *IngressNetworkProvider) applySvcIngress(
+	ctx context.Context, job *paiv1beta1.Job,
+) (*NetworkProviderStatus, error) {
 	baseoptions := GetBaseIngressSetting(p.Options)
 
+	rolePorts := map[string][]paiv1beta1.JobRolPortStatus{}
 	for _, role := range job.Spec.Roles {
 		if len(role.Ports) == 0 {
 			continue
 		}
-
-		roleitemname := job.Name + "-" + role.Name
+		roleitemname := p.roleItemName(*job, role)
 		svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: roleitemname, Namespace: job.Namespace}}
 		_, err := controllerutil.CreateOrUpdate(ctx, p.Client, svc, func() error {
 			pai.MergeLabelsAnnotations(svc, job.Labels, job.Annotations)
@@ -104,7 +111,7 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 			return nil
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		// ingress
 		ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: roleitemname, Namespace: job.Namespace}}
@@ -163,9 +170,28 @@ func (p *IngressNetworkProvider) applySvcIngress(ctx context.Context, job *paiv1
 				ingress.Spec.TLS[0].SecretName = baseoptions.TLSSecretName
 				ingress.Spec.TLS[0].Hosts = hosts
 			}
-			GetOrCreateRoleStatus(job, role.Name).Ports = portsStatus
+			rolePorts[role.Name] = portsStatus
 			return nil
 		}); err != nil {
+			return nil, err
+		}
+	}
+	return &NetworkProviderStatus{RolePorts: rolePorts}, nil
+}
+
+func (p *IngressNetworkProvider) roleItemName(job paiv1beta1.Job, role paiv1beta1.JobRole) string {
+	return job.Name + "-" + role.Name
+}
+
+func (p *IngressNetworkProvider) removeSvcIngress(ctx context.Context, job *paiv1beta1.Job) error {
+	for _, role := range job.Spec.Roles {
+		roleitemname := p.roleItemName(*job, role)
+		ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: roleitemname, Namespace: job.Namespace}}
+		if err := client.IgnoreNotFound(p.Client.Delete(ctx, ingress)); err != nil {
+			return err
+		}
+		svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: roleitemname, Namespace: job.Namespace}}
+		if err := client.IgnoreNotFound(p.Client.Delete(ctx, svc)); err != nil {
 			return err
 		}
 	}

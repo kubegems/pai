@@ -19,6 +19,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/workqueue"
@@ -71,7 +72,7 @@ func (r *JobReconciler) StartedEventHandler() handler.EventHandler {
 				return
 			}
 			ctx := context.Background()
-			if !r.isPodStarted(ctx, *pod) {
+			if !isPodStarted(ctx, *pod) {
 				return
 			}
 
@@ -97,7 +98,7 @@ func (r *JobReconciler) StartedEventHandler() handler.EventHandler {
 	}
 }
 
-func (r *JobReconciler) isPodStarted(_ context.Context, pod corev1.Pod) bool {
+func isPodStarted(_ context.Context, pod corev1.Pod) bool {
 	// once pod start running, add job to ttl check list
 	for _, status := range pod.Status.ContainerStatuses {
 		if status.State.Running != nil {
@@ -107,16 +108,24 @@ func (r *JobReconciler) isPodStarted(_ context.Context, pod corev1.Pod) bool {
 	return false
 }
 
-func (r *JobReconciler) checkTTL(ctx context.Context, job *paiv1beta1.Job) error {
-	if job.Spec.Paused || isFinalPhase(job.Status.State.Phase) {
+func (r *JobReconciler) checkTTL(ctx context.Context, job *paiv1beta1.Job, jobstatus *JobProviderStatus) error {
+	if job.Spec.TTL == nil || job.Spec.TTL.Duration == 0 || jobstatus.StartTimestamp == nil {
 		return nil
 	}
-	if continu, err := r.CheckOverdue(ctx, job); err != nil || continu {
+	runtime := time.Since(jobstatus.StartTimestamp.Time)
+	if runtime < job.Spec.TTL.Duration {
+		return nil
+	}
+	// is reached ttl
+	log := logr.FromContextOrDiscard(ctx)
+	log.Info("job is overdue", "job", job.Name, "namespace",
+		job.Namespace, "ttl", job.Spec.TTL.Duration, "runtime", runtime)
+	if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
 		return err
 	}
-	if hasStart, err := r.CheckJobStart(ctx, job); err != nil || hasStart {
-		return err
-	}
+	job.Status.State.Phase = paiv1beta1.JonPhaseOverdue
+	job.Status.State.Reason = "Reach time to live"
+	job.Status.State.FinishTimestamp = &metav1.Time{Time: time.Now()}
 	return nil
 }
 
@@ -132,7 +141,7 @@ func (r *JobReconciler) CheckJobStart(ctx context.Context, job *paiv1beta1.Job) 
 		return false, err
 	}
 	for _, pod := range pods.Items {
-		if r.isPodStarted(ctx, pod) {
+		if isPodStarted(ctx, pod) {
 			job.Status.State.RunningTimestamp = &metav1.Time{Time: time.Now()}
 			return true, nil
 		}
