@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"golang.org/x/exp/slices"
+	"kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/apis/pai"
 	"kubegems.io/pai/pkg/controller"
@@ -157,16 +158,7 @@ func NewService(s storage.Storage, options *Options) *CoreService {
 	}
 }
 
-var usernamectxkey struct{}
-
-func UsernameFromContext(ctx context.Context) string {
-	username, _ := ctx.Value(usernamectxkey).(string)
-	return username
-}
-
-func NewUsernameContext(ctx context.Context, username string) context.Context {
-	return context.WithValue(ctx, usernamectxkey, username)
-}
+var UsernameFromContext = api.UsernameFromContext
 
 func CondEqual(key string, value any) storage.Condition {
 	return storage.Condition{Key: key, Op: storage.ConditionOperatorEqual, Value: value}

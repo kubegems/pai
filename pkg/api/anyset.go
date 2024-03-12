@@ -45,7 +45,7 @@ func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request) {
 	region, fullname := request.Path(req, "region", ""), request.Path(req, "name", "")
 	_, _ = region, fullname
 	ss := &service.StorageSet{FullName: fullname}
-	if err := a.service.GetStorageSet(req.Context(), ss); err != nil {
+	if err := a.service.GetStorageSet(req.Context(), ss, service.GetStorageSetOptions{}); err != nil {
 		response.Error(resp, err)
 		return
 	}
@@ -78,6 +78,7 @@ func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request, tenant
 			ExcludeSources: excludeSources,
 			Source:         source,
 			Tenant:         tenant,
+			WithStatistics: tenant != "", // show usage info for tenant
 		})
 	if err != nil {
 		response.Error(resp, err)
@@ -112,7 +113,7 @@ func (a *API) ApplyStorageSet(resp http.ResponseWriter, req *http.Request) {
 
 func (a *API) GetStorageSet(resp http.ResponseWriter, req *http.Request) {
 	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) error {
-		if err := a.service.GetStorageSet(ctx, ss); err != nil {
+		if err := a.service.GetStorageSet(ctx, ss, service.GetStorageSetOptions{WithS3Credential: true}); err != nil {
 			return err
 		}
 		response.OK(resp, ss)
