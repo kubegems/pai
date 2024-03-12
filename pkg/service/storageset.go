@@ -100,6 +100,16 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 	pai.MergeLabelsAnnotations(paiss, addlabels, nil)
 }
 
+func (s *StorageSet) FromWithOptions(paiss *paiv1beta1.StorageSet, withCridential bool) {
+	s.From(paiss)
+	if withCridential {
+		s.Status.ReadOnlyUserName = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyReadOnlyAccessKey)
+		s.Status.ReadOnlyPassword = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyReadOnlySecretKey)
+		s.Status.ReadWriteUserName = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyReadWriteAccessKey)
+		s.Status.ReadWritePassword = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyReadWriteSecretKey)
+	}
+}
+
 func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 	// name from original name
 	s.Base.From(paiss)
@@ -119,10 +129,6 @@ func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 	s.Downloaders = parseStorageSetDownloaders(paiss, s)
 
 	s.FullName = paiss.Name
-	s.Status.ReadOnlyUserName = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyReadOnlyAccessKey)
-	s.Status.ReadOnlyPassword = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyReadOnlySecretKey)
-	s.Status.ReadWriteUserName = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyReadWriteAccessKey)
-	s.Status.ReadWritePassword = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyReadWriteSecretKey)
 	s.Status.Bucket = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Bucket)
 	s.Status.Host = getMapString(paiss.Status.State.Status, controller.StorageSetStatusKeyS3Endpoint)
 }
@@ -153,8 +159,14 @@ type ListOptions struct {
 	Shared         bool
 	ExcludeSources []string
 	Source         string
+
+	// contains s3 credential in the storage set list
+	WithS3Credential bool
+	// contains statistics in the storage set list
+	WithStatistics bool
 }
 
+// nolint: funlen
 func (m *CoreService) ListStorageSet(
 	ctx context.Context, region string, kind StorageSetKind, options ListOptions,
 ) ([]StorageSet, error) {
@@ -195,9 +207,8 @@ func (m *CoreService) ListStorageSet(
 		client.MatchingLabelsSelector{Selector: selector}); err != nil {
 		return nil, err
 	}
-
 	var statistics map[string]UsageInfo
-	if options.Tenant != "" {
+	if options.WithStatistics {
 		tenantStatistics, err := getCacheUsageFactory(ctx, cli, region, options.Tenant, "", m.options.Namespace)
 		if err != nil {
 			// ignore statistics error
@@ -206,11 +217,10 @@ func (m *CoreService) ListStorageSet(
 			statistics = tenantStatistics
 		}
 	}
-
 	list := []StorageSet{}
 	for _, ss := range sslist.Items {
 		s := StorageSet{Region: region, Tenant: options.Tenant}
-		s.From(&ss)
+		s.FromWithOptions(&ss, options.WithS3Credential)
 		if statistics != nil {
 			s.Status.Size = statistics[ss.Name].Size
 			s.Status.ObjectsCount = statistics[ss.Name].ObjectsCount
@@ -234,7 +244,11 @@ func addToSelector(selector labels.Selector, kvs map[string]string) (labels.Sele
 	return selector, nil
 }
 
-func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet) error {
+type GetStorageSetOptions struct {
+	WithS3Credential bool
+}
+
+func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet, options GetStorageSetOptions) error {
 	if err := staticCheckStorageSet(ss); err != nil {
 		return err
 	}
@@ -251,7 +265,11 @@ func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet) error {
 	if err := cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset); err != nil {
 		return err
 	}
-	ss.From(storageset)
+	ss.FromWithOptions(storageset, options.WithS3Credential)
+	// remove rw aksk when current user is not the creator
+	if currentUser := UsernameFromContext(ctx); currentUser != ss.Creator {
+		ss.Status.ReadWriteUserName, ss.Status.ReadWritePassword = "", ""
+	}
 	return nil
 }
 

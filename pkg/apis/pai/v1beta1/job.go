@@ -24,6 +24,7 @@ import (
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:scope=Namespaced
 // +kubebuilder:subresource:status
+// +kubebuilder:subresource:scale:specpath=.spec.replicas,statuspath=.status.replicas,selectorpath=.status.selector
 // +kubebuilder:printcolumn:name="Phase",type="string",JSONPath=".status.state.phase",description="Job phase"
 type Job struct {
 	metav1.TypeMeta   `json:",inline"`
@@ -34,6 +35,9 @@ type Job struct {
 }
 
 type JobSpec struct {
+	// replicas is the number of desired replicas of the last role if it is specified.
+	// the design proposal is to support HPA on the last role.
+	Replicas              *int32               `json:"replicas,omitempty"`
 	Paused                bool                 `json:"paused,omitempty"`
 	TTL                   *metav1.Duration     `json:"ttl,omitempty"` // max time to live
 	PriorityName          string               `json:"priorityName,omitempty"`
@@ -102,6 +106,8 @@ type StorageSetMount struct {
 }
 
 type JobStatus struct {
+	Replicas           int32                `json:"replicas,omitempty"`
+	Selector           string               `json:"selector,omitempty"` // scale subresource selector
 	Conditions         []JobStatusCondition `json:"conditions,omitempty"`
 	Roles              []JobRoleStatus      `json:"roles,omitempty"`
 	State              JobStatusState       `json:"state,omitempty"`
@@ -139,6 +145,7 @@ const (
 	JobPhaseFailed    JobPhase = "Failed"
 	JobPhaseCompleted JobPhase = "Completed"
 	JonPhaseOverdue   JobPhase = "Overdue" // job is not finished in ttl.
+	JobPhaseUnknown   JobPhase = "Unknown"
 )
 
 type JobStatusState struct {
@@ -150,10 +157,17 @@ type JobStatusState struct {
 	Reason             string       `json:"reason,omitempty"`
 }
 
+type ReplicasStatus struct {
+	Desired int32 `json:"desired,omitempty"`
+	Current int32 `json:"current,omitempty"`
+	Running int32 `json:"running,omitempty"`
+}
+
 type JobRoleStatus struct {
 	Name      string                      `json:"name,omitempty"`
 	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
 	Ports     []JobRolPortStatus          `json:"ports,omitempty"`
+	Replicas  ReplicasStatus              `json:"replicas,omitempty"`
 }
 
 type JobRolPortStatus struct {

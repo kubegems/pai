@@ -24,6 +24,7 @@ import (
 	"github.com/containers/image/v5/docker/reference"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -37,7 +38,9 @@ import (
 )
 
 const (
-	JobFinalizer = "job.finalizers.pai.kubegems.io"
+	JobFinalizer        = "job.finalizers.pai.kubegems.io"
+	DefaultHistoryLimit = 10
+	LabelValueTrue      = "true"
 )
 
 func JobRolePodLabel(job *paiv1beta1.Job, role paiv1beta1.JobRole) map[string]string {
@@ -65,7 +68,7 @@ func (r *JobReconciler) SetupController(_ context.Context, mgr ctrl.Manager) err
 			&handler.EnqueueRequestForOwner{OwnerType: &batchv1alpha1.Job{}, IsController: true},
 			builder.WithPredicates(r.volcanoPodGroupPhaseChanges())).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.Job](r, mgr,
+			NewBetterReconciler(r, mgr,
 				WithFinalizer(JobFinalizer),
 				WithReversionCheckPolicy(ReversionCheckPolicyNotLess),
 			),
@@ -77,75 +80,153 @@ func isFinalPhase(phase paiv1beta1.JobPhase) bool {
 		phase == paiv1beta1.JobPhaseCompleted ||
 		phase == paiv1beta1.JobPhaseFailed ||
 		phase == paiv1beta1.JobPhasePaused ||
-		phase == paiv1beta1.JonPhaseOverdue
+		phase == paiv1beta1.JonPhaseOverdue ||
+		phase == paiv1beta1.JobPhaseUnknown
 }
 
 func (r *JobReconciler) Sync(ctx context.Context, job *paiv1beta1.Job) error {
-	if err := r.checkPause(ctx, job); err != nil {
+	if job.Spec.Paused {
+		return r.pause(ctx, job)
+	}
+	// check exists job status
+	ok, jobstatus, err := r.JobProvider.CheckJob(ctx, job)
+	if err != nil {
 		return err
 	}
-	// is start
-	// nolint complexity
-	if !job.Spec.Paused && isFinalPhase(job.Status.State.Phase) {
-		// check sku limit
-		if err := r.checkSKULimit(ctx, job); err != nil {
-			job.Status.State.Phase = paiv1beta1.JobPhaseFailed
-			return fmt.Errorf("check sku limit: %w", err)
-		}
-		// job image pull secret
-		if err := r.syncJobPullSecret(ctx, job); err != nil {
-			return err
-		}
-		if err := r.recordHistory(ctx, job); err != nil {
-			return err
-		}
-		if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
-			return err
-		}
-		if err := r.JobProvider.SyncJob(ctx, job); err != nil {
-			return err
-		}
-		if err := r.NetworkProvider.SyncJobNetwork(ctx, job); err != nil {
-			return err
-		}
-		job.Status.Message = ""
-		job.Status.State = paiv1beta1.JobStatusState{
-			Phase:          paiv1beta1.JobPhasePending,
-			StartTimestamp: &metav1.Time{Time: time.Now()},
-		}
+	// create a new job
+	if !ok {
+		return r.start(ctx, job)
 	}
-	if err := r.checkTTL(ctx, job); err != nil {
+	// sync job and get status
+	if err := r.JobProvider.SyncJob(ctx, job); err != nil {
 		return err
 	}
-	if err := r.JobProvider.CheckJob(ctx, job); err != nil {
+	// job already reached a result
+	if jobstatus.FinishTimestamp != nil {
+		return r.finished(ctx, job, jobstatus)
+	}
+	// job is running
+	if err := r.checkTTL(ctx, job, jobstatus); err != nil {
 		return err
 	}
-	if job.Status.State.Reason != "" {
-		job.Status.Message = job.Status.State.Reason
-	}
-	if job.Status.State.FinishTimestamp != nil && !job.Spec.Paused {
-		if err := r.Client.Status().Update(ctx, job); err != nil {
-			return err
-		}
-		job.Spec.Paused = true
-		if err := r.Client.Update(ctx, job); err != nil {
-			return err
-		}
+	// update status
+	if err := r.jobStatus(ctx, job, jobstatus); err != nil {
+		return err
 	}
 	return nil
 }
 
-func (r *JobReconciler) checkPause(ctx context.Context, job *paiv1beta1.Job) error {
-	if job.Spec.Paused {
-		if !isFinalPhase(job.Status.State.Phase) {
-			job.Status.State.Phase = paiv1beta1.JobPhasePaused
-			job.Status.State.Reason = "Paused"
-			job.Status.State.FinishTimestamp = &metav1.Time{Time: time.Now()}
-			// remve job when initiative paused
-			if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
-				return err
-			}
+func (r *JobReconciler) jobStatus(_ context.Context, job *paiv1beta1.Job, jobstatus *JobProviderStatus) error {
+	// update status
+	job.Status.State.Phase = jobstatus.Phase
+	if job.Status.State.StartTimestamp == nil {
+		job.Status.State.StartTimestamp = jobstatus.StartTimestamp
+	}
+	job.Status.State.RunningTimestamp = jobstatus.RunningTimestamp
+	job.Status.State.FinishTimestamp = jobstatus.FinishTimestamp
+	job.Status.State.Reason = jobstatus.Message
+	job.Status.Message = jobstatus.Message
+	// update role status
+	updateRoleStatusFunc(job, func(role paiv1beta1.JobRole, stats *paiv1beta1.JobRoleStatus) {
+		newstatus := jobstatus.Roles[stats.Name]
+		stats.Resources = newstatus.Resources
+		stats.Replicas.Desired = newstatus.DesiredReplicas
+		stats.Replicas.Current = newstatus.CurrentReplicas
+		stats.Replicas.Running = newstatus.RunnigReplicas
+	})
+	// hpa fix replicas
+	lastRole := job.Spec.Roles[len(job.Status.Roles)-1]
+	job.Status.Replicas = jobstatus.Roles[lastRole.Name].CurrentReplicas
+	job.Status.Selector = labels.SelectorFromValidatedSet(JobRolePodLabel(job, lastRole)).String()
+	return nil
+}
+
+func (r *JobReconciler) networkStatus(_ context.Context, job *paiv1beta1.Job, status *NetworkProviderStatus) error {
+	updateRoleStatusFunc(job, func(role paiv1beta1.JobRole, stats *paiv1beta1.JobRoleStatus) {
+		stats.Ports = status.RolePorts[stats.Name]
+	})
+	return nil
+}
+
+func updateRoleStatusFunc(job *paiv1beta1.Job, fn func(role paiv1beta1.JobRole, stats *paiv1beta1.JobRoleStatus)) {
+	updatedRolesStatus := make([]paiv1beta1.JobRoleStatus, 0, len(job.Spec.Roles))
+	oldRolesStatus := make(map[string]paiv1beta1.JobRoleStatus, len(job.Status.Roles))
+	for _, role := range job.Status.Roles {
+		oldRolesStatus[role.Name] = role
+	}
+	for _, role := range job.Spec.Roles {
+		rolestatus, ok := oldRolesStatus[role.Name]
+		if !ok {
+			// init emmpty role status
+			rolestatus = paiv1beta1.JobRoleStatus{Name: role.Name}
 		}
+		// update role
+		fn(role, &rolestatus)
+		updatedRolesStatus = append(updatedRolesStatus, rolestatus)
+	}
+	job.Status.Roles = updatedRolesStatus
+}
+
+func (r *JobReconciler) pause(ctx context.Context, job *paiv1beta1.Job) error {
+	// ignore if job is already reached a final phase
+	if isFinalPhase(job.Status.State.Phase) {
+		return nil
+	}
+	job.Status.State.Phase = paiv1beta1.JobPhasePaused
+	job.Status.State.Reason = "Paused"
+	job.Status.State.FinishTimestamp = &metav1.Time{Time: time.Now()}
+	// remve job when initiative paused
+	if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (r *JobReconciler) finished(ctx context.Context, job *paiv1beta1.Job, jobstatus *JobProviderStatus) error {
+	job.Status.State.Phase = jobstatus.Phase
+	job.Status.State.FinishTimestamp = jobstatus.FinishTimestamp
+	job.Status.State.StartTimestamp = jobstatus.StartTimestamp
+	job.Status.Message = jobstatus.Message
+
+	// update status
+	if err := r.Client.Status().Update(ctx, job); err != nil {
+		return err
+	}
+	// set spec to paused
+	job.Spec.Paused = true
+	return r.Client.Update(ctx, job)
+}
+
+func (r *JobReconciler) start(ctx context.Context, job *paiv1beta1.Job) error {
+	// check sku limit
+	if err := r.checkSKULimit(ctx, job); err != nil {
+		job.Status.State.Phase = paiv1beta1.JobPhaseFailed
+		return fmt.Errorf("check sku limit: %w", err)
+	}
+	// job image pull secret
+	if err := r.syncJobPullSecret(ctx, job); err != nil {
+		return err
+	}
+	if err := r.recordHistory(ctx, job); err != nil {
+		return err
+	}
+	if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
+		return err
+	}
+	if err := r.JobProvider.SyncJob(ctx, job); err != nil {
+		return err
+	}
+	networkStatus, err := r.NetworkProvider.SyncJobNetwork(ctx, job)
+	if err != nil {
+		return err
+	}
+	job.Status.Message = ""
+	job.Status.State = paiv1beta1.JobStatusState{
+		Phase:          paiv1beta1.JobPhasePending,
+		StartTimestamp: &metav1.Time{Time: time.Now()},
+	}
+	if err := r.networkStatus(ctx, job, networkStatus); err != nil {
+		return err
 	}
 	return nil
 }
@@ -266,7 +347,7 @@ func (r *JobReconciler) checkSKULimit(ctx context.Context, job *paiv1beta1.Job) 
 			if sku == "" {
 				continue
 			}
-			inusesku[sku] = inusesku[sku] + 1
+			inusesku[sku] = inusesku[sku] + role.Replicas
 		}
 	}
 	for _, role := range job.Spec.Roles {
@@ -279,28 +360,4 @@ func (r *JobReconciler) checkSKULimit(ctx context.Context, job *paiv1beta1.Job) 
 		}
 	}
 	return nil
-}
-
-func GetOrCreateRoleStatus(job *paiv1beta1.Job, name string) *paiv1beta1.JobRoleStatus {
-	// remove role status when role not exists
-	existsRoleNames := make(map[string]struct{})
-	for _, role := range job.Spec.Roles {
-		existsRoleNames[role.Name] = struct{}{}
-	}
-	updated := make([]paiv1beta1.JobRoleStatus, 0, len(existsRoleNames))
-	for _, role := range job.Status.Roles {
-		_, ok := existsRoleNames[role.Name]
-		if ok {
-			updated = append(updated, role)
-		}
-	}
-	job.Status.Roles = updated
-	// return role
-	for i := range job.Status.Roles {
-		if job.Status.Roles[i].Name == name {
-			return &job.Status.Roles[i]
-		}
-	}
-	job.Status.Roles = append(job.Status.Roles, paiv1beta1.JobRoleStatus{Name: name})
-	return &job.Status.Roles[len(job.Status.Roles)-1]
 }

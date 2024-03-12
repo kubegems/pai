@@ -168,6 +168,12 @@ spec:
                 type: string
               queueName:
                 type: string
+              replicas:
+                description: replicas is the number of desired replicas of the last
+                  role if it is specified. the design proposal is to support HPA on
+                  the last role.
+                format: int32
+                type: integer
               roles:
                 items:
                   properties:
@@ -8690,6 +8696,9 @@ spec:
               observedGeneration:
                 format: int64
                 type: integer
+              replicas:
+                format: int32
+                type: integer
               roles:
                 items:
                   properties:
@@ -8716,6 +8725,18 @@ spec:
                             type: integer
                         type: object
                       type: array
+                    replicas:
+                      properties:
+                        current:
+                          format: int32
+                          type: integer
+                        desired:
+                          format: int32
+                          type: integer
+                        running:
+                          format: int32
+                          type: integer
+                      type: object
                     resources:
                       description: ResourceRequirements describes the compute resource
                         requirements.
@@ -8746,6 +8767,8 @@ spec:
                       type: object
                   type: object
                 type: array
+              selector:
+                type: string
               state:
                 properties:
                   finishTimestamp:
@@ -8770,4 +8793,8 @@ spec:
     served: true
     storage: true
     subresources:
+      scale:
+        labelSelectorPath: .status.selector
+        specReplicasPath: .spec.replicas
+        statusReplicasPath: .status.replicas
       status: {}

@@ -18,6 +18,8 @@ package controller
 import (
 	"context"
 
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 )
 
@@ -30,13 +32,35 @@ type StorageProvider interface {
 	SyncS3Info(ctx context.Context, ss *paiv1beta1.StorageSet) error
 }
 
+type NetworkProviderStatus struct {
+	Message   string
+	RolePorts map[string][]paiv1beta1.JobRolPortStatus
+}
+
 type NetworkProvider interface {
-	SyncJobNetwork(ctx context.Context, job *paiv1beta1.Job) error
+	SyncJobNetwork(ctx context.Context, job *paiv1beta1.Job) (*NetworkProviderStatus, error)
 	RemoveJobNetwork(ctx context.Context, job *paiv1beta1.Job) error
 }
 
+type JobProviderStatus struct {
+	FinishTimestamp  *metav1.Time
+	RunningTimestamp *metav1.Time
+	StartTimestamp   *metav1.Time
+	Phase            paiv1beta1.JobPhase
+	Message          string
+	Roles            map[string]JobProviderRoleStatus
+}
+
+type JobProviderRoleStatus struct {
+	Resources       corev1.ResourceRequirements
+	DesiredReplicas int32 // desired replicas
+	CurrentReplicas int32 // current replicas
+	RunnigReplicas  int32 // running replicas
+}
+
 type JobProvider interface {
+	// ExistsJob returns true if the job exists
+	CheckJob(ctx context.Context, job *paiv1beta1.Job) (bool, *JobProviderStatus, error)
 	SyncJob(ctx context.Context, job *paiv1beta1.Job) error
-	CheckJob(ctx context.Context, job *paiv1beta1.Job) error
 	RemoveJob(ctx context.Context, job *paiv1beta1.Job) error
 }

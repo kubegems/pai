@@ -261,6 +261,8 @@ controller:
 
     # @title 总存储容量
     capacity: 1024Gi
+  meta:
+    url: ""
 
   # @title 节点选择器
   # @hidden controller.enabled=false

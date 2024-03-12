@@ -36,8 +36,12 @@ app.kubernetes.io/instance: {{ include "juicefs-tenant.name" . }}
 {{- end -}}
 
 {{- define "juicefs-tenant.secret.metaurl" -}}
-{{- if .Values.s3.metaurl -}}
-    {{- .Values.s3.metaurl -}}
+{{- if .Values.meta.url -}}
+    {{- if and (contains "tikv" .Values.meta.url) (hasSuffix ":2379" .Values.meta.url) -}}
+        {{- printf "%s/%s" .Values.meta.url (include "juicefs-tenant.name" .) -}}
+    {{- else -}}
+        {{- .Values.meta.url -}}
+    {{- end -}}
 {{- else -}}
     {{- printf "%s-redis-headless:6379/0" .Release.Name -}}
 {{- end -}}

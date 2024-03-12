@@ -465,37 +465,23 @@ func newS3Factory() func(ak, sk, endpoint string) (*minio.Client, error) {
 		if err != nil {
 			return nil, err
 		}
-		useTLS := true
-		if target.Scheme == "http" {
-			useTLS = false
-		}
-		host := target.Host
-
-		hash := getClientHash(ak, sk, host)
+		hash := getClientHash(ak, sk, target.Host)
 		mutex.Lock()
 		defer mutex.Unlock()
-
-		var (
-			api   *minio.Client
-			found bool
-		)
-		if api, found = clientCache[hash]; !found {
-			var transport http.RoundTripper = getHTTPTransport()
-			creds := credentials.NewStaticV4(ak, sk, "")
-			var e error
-			api, e = minio.New(host, &minio.Options{
-				Creds:     creds,
-				Secure:    useTLS,
-				Transport: transport,
+		api, found := clientCache[hash]
+		if !found {
+			newapi, err := minio.New(target.Host, &minio.Options{
+				Creds:     credentials.NewStaticV4(ak, sk, ""),
+				Secure:    target.Scheme == "https",
+				Transport: getHTTPTransport(),
 			})
-
-			if e != nil {
+			if err != nil {
 				return nil, err
 			}
-			api.SetAppInfo("pai-s3", "0.0.1")
-			clientCache[hash] = api
+			newapi.SetAppInfo("pai-s3", "0.0.1")
+			clientCache[hash] = newapi
+			api = newapi
 		}
-
 		return api, nil
 	}
 }
