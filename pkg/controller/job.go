@@ -22,9 +22,11 @@ import (
 	"time"
 
 	"github.com/containers/image/v5/docker/reference"
+	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/utils/pointer"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -60,7 +62,7 @@ func (r *JobReconciler) SetupController(_ context.Context, mgr ctrl.Manager) err
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Job{}).
 		Watches(&source.Kind{Type: &corev1.Pod{}}, r.StartedEventHandler()).
-		Owns(&batchv1alpha1.Job{}, builder.WithPredicates(r.volcanoJobPhaseChanges())).
+		Owns(&batchv1alpha1.Job{}, builder.WithPredicates(r.volcanoJobChanges())).
 
 		// we enqueue the volcano job name/namespace when the podgroup phase changes
 		// it is just ok when pai job name is same as volcano job name
@@ -85,6 +87,12 @@ func isFinalPhase(phase paiv1beta1.JobPhase) bool {
 }
 
 func (r *JobReconciler) Sync(ctx context.Context, job *paiv1beta1.Job) error {
+	if updated, err := r.setReplicasAdjust(ctx, job); err != nil {
+		return err
+	} else if updated {
+		// update replicas and wait for next reconcile
+		return r.Client.Update(ctx, job)
+	}
 	if job.Spec.Paused {
 		return r.pause(ctx, job)
 	}
@@ -116,6 +124,23 @@ func (r *JobReconciler) Sync(ctx context.Context, job *paiv1beta1.Job) error {
 	return nil
 }
 
+func (r *JobReconciler) setReplicasAdjust(ctx context.Context, job *paiv1beta1.Job) (bool, error) {
+	hpaRole := getHPARole(job)
+	if job.Spec.Replicas == nil {
+		job.Spec.Replicas = pointer.Int32(int32(hpaRole.Replicas))
+		return true, nil
+	} else {
+		old, now := hpaRole.Replicas, int64(*job.Spec.Replicas)
+		if old != now {
+			logr.FromContextOrDiscard(ctx).Info("job replicas changed, update role replicas",
+				"old", old, "new", now, "role", hpaRole.Name)
+			hpaRole.Replicas = now
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (r *JobReconciler) jobStatus(_ context.Context, job *paiv1beta1.Job, jobstatus *JobProviderStatus) error {
 	// update status
 	job.Status.State.Phase = jobstatus.Phase
@@ -134,11 +159,18 @@ func (r *JobReconciler) jobStatus(_ context.Context, job *paiv1beta1.Job, jobsta
 		stats.Replicas.Current = newstatus.CurrentReplicas
 		stats.Replicas.Running = newstatus.RunnigReplicas
 	})
-	// hpa fix replicas
-	lastRole := job.Spec.Roles[len(job.Status.Roles)-1]
-	job.Status.Replicas = jobstatus.Roles[lastRole.Name].CurrentReplicas
-	job.Status.Selector = labels.SelectorFromValidatedSet(JobRolePodLabel(job, lastRole)).String()
+	// hpa replicas status
+	hpaRole := getHPARole(job)
+	job.Status.Replicas = jobstatus.Roles[hpaRole.Name].CurrentReplicas
+	job.Status.Selector = labels.SelectorFromValidatedSet(JobRolePodLabel(job, *hpaRole)).String()
 	return nil
+}
+
+func getHPARole(job *paiv1beta1.Job) *paiv1beta1.JobRole {
+	if len(job.Spec.Roles) == 0 {
+		return &paiv1beta1.JobRole{}
+	}
+	return &job.Spec.Roles[len(job.Spec.Roles)-1]
 }
 
 func (r *JobReconciler) networkStatus(_ context.Context, job *paiv1beta1.Job, status *NetworkProviderStatus) error {

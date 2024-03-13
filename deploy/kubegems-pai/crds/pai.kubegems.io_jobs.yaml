@@ -20,6 +20,10 @@ spec:
       jsonPath: .status.state.phase
       name: Phase
       type: string
+    - description: Job replicas
+      jsonPath: .status.replicas
+      name: Replicas
+      type: integer
     name: v1beta1
     schema:
       openAPIV3Schema:
