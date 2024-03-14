@@ -66,7 +66,7 @@ func (r *JobReconciler) volcanoPodGroupPhaseChanges() predicate.Predicate {
 	}
 }
 
-func (r *JobReconciler) volcanoJobPhaseChanges() predicate.Predicate {
+func (r *JobReconciler) volcanoJobChanges() predicate.Predicate {
 	return &predicate.Funcs{
 		UpdateFunc: func(ue event.UpdateEvent) bool {
 			newJob, ok := ue.ObjectNew.(*batchv1alpha1.Job)
@@ -77,10 +77,13 @@ func (r *JobReconciler) volcanoJobPhaseChanges() predicate.Predicate {
 			if !ok {
 				return false
 			}
-			if newJob.Status.State.Phase == oldJob.Status.State.Phase {
-				return false
+			if newJob.Status.State.Phase != oldJob.Status.State.Phase {
+				return true
 			}
-			return true
+			if !reflect.DeepEqual(newJob.Status.TaskStatusCount, oldJob.Status.TaskStatusCount) {
+				return true
+			}
+			return false
 		},
 	}
 }
@@ -261,16 +264,11 @@ func (r *VolcanoJobProvider) syncOnRuntime(ctx context.Context, job *paiv1beta1.
 	original := vjob.DeepCopy()
 	//  the field we need to update is only the replicas
 	for _, role := range job.Spec.Roles {
-		for _, task := range vjob.Spec.Tasks {
+		for i, task := range vjob.Spec.Tasks {
 			if task.Name == role.Name {
-				task.Replicas = int32(role.Replicas)
+				vjob.Spec.Tasks[i].Replicas = int32(role.Replicas)
 			}
 		}
-	}
-	// apply replicas for the last task (hpa may change this)
-	if job.Spec.Replicas != nil {
-		lastTask := &vjob.Spec.Tasks[len(vjob.Spec.Tasks)-1]
-		lastTask.Replicas = *job.Spec.Replicas
 	}
 	if reflect.DeepEqual(original, vjob) {
 		return nil
@@ -372,10 +370,6 @@ func (r *VolcanoJobProvider) toVolcannoJob(
 		tasks = append(tasks, task)
 	}
 	vjob.Spec.Tasks = tasks
-	// hpa replicas
-	if err := r.applyReplicas(ctx, vjob, job); err != nil {
-		return fmt.Errorf("invalid apply replicas: %w", err)
-	}
 	// plugins
 	if err := r.applyPlugins(ctx, vjob, job); err != nil {
 		return fmt.Errorf("invalid plugins: %w", err)
@@ -679,14 +673,6 @@ func (r *VolcanoJobProvider) applyPrivileged(
 			}
 			task.Template.Spec.Containers[i].SecurityContext.Privileged = pointer.Bool(true)
 		}
-	}
-	return nil
-}
-
-func (r *VolcanoJobProvider) applyReplicas(_ context.Context, vjob *batchv1alpha1.Job, job *paiv1beta1.Job) error {
-	// apply replicas for the last task
-	if job.Spec.Replicas != nil {
-		vjob.Spec.Tasks[len(vjob.Spec.Tasks)-1].Replicas = *job.Spec.Replicas
 	}
 	return nil
 }
