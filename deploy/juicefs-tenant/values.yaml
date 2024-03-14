@@ -46,7 +46,8 @@ redis:
 
 s3:
   endpoint: "https://example.com"
-  bucket: "bucket"
+  # keep empty to using per tenant auto generated bucket name
+  bucket: ""
   accessKey: ""
   secretKey: ""
   pathStyle: true

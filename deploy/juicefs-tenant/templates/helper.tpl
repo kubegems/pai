@@ -52,13 +52,25 @@ app.kubernetes.io/instance: {{ include "juicefs-tenant.name" . }}
 {{ .Values.s3.endpoint }}
 {{- else -}}
 {{- if .Values.s3.pathStyle -}}
-{{- printf "%s/%s" .Values.s3.endpoint .Values.s3.bucket  -}}
+{{- printf "%s/%s" .Values.s3.endpoint (include "juicefs-tenant.bucket" .)  -}}
 {{- else -}}
 {{- $url := urlParse .Values.s3.endpoint -}}
-{{- $_ := set $url "host" (printf "%s.%s" .Values.s3.bucket $url.host)  -}}
+{{- $_ := set $url "host" (printf "%s.%s" (include "juicefs-tenant.bucket" .) $url.host)  -}}
 {{- urlJoin $url  -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
+
+{{- define "juicefs-tenant.bucket" -}}
+{{- if .Values.s3.bucket -}}
+{{ .Values.s3.bucket }}
+{{- else -}}
+{{- include "juicefs-tenant.canonical" . -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "juicefs-tenant.canonical" -}}
+{{ printf "pai-%s" ( .Release.Name | replace "_" "-" | trimAll " " | lower) }}
 {{- end -}}
 
 {{- define "juicefs-tenant.node-selector" -}}

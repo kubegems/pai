@@ -261,6 +261,11 @@ controller:
 
     # @title 总存储容量
     capacity: 1024Gi
+
+    # if empty,juicefs multi tenants use different buckets(pai-{tenant-name})
+    # if set,juicefs multi tenants use this bucket(but different directories)
+    bucket: ""
+
   meta:
     url: ""
 

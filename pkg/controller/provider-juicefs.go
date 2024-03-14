@@ -335,15 +335,6 @@ func (m *StorageApplyer) removeStorageSetIngress(ctx context.Context, ssname str
 	return client.IgnoreNotFound(m.client.Delete(ctx, ingress))
 }
 
-// bucket name must be:
-// 1. lowercase letters, numbers, dots(.) and hyphens(-)
-// 2. length between 3 and 63
-func TenantBucketName(tenant string) string {
-	tenant = strings.Replace(tenant, "_", "-", -1)
-	tenant = strings.TrimSpace(tenant)
-	return strings.ToLower("pai-" + tenant)
-}
-
 func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1.Tenant) (*S3Meta, error) {
 	tenantname := paitenant.Name
 	ak, sk := randS3AccessKey(), randS3SecretKey()
@@ -363,7 +354,6 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 		if tenantplugin.Spec.Values.Object == nil {
 			tenantplugin.Spec.Values.Object = map[string]any{}
 		}
-		setPathIfEmpty(tenantplugin.Spec.Values.Object, TenantBucketName(tenantname), "s3", "bucket")
 		// Options for `juicefs format` or `juicefs auth` command, connected by `,`, such as `block-size=4096,capacity=10`.
 		// Refer to ["Community Edition document"](https://juicefs.com/docs/community/command_reference#format) or
 		// ["Cloud Service document"](https://juicefs.com/docs/cloud/reference/commands_reference#auth) for more information.
