@@ -1,0 +1,24 @@
+{{- if and .Values.controller.enabled .Values.controller.keda.enabled -}}
+
+apiVersion: plugins.kubegems.io/v1beta1
+kind: Plugin
+metadata:
+  name: keda
+  namespace: keda
+spec:
+  kind: helm
+  url: https://kedacore.github.io/charts
+  version: {{ .Values.controller.keda.version }}
+  values: {{ .Values.controller.keda.values | toYaml | nindent 4 }}
+    image:
+      keda:
+        # repository: ghcr.io/kedacore/keda
+        {{ include "common.images.repository" ( dict "registry" "ghcr.io" "repository" "kedacore/keda" "context" .) }}
+      metricsApiServer:
+        # repository: ghcr.io/kedacore/keda-metrics-apiserver
+        {{ include "common.images.repository" ( dict "registry" "ghcr.io" "repository" "kedacore/keda-metrics-apiserver" "context" .) }}
+      webhooks:
+        # repository: ghcr.io/kedacore/keda-admission-webhooks
+        {{ include "common.images.repository" ( dict "registry" "ghcr.io" "repository" "kedacore/keda-admission-webhooks" "context" .) }}
+     
+{{- end -}}

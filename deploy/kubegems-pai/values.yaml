@@ -285,3 +285,17 @@ controller:
     vgpu:
       enabled: false
       deviceSplitCount: 10
+  keda:
+    enabled: true
+    version: 2.13.2
+    values:
+      webhooks:
+        enabled: false
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: Exists
