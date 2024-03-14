@@ -248,7 +248,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			reqCmd += (i + " ")
 		}
 		// base image is anaconda/anaconda3
-		c.Command = []string{"/bin/sh", "-c"}
+		c.Command = []string{"/bin/bash", "-c"}
 		pythonVersion := fmt.Sprintf("python=%s", tryKeys(downloader.Config, "version", "versions"))
 		cmdLine := fmt.Sprintf(`conda create --prefix=%s --yes python=%s %s`,
 			workDir, pythonVersion, reqCmd)
@@ -260,6 +260,31 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 
 		c.Args = []string{cmdLine}
 	case paiv1beta1.StorageDownloaderKindCopyData: //copy data job
+
+		srcAccessKey := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyReadWriteAccessKey)
+		srcSecretKey := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyReadWriteSecretKey)
+		srcEndpoint := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyS3Endpoint)
+		srcBucket := storageSet.Name
+		srcAlias, err := generateCopyObjectAlias(srcAccessKey, srcSecretKey, srcEndpoint)
+		if err != nil {
+			return err
+		}
+		//TODO - 暂时不支持virtual host style方式，后续完善
+		destAccessKey := tryKeys(downloader.Config, "accessKey")
+		destSecretKey := tryKeys(downloader.Config, "secretKey")
+		destEndpoint := tryKeys(downloader.Config, "endpoint")
+		destBucket := tryKeys(downloader.Config, "bucket")
+		destAlias, err := generateCopyObjectAlias(destAccessKey, destSecretKey, destEndpoint)
+		if err != nil {
+			return err
+		}
+		c.Env = append(c.Env, []corev1.EnvVar{
+			{Name: "MC_ALIAS_SRC", Value: srcAlias},
+			{Name: "MC_ALIAS_TGT", Value: destAlias},
+		}...)
+		c.Command = []string{"/bin/sh", "-c"}
+		c.Args = []string{fmt.Sprintf(`mc mirror  pai-src/%s pai-tgt/%s`, srcBucket, destBucket)}
+
 	case paiv1beta1.StorageDownloaderKindModelPub: //model publish job
 
 	}
@@ -282,6 +307,17 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 	state.Name, state.Kind, state.Config = downloader.Name, downloader.Kind, downloader.Config
 	state.StartTimestamp, state.CompletionTimestamp = &metav1.Time{Time: time.Now()}, nil
 	return nil
+}
+
+// 配合mc的feature/mirror镜像
+// https://minio:minio1#23@localhost:9000
+func generateCopyObjectAlias(ak, sk, endpoint string) (string, error) {
+	u, e := url.Parse(endpoint)
+	if e != nil {
+		return "", e
+	}
+	return fmt.Sprintf("%s://%s:%s@%s", u.Scheme, ak, sk, u.Host), nil
+
 }
 
 func GenerateDownloaderPodName(ssname string, downloader *paiv1beta1.StorageDownloader) string {
@@ -342,7 +378,6 @@ func completeHFContainer(c *corev1.Container, hfimage string, config map[string]
 
 /*
 #anaconda3 Dockerfile
-
 FROM ubuntu:20.04
 RUN apt-get update && \
     apt-get install -y wget bzip2 && \
@@ -350,7 +385,13 @@ RUN apt-get update && \
 RUN wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh -O /tmp/miniconda.sh && \
     bash /tmp/miniconda.sh -bfp /usr/local && rm -rf /tmp/miniconda.sh
 ENV PATH=/usr/local/miniconda3/bin:$PATH
+RUN conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/free/
+RUN conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/main/
+RUN conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/pytorch/
+RUN conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge/
+RUN conda config --set show_channel_urls yes
 CMD [/bin/bash]
 
-docker build -t anaconda/anaconda3:latest . -f Dockerfile --load
+docker buildx build --platform linux/amd64 -t anaconda/anaconda3:latest . -f Dockerfile --load
+docker run -it anaconda/anaconda3:latest /bin/bash
 */
