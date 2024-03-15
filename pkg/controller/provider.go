@@ -59,8 +59,8 @@ type JobProviderRoleStatus struct {
 }
 
 type JobProvider interface {
-	// ExistsJob returns true if the job exists
-	CheckJob(ctx context.Context, job *paiv1beta1.Job) (bool, *JobProviderStatus, error)
+	// ExistsJob returns true if the job uuid if exists
+	CheckJob(ctx context.Context, job *paiv1beta1.Job) (string, *JobProviderStatus, error)
 	SyncJob(ctx context.Context, job *paiv1beta1.Job) error
 	RemoveJob(ctx context.Context, job *paiv1beta1.Job) error
 }

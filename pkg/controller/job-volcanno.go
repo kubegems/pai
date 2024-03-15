@@ -116,10 +116,7 @@ func (r *VolcanoJobProvider) statusFrom(ctx context.Context, status *JobProvider
 	case schedulingv1beta1.PodGroupInqueue:
 		status.Phase = paiv1beta1.JobPhaseQueued
 		status.Message = ""
-	case schedulingv1beta1.PodGroupCompleted:
-		status.Phase = paiv1beta1.JobPhaseCompleted
-		status.Message = ""
-	case schedulingv1beta1.PodGroupRunning:
+	case schedulingv1beta1.PodGroupCompleted, schedulingv1beta1.PodGroupRunning:
 		// pogroup is running, check job status
 		return r.statusFromJob(ctx, status, job)
 	}
@@ -192,7 +189,8 @@ func (r *VolcanoJobProvider) statusFromJob(ctx context.Context,
 		status.Phase = paiv1beta1.JobPhaseRunning
 		status.Message = ""
 	case "":
-		// unknown phase ignore
+		status.Phase = paiv1beta1.JobPhasePending
+		status.Message = ""
 	default:
 		status.Phase = paiv1beta1.JobPhase(job.Status.State.Phase)
 	}
@@ -276,19 +274,19 @@ func (r *VolcanoJobProvider) syncOnRuntime(ctx context.Context, job *paiv1beta1.
 	return r.Client.Patch(ctx, vjob, client.MergeFrom(original))
 }
 
-func (r *VolcanoJobProvider) CheckJob(ctx context.Context, job *paiv1beta1.Job) (bool, *JobProviderStatus, error) {
+func (r *VolcanoJobProvider) CheckJob(ctx context.Context, job *paiv1beta1.Job) (string, *JobProviderStatus, error) {
 	volcanoJob := &batchv1alpha1.Job{ObjectMeta: metav1.ObjectMeta{Name: job.Name, Namespace: job.Namespace}}
 	if err := r.Client.Get(ctx, client.ObjectKeyFromObject(volcanoJob), volcanoJob); err != nil {
 		if !apierrors.IsNotFound(err) {
-			return false, nil, err
+			return "", nil, err
 		}
-		return false, &JobProviderStatus{Phase: paiv1beta1.JobPhaseUnknown}, nil
+		return "", &JobProviderStatus{Phase: paiv1beta1.JobPhaseUnknown}, nil
 	}
 	status := &JobProviderStatus{}
 	if err := r.statusFrom(ctx, status, volcanoJob); err != nil {
-		return true, nil, err
+		return string(volcanoJob.UID), nil, err
 	}
-	return true, status, nil
+	return string(volcanoJob.UID), status, nil
 }
 
 func (r *VolcanoJobProvider) RemoveJob(ctx context.Context, job *paiv1beta1.Job) error {

@@ -17,6 +17,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"strconv"
 	"sync"
@@ -81,6 +82,8 @@ func WithReversionCheckPolicy(policy ReversionCheckPolicy) BetterReconcilerOptio
 		o.reversionCheckPolicy = policy
 	}
 }
+
+var ErrRequeue = errors.New("requeue")
 
 type BetterReconcilerOption func(*BetterReconcilerOptions)
 
@@ -193,6 +196,9 @@ func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Reques
 		}
 	}
 	err := r.BetterReconciler.Sync(ctx, obj)
+	if errors.Is(err, ErrRequeue) {
+		return ctrl.Result{Requeue: true, RequeueAfter: time.Second * 3}, nil
+	}
 	if err != nil {
 		log.Error(err, "unable to sync")
 		r.reflectSetMessage(obj, err.Error())

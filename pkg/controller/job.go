@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/containers/image/v5/docker/reference"
@@ -52,10 +53,23 @@ func JobRolePodLabel(job *paiv1beta1.Job, role paiv1beta1.JobRole) map[string]st
 	}
 }
 
+func NewJobReconciler(cli client.Client, networkProvider NetworkProvider, jobProvider JobProvider) *JobReconciler {
+	return &JobReconciler{
+		Client:          cli,
+		NetworkProvider: networkProvider,
+		JobProvider:     jobProvider,
+		cache: &StatusCache{
+			data: make(map[client.ObjectKey]*StatusCacheDetaisl),
+		},
+	}
+}
+
 type JobReconciler struct {
 	Client          client.Client
 	NetworkProvider NetworkProvider
 	JobProvider     JobProvider
+
+	cache *StatusCache
 }
 
 func (r *JobReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
@@ -78,8 +92,7 @@ func (r *JobReconciler) SetupController(_ context.Context, mgr ctrl.Manager) err
 }
 
 func isFinalPhase(phase paiv1beta1.JobPhase) bool {
-	return phase == "" ||
-		phase == paiv1beta1.JobPhaseCompleted ||
+	return phase == paiv1beta1.JobPhaseCompleted ||
 		phase == paiv1beta1.JobPhaseFailed ||
 		phase == paiv1beta1.JobPhasePaused ||
 		phase == paiv1beta1.JonPhaseOverdue ||
@@ -87,30 +100,48 @@ func isFinalPhase(phase paiv1beta1.JobPhase) bool {
 }
 
 func (r *JobReconciler) Sync(ctx context.Context, job *paiv1beta1.Job) error {
+	log := logr.FromContextOrDiscard(ctx)
+	cacheStatus := r.cache.Get(job)
+
 	if updated, err := r.setReplicasAdjust(ctx, job); err != nil {
 		return err
 	} else if updated {
 		// update replicas and wait for next reconcile
 		return r.Client.Update(ctx, job)
 	}
+	pauseSwitched := cacheStatus.Paused != job.Spec.Paused
+	cacheStatus.Paused = job.Spec.Paused
 	if job.Spec.Paused {
+		log.Info("job is paused, check job", "job", job.Name)
 		return r.pause(ctx, job)
 	}
+	// from paused to running
+	if pauseSwitched && !job.Spec.Paused {
+		log.Info("job is unpaused, start job", "job", job.Name)
+		return r.start(ctx, job)
+	}
 	// check exists job status
-	ok, jobstatus, err := r.JobProvider.CheckJob(ctx, job)
+	jobuid, jobstatus, err := r.JobProvider.CheckJob(ctx, job)
 	if err != nil {
 		return err
 	}
 	// create a new job
-	if !ok {
+	if jobuid == "" {
+		log.Info("job not exists, start job", "job", job.Name)
 		return r.start(ctx, job)
 	}
+	log.Info("job exists, sync job", "job", job.Name)
 	// sync job and get status
 	if err := r.JobProvider.SyncJob(ctx, job); err != nil {
 		return err
 	}
 	// job already reached a result
 	if jobstatus.FinishTimestamp != nil {
+		// we got an outdated job status from cache
+		if job.Status.State.StartTimestamp != nil && jobstatus.FinishTimestamp.Before(job.Status.State.StartTimestamp) {
+			log.Error(nil, "job status is outdated, ignore", "job", job.Name)
+			return nil
+		}
 		return r.finished(ctx, job, jobstatus)
 	}
 	// job is running
@@ -125,15 +156,16 @@ func (r *JobReconciler) Sync(ctx context.Context, job *paiv1beta1.Job) error {
 }
 
 func (r *JobReconciler) setReplicasAdjust(ctx context.Context, job *paiv1beta1.Job) (bool, error) {
+	log := logr.FromContextOrDiscard(ctx)
 	hpaRole := getHPARole(job)
 	if job.Spec.Replicas == nil {
 		job.Spec.Replicas = pointer.Int32(int32(hpaRole.Replicas))
+		log.Info("job replicas not set, set to role replicas", "role", hpaRole.Name, "replicas", hpaRole.Replicas)
 		return true, nil
 	} else {
 		old, now := hpaRole.Replicas, int64(*job.Spec.Replicas)
 		if old != now {
-			logr.FromContextOrDiscard(ctx).Info("job replicas changed, update role replicas",
-				"old", old, "new", now, "role", hpaRole.Name)
+			log.Info("job replicas changed, update role replicas", "old", old, "new", now, "role", hpaRole.Name)
 			hpaRole.Replicas = now
 			return true, nil
 		}
@@ -173,11 +205,10 @@ func getHPARole(job *paiv1beta1.Job) *paiv1beta1.JobRole {
 	return &job.Spec.Roles[len(job.Spec.Roles)-1]
 }
 
-func (r *JobReconciler) networkStatus(_ context.Context, job *paiv1beta1.Job, status *NetworkProviderStatus) error {
+func (r *JobReconciler) networkStatus(_ context.Context, job *paiv1beta1.Job, status *NetworkProviderStatus) {
 	updateRoleStatusFunc(job, func(role paiv1beta1.JobRole, stats *paiv1beta1.JobRoleStatus) {
 		stats.Ports = status.RolePorts[stats.Name]
 	})
-	return nil
 }
 
 func updateRoleStatusFunc(job *paiv1beta1.Job, fn func(role paiv1beta1.JobRole, stats *paiv1beta1.JobRoleStatus)) {
@@ -200,6 +231,7 @@ func updateRoleStatusFunc(job *paiv1beta1.Job, fn func(role paiv1beta1.JobRole, 
 }
 
 func (r *JobReconciler) pause(ctx context.Context, job *paiv1beta1.Job) error {
+	log := logr.FromContextOrDiscard(ctx)
 	// ignore if job is already reached a final phase
 	if isFinalPhase(job.Status.State.Phase) {
 		return nil
@@ -208,6 +240,7 @@ func (r *JobReconciler) pause(ctx context.Context, job *paiv1beta1.Job) error {
 	job.Status.State.Reason = "Paused"
 	job.Status.State.FinishTimestamp = &metav1.Time{Time: time.Now()}
 	// remve job when initiative paused
+	log.Info("job is paused, remove job", "job", job.Name)
 	if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
 		return err
 	}
@@ -217,7 +250,9 @@ func (r *JobReconciler) pause(ctx context.Context, job *paiv1beta1.Job) error {
 func (r *JobReconciler) finished(ctx context.Context, job *paiv1beta1.Job, jobstatus *JobProviderStatus) error {
 	job.Status.State.Phase = jobstatus.Phase
 	job.Status.State.FinishTimestamp = jobstatus.FinishTimestamp
-	job.Status.State.StartTimestamp = jobstatus.StartTimestamp
+	if job.Status.State.StartTimestamp == nil {
+		job.Status.State.StartTimestamp = jobstatus.StartTimestamp
+	}
 	job.Status.Message = jobstatus.Message
 
 	// update status
@@ -230,6 +265,15 @@ func (r *JobReconciler) finished(ctx context.Context, job *paiv1beta1.Job, jobst
 }
 
 func (r *JobReconciler) start(ctx context.Context, job *paiv1beta1.Job) error {
+	// reset status
+	if isFinalPhase(job.Status.State.Phase) {
+		r.recordHistory(ctx, job)
+		job.Status.Message = ""
+		job.Status.State = paiv1beta1.JobStatusState{
+			Phase:          paiv1beta1.JobPhasePending,
+			StartTimestamp: &metav1.Time{Time: time.Now()},
+		}
+	}
 	// check sku limit
 	if err := r.checkSKULimit(ctx, job); err != nil {
 		job.Status.State.Phase = paiv1beta1.JobPhaseFailed
@@ -237,9 +281,6 @@ func (r *JobReconciler) start(ctx context.Context, job *paiv1beta1.Job) error {
 	}
 	// job image pull secret
 	if err := r.syncJobPullSecret(ctx, job); err != nil {
-		return err
-	}
-	if err := r.recordHistory(ctx, job); err != nil {
 		return err
 	}
 	if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
@@ -252,22 +293,17 @@ func (r *JobReconciler) start(ctx context.Context, job *paiv1beta1.Job) error {
 	if err != nil {
 		return err
 	}
-	job.Status.Message = ""
-	job.Status.State = paiv1beta1.JobStatusState{
-		Phase:          paiv1beta1.JobPhasePending,
-		StartTimestamp: &metav1.Time{Time: time.Now()},
-	}
-	if err := r.networkStatus(ctx, job, networkStatus); err != nil {
-		return err
-	}
+	r.networkStatus(ctx, job, networkStatus)
 	return nil
 }
 
-func (r *JobReconciler) recordHistory(_ context.Context, job *paiv1beta1.Job) error {
+func (r *JobReconciler) recordHistory(_ context.Context, job *paiv1beta1.Job,
+) {
 	prehistory := job.Status.State.DeepCopy()
 	// avoid record empty history or pending history
-	if prehistory.StartTimestamp.IsZero() || prehistory.Phase == paiv1beta1.JobPhasePending {
-		return nil
+	if prehistory.StartTimestamp.IsZero() || prehistory.Phase == paiv1beta1.JobPhasePending ||
+		prehistory.Phase == paiv1beta1.JobPhaseFailed || prehistory.Phase == paiv1beta1.JobPhaseUnknown {
+		return
 	}
 	// record a history of job status
 	job.Status.History = append([]paiv1beta1.JobStatusState{*prehistory}, job.Status.History...)
@@ -279,7 +315,6 @@ func (r *JobReconciler) recordHistory(_ context.Context, job *paiv1beta1.Job) er
 	if len(job.Status.History) > job.Spec.HistoryLimit {
 		job.Status.History = job.Status.History[:job.Spec.HistoryLimit]
 	}
-	return nil
 }
 
 func (r *JobReconciler) syncJobPullSecret(ctx context.Context, job *paiv1beta1.Job) error {
@@ -392,4 +427,31 @@ func (r *JobReconciler) checkSKULimit(ctx context.Context, job *paiv1beta1.Job) 
 		}
 	}
 	return nil
+}
+
+type StatusCache struct {
+	data map[client.ObjectKey]*StatusCacheDetaisl
+	mu   sync.RWMutex
+}
+
+func (c *StatusCache) Get(obj *paiv1beta1.Job) *StatusCacheDetaisl {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	key := client.ObjectKeyFromObject(obj)
+	if v, ok := c.data[key]; ok {
+		return v
+	}
+	c.data[key] = &StatusCacheDetaisl{Paused: obj.Spec.Paused}
+	return c.data[key]
+}
+
+func (c *StatusCache) Remove(obj client.Object) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.data, client.ObjectKeyFromObject(obj))
+}
+
+type StatusCacheDetaisl struct {
+	Paused        bool
+	CurrentJobUID string
 }
