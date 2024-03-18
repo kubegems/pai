@@ -24,6 +24,7 @@ import (
 	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
+	"kubegems.io/pai/pkg/apis/pai"
 	"kubegems.io/pai/pkg/service"
 )
 
@@ -158,16 +159,21 @@ func (a *API) routeJobs() *route.Group {
 			route.GET("").Doc("list jobs").
 				To(a.ListJobs).
 				Parameters(
-					route.QueryParameter("kind", "filter by job kind").In("training", "modeling"),
-					route.QueryParameter("phase", "filter by job phase").In("Pending", "Running", "Completed", "Failed"),
-					route.QueryParameter("creator", "filter by job creator"),
+					route.QueryParameter("kind", "filter by job kind").In(
+						pai.JobKindTraining, pai.JobKindModeling, pai.JobKindInference,
+					),
+					route.QueryParameter("phase", "filter by job phase").
+						In("Pending", "Running", "Completed", "Failed").Optional(),
+					route.QueryParameter("creator", "filter by job creator").Optional(),
 				).
 				Parameters(pagesParams...).
 				Response(Job{}),
 			route.POST("").Doc("create job").
 				To(a.CreateJob).
 				Parameters(
-					route.QueryParameter("kind", "job kind").In("training", "modeling")).
+					route.QueryParameter("kind", "job kind").In(
+						pai.JobKindTraining, pai.JobKindModeling, pai.JobKindInference).Optional(),
+				).
 				Parameters(
 					route.BodyParameter("job", Job{})).
 				Response(Job{}),
