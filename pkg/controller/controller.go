@@ -72,6 +72,7 @@ type ImagesOptions struct {
 	DistributionInitializer string `json:"distributionInitializer,omitempty"`
 	Conda                   string `json:"conda,omitempty"`
 	CopyMc                  string `json:"copymc,omitempty"`
+	ModelPub                string `json:"modelPub,omitempty"`
 }
 
 type IngressOptions struct {
@@ -95,6 +96,7 @@ func NewDefaultOptions() *Options {
 			DistributionInitializer: "kubegems/distribution-initializer:latest",
 			CopyMc:                  "registry.cn-beijing.aliyuncs.com/kubegems/mc:v0.0.1",
 			Conda:                   "registry.cn-beijing.aliyuncs.com/kubegems/anaconda3:v0.0.1",
+			ModelPub:                "library/busybox:latest",
 		},
 		WebhookAddr:       ":8443",
 		RequestPercentage: 80,

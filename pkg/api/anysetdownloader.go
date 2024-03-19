@@ -118,10 +118,10 @@ func (a *API) onDownloader(resp http.ResponseWriter, req *http.Request, readbody
 		response.BadRequest(resp, "name is required")
 		return
 	}
-	if storageDownloader.Kind == "" {
-		response.BadRequest(resp, "kind is required")
-		return
-	}
+	// if storageDownloader.Kind == "" {
+	// 	response.BadRequest(resp, "kind is required")
+	// 	return
+	// }
 	down := service.Downloader{
 		StorageDownloaderState: v1beta1.StorageDownloaderState{StorageDownloader: storageDownloader},
 		StorageSetName:         ssname,
@@ -168,6 +168,8 @@ func (a *API) routeStoragesetJobs() *route.Group {
 			route.DELETE("/{kind}/{name}*@{job}").Doc("remove storageset jobs").
 				To(a.DeleteStorageSetDownloader).
 				Parameters(
-					route.PathParameter("modelset", "modelset name")),
+					route.PathParameter("kind", "storageset kind").In("dataset", "modelset", "workspace"),
+					route.PathParameter("name", "storageset-job name"),
+				),
 		)
 }

@@ -260,7 +260,6 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 
 		c.Args = []string{cmdLine}
 	case paiv1beta1.StorageDownloaderKindCopyData: //copy data job
-
 		srcAccessKey := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyReadWriteAccessKey)
 		srcSecretKey := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyReadWriteSecretKey)
 		srcEndpoint := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyS3Endpoint)
@@ -283,10 +282,10 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			{Name: "MC_ALIAS_TGT", Value: destAlias},
 		}...)
 		c.Command = []string{"/bin/sh", "-c"}
-		c.Args = []string{fmt.Sprintf(`mc mirror  pai-src/%s pai-tgt/%s`, srcBucket, destBucket)}
+		c.Args = []string{fmt.Sprintf(`mc mirror  pai-src/%s pai-tgt/%s --json`, srcBucket, destBucket)}
 
 	case paiv1beta1.StorageDownloaderKindModelPub: //model publish job
-
+		c.Command = []string{"tail", "-f", "/dev/null"}
 	}
 	pod.Spec = corev1.PodSpec{
 		RestartPolicy:      corev1.RestartPolicyOnFailure,

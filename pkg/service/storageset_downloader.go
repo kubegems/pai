@@ -202,7 +202,7 @@ func (m *CoreService) RemoveStorageSetDownloader(
 	return m.patchStorageSet(ctx, region, tenant, downloader.StorageSetName, string(downloader.StorageSetKind),
 		func(ss *paiv1beta1.StorageSet) error {
 			index := slices.IndexFunc(ss.Spec.Downloaders, func(val paiv1beta1.StorageDownloader) bool {
-				return val.Name == downloader.FullName
+				return val.Name == downloader.Name
 			})
 			if index >= 0 {
 				// remove downloader
