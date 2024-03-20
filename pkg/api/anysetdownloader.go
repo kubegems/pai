@@ -29,6 +29,7 @@ func (a *API) ListStorageSetJobs(resp http.ResponseWriter, req *http.Request) {
 	kinds := request.Query(req, "storageset-kinds", []string{
 		pai.LabelStorageSetKindDataSet,
 		pai.LabelStorageSetKindModelSet,
+		pai.LabelStorageSetKindWorkspace,
 	})
 	ctx := req.Context()
 	downloaders, err := a.service.ListStorageSetDownloaders(ctx, region, service.ListDownloaderOptions{
@@ -139,7 +140,7 @@ func (a *API) routeStoragesetJobs() *route.Group {
 				To(a.ListStorageSetJobs).
 				Parameters(pagesParams...).
 				Parameters(
-					route.QueryParameter("storageset-kinds", "filter by storageset kind").In("dataset", "modelset"),
+					route.QueryParameter("storageset-kinds", "filter by storageset kind").In("dataset", "modelset", "workspace"),
 					route.QueryParameter("exclude-kinds", "filter out job kind,split by ','. example: Default,Modelx"),
 					route.QueryParameter("storageset-names", "filter by storageset names,split by ','"),
 				).

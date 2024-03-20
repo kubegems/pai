@@ -249,12 +249,12 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		}
 		// base image is anaconda/anaconda3
 		c.Command = []string{"/bin/bash", "-c"}
-		pythonVersion := fmt.Sprintf("python=%s", tryKeys(downloader.Config, "version", "versions"))
+		pythonVersion := tryKeys(downloader.Config, "version", "versions")
 		cmdLine := fmt.Sprintf(`conda create --prefix=%s --yes python=%s %s`,
 			workDir, pythonVersion, reqCmd)
 		// conda create --prefix=/data/py --yes python=xxx tensorflow=2.3.1 fastapi=0.63.0
 		if tryKeys(downloader.Config, "reset") == "true" {
-			cmdLine = fmt.Sprintf(`rm -rf ./* && conda create --prefix=%s --yes python=%s %s`,
+			cmdLine = fmt.Sprintf(`rm -rf /data/* && conda create --prefix=%s --yes python=%s %s`,
 				workDir, pythonVersion, reqCmd)
 		}
 
