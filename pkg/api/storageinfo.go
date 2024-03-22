@@ -10,6 +10,40 @@ import (
 	"kubegems.io/pai/pkg/service"
 )
 
+func (a *API) GetDataManager(resp http.ResponseWriter, req *http.Request) {
+	region := request.Path(req, "region", "")
+	tenant := request.Path(req, "tenant", "")
+	kind := request.Path(req, "kind", "")
+	name := request.Path(req, "name", "")
+	action := &service.DataManagerAction{}
+	err := a.service.GetDataManager(req.Context(), region, tenant, kind, name, action)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, *action)
+}
+
+func (a *API) UpdateDataManager(resp http.ResponseWriter, req *http.Request) {
+	region := request.Path(req, "region", "")
+	tenant := request.Path(req, "tenant", "")
+	kind := request.Path(req, "kind", "")
+	name := request.Path(req, "name", "")
+	ss := &service.DataManagerAction{}
+	if req.Method == http.MethodPost {
+		if err := ReadEntityWithValidateCtx(req, ss); err != nil {
+			response.Error(resp, err)
+			return
+		}
+	}
+	err := a.service.UpdateDataManager(req.Context(), region, tenant, kind, name, ss)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	response.OK(resp, nil)
+}
+
 func (a *API) ListStorageSetUsageInfo(resp http.ResponseWriter, req *http.Request) {
 	region := request.Path(req, "region", "")
 	tenant := request.Path(req, "tenant", "")

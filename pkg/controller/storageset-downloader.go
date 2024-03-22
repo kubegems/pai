@@ -273,6 +273,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		destSecretKey := tryKeys(downloader.Config, "secretKey")
 		destEndpoint := tryKeys(downloader.Config, "endpoint")
 		destBucket := tryKeys(downloader.Config, "bucket")
+		overwrite := tryKeys(downloader.Config, "overwrite")
 		destAlias, err := generateCopyObjectAlias(destAccessKey, destSecretKey, destEndpoint)
 		if err != nil {
 			return err
@@ -282,7 +283,11 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			{Name: "MC_ALIAS_TGT", Value: destAlias},
 		}...)
 		c.Command = []string{"/bin/sh", "-c"}
-		c.Args = []string{fmt.Sprintf(`mc mirror  pai-src/%s pai-tgt/%s --json`, srcBucket, destBucket)}
+		command := fmt.Sprintf(`mc mirror  pai-src/%s pai-tgt/%s --json`, srcBucket, destBucket)
+		if overwrite == "true" {
+			command = fmt.Sprintf(`mc mirror --overwrite pai-src/%s pai-tgt/%s --json`, srcBucket, destBucket)
+		}
+		c.Args = []string{command}
 
 	case paiv1beta1.StorageDownloaderKindModelPub: //model publish job
 		c.Command = []string{"tail", "-f", "/dev/null"}

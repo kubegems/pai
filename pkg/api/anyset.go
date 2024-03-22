@@ -263,5 +263,11 @@ func (a *API) routesStoragesets() *route.Group {
 			route.GET("/{name}/usage").Doc("get storageset usage").
 				To(a.ListStorageSetUsageInfo).
 				Response(service.UsageInfo{}),
+			route.POST("/{name}/data-manager").Doc("update manage data cache").
+				To(a.UpdateDataManager).
+				Parameters(route.BodyParameter("action", service.DataManagerAction{})),
+			route.GET("/{name}/data-manager").Doc("get manage data cache").
+				To(a.GetDataManager).
+				Response(service.DataManagerAction{}),
 		)
 }

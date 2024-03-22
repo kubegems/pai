@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -18,11 +19,134 @@ import (
 	mc "github.com/minio/mc/cmd"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
+
+func (m *CoreService) GetDataManager(ctx context.Context, region, tenantName, kind, name string, action *DataManagerAction) error {
+	ss := &StorageSet{
+		Region: region,
+		Tenant: tenantName,
+		Kind:   StorageSetKind(strings.TrimSuffix(kind, "s")),
+	}
+	ss.Name = name
+	if err := staticCheckStorageSet(ss); err != nil {
+		return err
+	}
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
+		return err
+	}
+	pvcName := ss.ObjectName()
+	ns := m.options.Namespace
+	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: pvcName, Namespace: ns}}
+	if err = cli.Get(ctx, client.ObjectKeyFromObject(pvc), pvc); err != nil {
+		return err
+	}
+	pvName := pvc.Spec.VolumeName
+	pv := &corev1.PersistentVolume{ObjectMeta: metav1.ObjectMeta{Name: pvName}}
+	if err = cli.Get(ctx, client.ObjectKeyFromObject(pv), pv); err != nil {
+		return err
+	}
+	originOptions := make(map[string]any)
+	parseMountOptions(pv.Spec.MountOptions, originOptions)
+	if size, ok := originOptions["cache-size"]; ok {
+		ssize, err := strconv.Atoi(size.(string))
+		if err != nil || ssize == 0 {
+			action.On = false
+			return nil
+		}
+		action.On = true
+		action.CacheSize = uint64(ssize)
+		action.WrietCache = false
+	}
+	if _, ok := originOptions["writeback"]; ok {
+		action.WrietCache = true
+	}
+	return nil
+
+}
+
+type DataManagerAction struct {
+	On        bool   `json:"on"`
+	CacheSize uint64 `json:"cacheSize,omitempty"` //MiB
+	//PreFetch   uint64 `json:"preFetch,omitempty"`   //1
+	WrietCache bool `json:"writeCache,omitempty"` //--writeback
+}
+
+func (m *CoreService) UpdateDataManager(ctx context.Context, region, tenantName, kind, name string, opts *DataManagerAction) error {
+	ss := &StorageSet{
+		Region: region,
+		Tenant: tenantName,
+		Kind:   StorageSetKind(strings.TrimSuffix(kind, "s")),
+	}
+	ss.Name = name
+	if err := staticCheckStorageSet(ss); err != nil {
+		return err
+	}
+	cli, err := m.c.ClientOf(region)
+	if err != nil {
+		return err
+	}
+	pvcName := ss.ObjectName()
+	ns := m.options.Namespace
+	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: pvcName, Namespace: ns}}
+	if err = cli.Get(ctx, client.ObjectKeyFromObject(pvc), pvc); err != nil {
+		return err
+	}
+	pvName := pvc.Spec.VolumeName
+	pv := &corev1.PersistentVolume{ObjectMeta: metav1.ObjectMeta{Name: pvName}}
+	if err = cli.Get(ctx, client.ObjectKeyFromObject(pv), pv); err != nil {
+		return err
+	}
+	var newMountOptions = []string{"cache-size=0", "backup-meta=8h"}
+	if opts.On {
+		originOptions := make(map[string]any)
+		parseMountOptions(pv.Spec.MountOptions, originOptions)
+		if opts.CacheSize > 0 {
+			originOptions["cache-size"] = strconv.Itoa(int(opts.CacheSize))
+		}
+		if opts.WrietCache {
+			originOptions["writeback"] = ""
+		}
+		newMountOptions = optionsToSlice(originOptions)
+	}
+	if _, err = controllerutil.CreateOrUpdate(ctx, cli, pv, func() error {
+		pv.Spec.MountOptions = newMountOptions
+		return nil
+	}); err != nil {
+		return err
+	}
+	return nil
+}
+
+func optionsToSlice(mp map[string]any) []string {
+	var s []string
+	for k, v := range mp {
+		key := strings.TrimSpace(k)
+		value := strings.TrimSpace(v.(string))
+		if value == "" {
+			s = append(s, key)
+		} else {
+			s = append(s, key+"="+value)
+		}
+	}
+	return s
+}
+
+func parseMountOptions(opts []string, mp map[string]any) {
+	for _, opt := range opts {
+		index := strings.Index(opt, "=")
+		if index == -1 {
+			mp[opt] = ""
+		}
+		mp[opt[:index]] = opt[index+1:]
+	}
+}
 
 type StorageSetUsageInfo struct {
 	ObjectsTotalCount uint64               `json:"objectsCount"`
