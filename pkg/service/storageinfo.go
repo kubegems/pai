@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -116,6 +117,8 @@ func (m *CoreService) UpdateDataManager(ctx context.Context, region, tenantName,
 		newMountOptions = optionsToSlice(originOptions)
 	}
 	if _, err = controllerutil.CreateOrUpdate(ctx, cli, pv, func() error {
+		// pv.Spec.CSI.VolumeAttributes["juicefs/mount-cpu-limit"] = "0"
+		// pv.Spec.CSI.VolumeAttributes["juicefs/mount-memory-limit"] = "0"
 		pv.Spec.MountOptions = newMountOptions
 		return nil
 	}); err != nil {
@@ -135,6 +138,7 @@ func optionsToSlice(mp map[string]any) []string {
 			s = append(s, key+"="+value)
 		}
 	}
+	sort.Strings(s)
 	return s
 }
 
@@ -143,6 +147,7 @@ func parseMountOptions(opts []string, mp map[string]any) {
 		index := strings.Index(opt, "=")
 		if index == -1 {
 			mp[opt] = ""
+			continue
 		}
 		mp[opt[:index]] = opt[index+1:]
 	}
