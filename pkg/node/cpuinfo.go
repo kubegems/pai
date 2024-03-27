@@ -19,9 +19,11 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/go-logr/logr"
 	"github.com/klauspost/cpuid/v2"
+	"github.com/shirou/gopsutil/v3/disk"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/tools/clientcmd"
 	"kubegems.io/pai/pkg/apis/pai"
@@ -43,14 +45,6 @@ func encodeCPUModelName(raw string) string {
 	return strings.Join(parts, "-")
 }
 
-func getCPUInfo() (map[string]string, map[string]string) {
-	return map[string]string{
-			pai.LabelFeatureCPUModelName: encodeCPUModelName(cpuid.CPU.BrandName),
-		}, map[string]string{
-			pai.AnnotationFeatureCPUModelNameRaw: cpuid.CPU.BrandName,
-		}
-}
-
 func removeBettwenBrackets(s string) string {
 	return strings.Split(s, "(")[0]
 }
@@ -59,9 +53,26 @@ func RunNodeAnnotator(ctx context.Context, nodename string) error {
 	if nodename == "" {
 		return fmt.Errorf("nodename is empty")
 	}
-	cpuinfolabels, cpuintoannotations := getCPUInfo()
-	log := logr.FromContextOrDiscard(ctx)
-	log.Info("get cpuinfo", "labels", cpuinfolabels, "annotations", cpuintoannotations)
+
+	annotationAndLabelsChan := make(chan *annotationAndLabels, 5)
+	go func() {
+		annotationAndLabelsChan <- &annotationAndLabels{
+			annotation: map[string]string{
+				pai.AnnotationFeatureCPUModelNameRaw: cpuid.CPU.BrandName,
+			},
+			labels: map[string]string{
+				pai.LabelFeatureCPUModelName: encodeCPUModelName(cpuid.CPU.BrandName),
+			},
+		}
+	}()
+	go func() {
+		ticker := time.NewTicker(10 * time.Second)
+		defer ticker.Stop()
+		defer close(annotationAndLabelsChan)
+		for range ticker.C {
+			annotationAndLabelsChan <- getCacheInfo(ctx)
+		}
+	}()
 	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
 		clientcmd.NewDefaultClientConfigLoadingRules(), nil).ClientConfig()
 	if err != nil {
@@ -71,11 +82,52 @@ func RunNodeAnnotator(ctx context.Context, nodename string) error {
 	if err != nil {
 		return err
 	}
+	return action(ctx, cli, nodename, annotationAndLabelsChan)
+}
+
+type annotationAndLabels struct {
+	annotation map[string]string
+	labels     map[string]string
+}
+
+func action(ctx context.Context, cli client.Client, nodename string, annotation <-chan *annotationAndLabels) error {
+	log := logr.FromContextOrDiscard(ctx)
 	node := &corev1.Node{}
 	if err := cli.Get(ctx, client.ObjectKey{Name: nodename}, node); err != nil {
 		return err
 	}
-	pai.MergeLabelsAnnotations(node, cpuinfolabels, cpuintoannotations)
-	log.Info("update node labels", "node name", node.Name)
-	return cli.Update(ctx, node)
+	for an := range annotation {
+		log.Info("get ", "labels", an.labels, "annotations", an.annotation)
+		pai.MergeLabelsAnnotations(node, an.labels, an.annotation)
+		if err := cli.Update(ctx, node); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func getCacheInfo(ctx context.Context) *annotationAndLabels {
+	an := &annotationAndLabels{
+		labels: map[string]string{
+			pai.LabelFeatureCacheMountStatus: "false",
+		},
+	}
+	diskPart, err := disk.PartitionsWithContext(ctx, true)
+	if err != nil {
+		return an
+	}
+
+	for _, part := range diskPart {
+		//ignore insensitivity
+		if strings.EqualFold(part.Mountpoint, "/var/jfsCache") {
+			diskUsed, err := disk.UsageWithContext(ctx, part.Mountpoint)
+			if err != nil {
+				return an
+			}
+			an.labels[pai.LabelFeatureCacheMountStatus] = "true"
+			an.labels[pai.LabelFeatureCacheMountSize] = fmt.Sprintf("%d", diskUsed.Total/1024/1024/1024)
+			break
+		}
+	}
+	return an
 }

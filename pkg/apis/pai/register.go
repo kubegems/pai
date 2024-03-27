@@ -27,6 +27,9 @@ const (
 	LabelFeatureCPUModelName         = "feature.node.pai.kubegems.io/cpu-model.name"
 	AnnotationFeatureCPUModelNameRaw = "feature.node.pai.kubegems.io/cpu-model.raw-name"
 
+	LabelFeatureCacheMountStatus = "feature.node.pai.kubegems.io/cache-mount.status"
+	LabelFeatureCacheMountSize   = "feature.node.pai.kubegems.io/cache-mount.size"
+
 	LabelStorageSetKind          = "pai.kubegems.io/storageset-kind"
 	LabelStorageSetKindDataSet   = "dataset"
 	LabelStorageSetKindModelSet  = "modelset"

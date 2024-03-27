@@ -117,8 +117,6 @@ func (m *CoreService) UpdateDataManager(ctx context.Context, region, tenantName,
 		newMountOptions = optionsToSlice(originOptions)
 	}
 	if _, err = controllerutil.CreateOrUpdate(ctx, cli, pv, func() error {
-		// pv.Spec.CSI.VolumeAttributes["juicefs/mount-cpu-limit"] = "0"
-		// pv.Spec.CSI.VolumeAttributes["juicefs/mount-memory-limit"] = "0"
 		pv.Spec.MountOptions = newMountOptions
 		return nil
 	}); err != nil {

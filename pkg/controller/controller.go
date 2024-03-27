@@ -73,6 +73,7 @@ type ImagesOptions struct {
 	Conda                   string `json:"conda,omitempty"`
 	CopyMc                  string `json:"copymc,omitempty"`
 	ModelPub                string `json:"modelPub,omitempty"`
+	WarmUp                  string `json:"warmUp,omitempty"`
 }
 
 type IngressOptions struct {
@@ -97,6 +98,7 @@ func NewDefaultOptions() *Options {
 			CopyMc:                  "registry.cn-beijing.aliyuncs.com/kubegems/mc:v0.0.1",
 			Conda:                   "registry.cn-beijing.aliyuncs.com/kubegems/anaconda3:v0.0.1",
 			ModelPub:                "library/busybox:latest",
+			WarmUp:                  "registry.cn-beijing.aliyuncs.com/kubegems/juicefs-mount:ce-v1.1.0",
 		},
 		WebhookAddr:       ":8443",
 		RequestPercentage: 80,

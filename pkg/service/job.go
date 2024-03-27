@@ -18,6 +18,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	v1 "k8s.io/api/core/v1"
@@ -627,6 +628,9 @@ func (m *CoreService) ListJobVersionPods(
 	if err := cli.List(ctx, podlist, client.InNamespace(m.options.Namespace), labelsel); err != nil {
 		return nil, err
 	}
+	sort.Slice(podlist.Items, func(i, j int) bool {
+		return podlist.Items[i].Name < podlist.Items[j].Name
+	})
 	return podlist.Items, nil
 }
 

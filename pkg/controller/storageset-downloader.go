@@ -291,6 +291,12 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 
 	case paiv1beta1.StorageDownloaderKindModelPub: //model publish job
 		c.Command = []string{"tail", "-f", "/dev/null"}
+
+	case paiv1beta1.StorageDownloaderKindWarmUp: //warm up data
+		c.Command = []string{"sh", "-c"}
+		warmUpDir := tryKeys(downloader.Config, "dir", "dirs")
+		command := fmt.Sprintf(`/usr/local/bin/juicefs warmup %s`, warmUpDir)
+		c.Args = []string{command}
 	}
 	pod.Spec = corev1.PodSpec{
 		RestartPolicy:      corev1.RestartPolicyOnFailure,
