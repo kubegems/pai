@@ -243,22 +243,27 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		c.Args = []string{tryKeysDef("pull", downloader.Config, "action"), modelxurl, "."}
 	case paiv1beta1.StorageDownloaderKindPythonEnv: //init workspace python env job
 		var reqCmd string
-		reqs := tryKeys(downloader.Config, "requir", "requires") //tensorflow=2.3.1;fastapi=0.63.0
+		reqs := tryKeys(downloader.Config, "requir", "requires") //tensorflow==2.3.1;fastapi==0.63.0
 		for _, i := range strings.Split(reqs, ";") {
 			reqCmd += (i + " ")
 		}
+		//pip config set global.index-url https://mirrors.aliyun.com/pypi/simple/
 		// base image is anaconda/anaconda3
-		c.Command = []string{"/bin/bash", "-c"}
 		pythonVersion := tryKeys(downloader.Config, "version", "versions")
-		cmdLine := fmt.Sprintf(`conda create --prefix=%s --yes python=%s %s`,
-			workDir, pythonVersion, reqCmd)
-		// conda create --prefix=/data/py --yes python=xxx tensorflow=2.3.1 fastapi=0.63.0
-		if tryKeys(downloader.Config, "reset") == "true" {
-			cmdLine = fmt.Sprintf(`rm -rf /data/* && conda create --prefix=%s --yes python=%s %s`,
-				workDir, pythonVersion, reqCmd)
+		pipServer := tryKeys(downloader.Config, "pip-server")
+		if pipServer == "" {
+			pipServer = "https://mirrors.aliyun.com/pypi/simple/"
 		}
+		cmdLine := fmt.Sprintf(`conda create --prefix=%s --yes python=%s`,
+			workDir, pythonVersion)
+		if tryKeys(downloader.Config, "reset") == "true" {
+			cmdLine = fmt.Sprintf(`rm -rf /data/* && conda create --prefix=%s --yes python=%s`,
+				workDir, pythonVersion)
+		}
+		sourceCmd := fmt.Sprintf(`source activate %s && pip config set global.index-url %s && pip install %s`,
+			workDir, pipServer, reqCmd)
 
-		c.Args = []string{cmdLine}
+		c.Command = []string{cmdLine, "&&", sourceCmd}
 	case paiv1beta1.StorageDownloaderKindCopyData: //copy data job
 		srcAccessKey := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyReadWriteAccessKey)
 		srcSecretKey := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyReadWriteSecretKey)
@@ -390,15 +395,14 @@ func completeHFContainer(c *corev1.Container, hfimage string, config map[string]
 #anaconda3 Dockerfile
 FROM ubuntu:20.04
 RUN apt-get update && \
-    apt-get install -y wget bzip2 && \
+    apt-get install -y wget bzip2 gcc make&& \
     rm -rf /var/lib/apt/lists/*
 RUN wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh -O /tmp/miniconda.sh && \
     bash /tmp/miniconda.sh -bfp /usr/local && rm -rf /tmp/miniconda.sh
 ENV PATH=/usr/local/miniconda3/bin:$PATH
-RUN conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/free/
-RUN conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/main/
-RUN conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/pytorch/
-RUN conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge/
+RUN conda config --add default_channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/main
+RUN conda config --add default_channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/free
+RUN conda config --add default_channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/r
 RUN conda config --set show_channel_urls yes
 CMD [/bin/bash]
 
