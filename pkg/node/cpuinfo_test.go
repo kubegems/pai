@@ -34,6 +34,10 @@ func Test_encodeCPUModelName(t *testing.T) {
 			raw:  "Intel(R) Xeon(R) Gold 6330 CPU @ 2.00GHz",
 			want: "Intel-Xeon-Gold-6330-CPU",
 		},
+		{
+			raw:  "Intel Xeon Processor (Skylake, IBRS)",
+			want: "Intel-Xeon-Processor-Skylake-IBRS",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.raw, func(t *testing.T) {
