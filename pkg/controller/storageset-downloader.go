@@ -56,6 +56,15 @@ func (r *StorageSetReconciler) UpdateByJobPodStatucChanges() predicate.Predicate
 }
 
 func (r *StorageSetReconciler) SyncDownloaders(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
+	//原始storageset名称
+	cloneOrigin := tryKeys(storageSet.Labels, pai.LabelClone)
+	if cloneOrigin != "" {
+		//todo
+		originPvcName := cloneOrigin
+		currentPvcName := storageSet.Name
+
+	}
+
 	exists := make(map[string]bool)
 	for i := range storageSet.Spec.Downloaders {
 		exists[storageSet.Spec.Downloaders[i].Name] = true
@@ -247,6 +256,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		for _, i := range strings.Split(reqs, ";") {
 			reqCmd += (i + " ")
 		}
+		c.Command = []string{"/bin/bash", "-c"}
 		//pip config set global.index-url https://mirrors.aliyun.com/pypi/simple/
 		// base image is anaconda/anaconda3
 		pythonVersion := tryKeys(downloader.Config, "version", "versions")
@@ -263,7 +273,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		sourceCmd := fmt.Sprintf(`source activate %s && pip config set global.index-url %s && pip install %s`,
 			workDir, pipServer, reqCmd)
 
-		c.Command = []string{cmdLine, "&&", sourceCmd}
+		c.Args = []string{fmt.Sprintf("%s && %s", cmdLine, sourceCmd)}
 	case paiv1beta1.StorageDownloaderKindCopyData: //copy data job
 		srcAccessKey := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyReadWriteAccessKey)
 		srcSecretKey := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyReadWriteSecretKey)
@@ -303,6 +313,8 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		command := fmt.Sprintf(`/usr/local/bin/juicefs warmup %s`, warmUpDir)
 		c.Args = []string{command}
 	}
+	//juicefs clone /jfs/pvc-b706fd1b-8716-4b82-85be-d25aa8b72197-zndhkm/dataset-default-test-demo /jfs/pvc-b706fd1b-8716-4b82-85be-d25aa8b72197-zndhkm/dataset-default-zkkb
+	//创建新的
 	pod.Spec = corev1.PodSpec{
 		RestartPolicy:      corev1.RestartPolicyOnFailure,
 		ServiceAccountName: StorageSetDownloaderServiceAccount,

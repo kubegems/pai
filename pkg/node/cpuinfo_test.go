@@ -44,6 +44,7 @@ func Test_encodeCPUModelName(t *testing.T) {
 			if got := encodeCPUModelName(tt.raw); got != tt.want {
 				t.Errorf("encodeCPUModelName() = %v, want %v", got, tt.want)
 			}
+
 		})
 	}
 }

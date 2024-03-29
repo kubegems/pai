@@ -99,12 +99,12 @@ type annotationAndLabels struct {
 
 func action(ctx context.Context, cli client.Client, nodename string, annotation <-chan *annotationAndLabels) error {
 	log := logr.FromContextOrDiscard(ctx)
-	node := &corev1.Node{}
-	if err := cli.Get(ctx, client.ObjectKey{Name: nodename}, node); err != nil {
-		return err
-	}
 	for an := range annotation {
 		log.Info("get ", "labels", an.labels, "annotations", an.annotation)
+		node := &corev1.Node{}
+		if err := cli.Get(ctx, client.ObjectKey{Name: nodename}, node); err != nil {
+			return err
+		}
 		pai.MergeLabelsAnnotations(node, an.labels, an.annotation)
 		if err := cli.Update(ctx, node); err != nil {
 			return err

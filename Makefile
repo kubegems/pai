@@ -59,7 +59,7 @@ build: ## Build local binary.
 	$(call go-build,linux,arm64)
 
 image: ## Build local container image.
-	docker buildx build -t kubegems/kubegems-pai:$(IMAGE_TAG) --load -f Dockerfile ${BIN_DIR}
+	docker buildx build --platform linux/amd64 -t kubegems/kubegems-pai:$(IMAGE_TAG) --load -f Dockerfile ${BIN_DIR}
 
 .PHONY: helm
 JUICE_TENANT_VERSION=1.0.1

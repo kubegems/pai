@@ -57,6 +57,8 @@ type StorageSet struct {
 	Tenant      string           `json:"tenant" validate:"required"`
 	Config      StorageSetConfig `json:"config"`
 	Public      bool             `json:"public"` // public storage set can be accessed by all users
+	Clone       bool             `json:"clone"`  // clone storage set from another storage set
+	OriginName  string           `json:"originName"`
 	Downloaders Downloaders      `json:"downloaders"`
 	Status      StorageSetStatus `json:"status"`
 }
@@ -91,6 +93,11 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 		pai.LabelTenant:           s.Tenant,
 		pai.LabelStorageSetKind:   string(s.Kind),
 		pai.LabelStorageSetsource: s.Source,
+	}
+	if s.Clone {
+		addlabels[pai.LabelClone] = s.OriginName
+	} else {
+		delete(paiss.Labels, pai.LabelClone)
 	}
 	if s.Public {
 		addlabels[pai.LabelShared] = "true"
@@ -308,6 +315,15 @@ func staticCheckStorageSet(ss *StorageSet) error {
 	if name == "" {
 		return response.NewStatusErrorMessage(http.StatusBadRequest, "storageset name is required")
 	}
+	if ss.Clone {
+		if ss.OriginName == "" {
+			return response.NewStatusErrorMessage(http.StatusBadRequest, "storageset origin name is required")
+		}
+		if ss.OriginName == ss.ObjectName() {
+			return response.NewStatusErrorMessage(http.StatusBadRequest, "cloneing storageset name is same as origin storageset name")
+		}
+	}
+
 	return nil
 }
 
@@ -332,6 +348,11 @@ func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) err
 			},
 		}
 	}
+	if ss.Clone {
+		// from clone,clear downloaders
+		ss.Downloaders = []Downloader{}
+	}
+
 	storageset := &paiv1beta1.StorageSet{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      ss.ObjectName(),
