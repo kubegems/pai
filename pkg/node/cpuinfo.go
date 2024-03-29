@@ -52,7 +52,14 @@ func getCPUInfo() (map[string]string, map[string]string) {
 }
 
 func removeBettwenBrackets(s string) string {
-	return strings.Split(s, "(")[0]
+	r := strings.NewReplacer(
+		"(R)", "",
+		"(TM)", "",
+		"(", "",
+		")", "",
+		",", "",
+	)
+	return r.Replace(s)
 }
 
 func RunNodeAnnotator(ctx context.Context, nodename string) error {
