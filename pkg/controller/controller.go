@@ -23,6 +23,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	"k8s.io/client-go/kubernetes"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 	pluginsv1beta1 "kubegems.io/kubegems/pkg/apis/plugins/v1beta1"
@@ -125,6 +126,10 @@ func Run(ctx context.Context, options *Options) error {
 	if err != nil {
 		return fmt.Errorf("failed to get config: %w", err)
 	}
+	rawCli, err := kubernetes.NewForConfig(cfg)
+	if err != nil {
+		return fmt.Errorf("failed to create raw client: %w", err)
+	}
 	cli, err := client.New(cfg, client.Options{Scheme: GetScheme()})
 	if err != nil {
 		return fmt.Errorf("failed to create client: %w", err)
@@ -137,7 +142,7 @@ func Run(ctx context.Context, options *Options) error {
 		setupLog.Error(err, "unable to create manager")
 		return err
 	}
-	if err := Setup(ctx, mgr, options); err != nil {
+	if err := Setup(ctx, mgr, rawCli, options); err != nil {
 		setupLog.Error(err, "unable to create plugin controller", "controller", "plugin")
 		return err
 	}
@@ -158,7 +163,7 @@ func Run(ctx context.Context, options *Options) error {
 	return nil
 }
 
-func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
+func Setup(ctx context.Context, mgr ctrl.Manager, rawCli *kubernetes.Clientset, options *Options) error {
 	cli := mgr.GetClient()
 	juicestorageprovider := NewJuiceFSStorageProvider(cli, StorageJuiceFSNamespace, options.Ingress)
 	dec, err := admission.NewDecoder(cli.Scheme())
@@ -172,6 +177,7 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 			paiNamespace: options.Namespace,
 			Client:       cli,
 			images:       options.Images,
+			rawClient:    rawCli,
 		},
 		&TenantReconciler{provider: juicestorageprovider, Client: cli},
 		NewJobReconciler(cli,
