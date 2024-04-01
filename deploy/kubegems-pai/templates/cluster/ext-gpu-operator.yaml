@@ -1,5 +1,9 @@
 {{- if and .Values.controller.enabled (index .Values.controller "gpu-operator" "enabled" ) }}
-
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gpu-operator
+---
 apiVersion: plugins.kubegems.io/v1beta1
 kind: Plugin
 metadata:

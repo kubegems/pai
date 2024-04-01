@@ -1,5 +1,10 @@
 {{- if and .Values.controller.enabled .Values.controller.volcano.enabled }}
 
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: volcano-system
+---
 apiVersion: plugins.kubegems.io/v1beta1
 kind: Plugin
 metadata:
@@ -15,7 +20,6 @@ spec:
         actions: "enqueue,allocate,reclaim,preempt,backfill"
         tiers:
         - plugins:
-          - name: priority
           - name: gang
             enablePreemptable: false
           - name: conformance

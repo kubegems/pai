@@ -1,5 +1,10 @@
 {{- if and .Values.controller.enabled .Values.controller.keda.enabled -}}
 
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: keda
+---
 apiVersion: plugins.kubegems.io/v1beta1
 kind: Plugin
 metadata:
