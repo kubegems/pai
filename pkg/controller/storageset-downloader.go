@@ -27,7 +27,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/kubernetes"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -56,130 +55,7 @@ func (r *StorageSetReconciler) UpdateByJobPodStatucChanges() predicate.Predicate
 	}
 }
 
-func createTmpPod(ctx context.Context, cli client.Client, ss *paiv1beta1.StorageSet, ns, originPvc string) (*corev1.Pod, string, error) {
-	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: originPvc, Namespace: ns}}
-	if err := cli.Get(context.TODO(), client.ObjectKeyFromObject(pvc), pvc); err != nil {
-		return nil, "", err
-	}
-	pv := pvc.Spec.VolumeName
-	podName, podNamespace := fmt.Sprintf("juicefs-clone-%s-tmp", pv), ns
-	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: podName, Namespace: podNamespace}}
-	err := cli.Get(ctx, client.ObjectKeyFromObject(pod), pod)
-	if err == nil {
-		return nil, "", fmt.Errorf("pod %s exist", pv)
-	}
-	//create
-	if err = ctrl.SetControllerReference(ss, pod, cli.Scheme()); err != nil {
-		return nil, "", err
-	}
-	workDir := "/data"
-	c := corev1.Container{
-		Name:            "clone",
-		Image:           tryKeysDef("library/busybox:latest", nil),
-		WorkingDir:      workDir,
-		VolumeMounts:    []corev1.VolumeMount{{Name: "data", MountPath: workDir}},
-		ImagePullPolicy: corev1.PullPolicy(tryKeysDef(string(corev1.PullIfNotPresent), nil)),
-		Command:         []string{"tail", "-f", "/dev/null"},
-	}
-	pod.Spec = corev1.PodSpec{
-		RestartPolicy:      corev1.RestartPolicyOnFailure,
-		ServiceAccountName: StorageSetDownloaderServiceAccount,
-		Containers:         []corev1.Container{c},
-		Volumes: []corev1.Volume{
-			{
-				Name: "data",
-				VolumeSource: corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
-					ClaimName: originPvc,
-				}},
-			},
-		},
-	}
-	if err := client.IgnoreAlreadyExists(cli.Create(ctx, pod)); err != nil {
-		return nil, "", err
-	}
-	return pod, pv, nil
-}
-
-func executeJuicefsClone(ctx context.Context, rawCli *kubernetes.Clientset, cli client.Client, ss *paiv1beta1.StorageSet, ns, origin, current string) error {
-
-	//1.使用临时pod绑定origin pvc，让juicefs csi启动mount pod
-	tmpPod, pvName, err := createTmpPod(ctx, cli, ss, ns, origin)
-	if err != nil {
-		return err
-	}
-	index := 0
-	for {
-		key := fmt.Sprintf("juicefs-mountpod-%s", pvName)
-		value, ok := tmpPod.Annotations[key]
-		if !ok {
-			time.Sleep(time.Second)
-			index++
-			continue
-		}
-
-	}
-
-	//2.找到origin pvc的mount pod
-	//3.在临时pod里面的annotations有juicefs-mountpod-pvc-d5760719-4bd1-4b6b-8805-77c4920a382b: juicefs-system/juicefs-node-04-pvc-d5760719-4bd1-4b6b-8805-77c4920a382b-svmmem
-	// 就能找到mount pod
-	//4.juicefs clone /jfs/pvc-b706fd1b-8716-4b82-85be-d25aa8b72197-zndhkm/dataset-default-test-demo /jfs/pvc-b706fd1b-8716-4b82-85be-d25aa8b72197-zndhkm/dataset-default-zkkb
-
-	/*
-		//listMountPodOf
-		   k8sCli, err := kubernetes.NewForConfig(config)
-		   	if err != nil {
-		   		return "", "", err
-		   	}
-		   	cmd := []string{
-		   		"sh",
-		   		"-c",
-		   		command,
-		   	}
-		   	const tty = false
-		   	req := k8sCli.CoreV1().RESTClient().Post().
-		   		Resource("pods").
-		   		Name(podName).
-		   		Namespace(namespace).SubResource("exec").Param("container", containerName)
-		   	req.VersionedParams(
-		   		&v1.PodExecOptions{
-		   			Command: cmd,
-		   			Stdin:   false,
-		   			Stdout:  true,
-		   			Stderr:  true,
-		   			TTY:     tty,
-		   		},
-		   		scheme.ParameterCodec,
-		   	)
-
-		   	var stdout, stderr bytes.Buffer
-		   	exec, err := remotecommand.NewSPDYExecutor(config, "POST", req.URL())
-		   	if err != nil {
-		   		return "", "", err
-		   	}
-		   	err = exec.Stream(remotecommand.StreamOptions{
-		   		Stdin:  nil,
-		   		Stdout: &stdout,
-		   		Stderr: &stderr,
-		   	})
-		   	if err != nil {
-		   		return "", "", err
-		   	}
-		   	return strings.TrimSpace(stdout.String()), strings.TrimSpace(stderr.String()), err
-	*/
-
-	return nil
-}
-
 func (r *StorageSetReconciler) SyncDownloaders(ctx context.Context, storageSet *paiv1beta1.StorageSet) error {
-	//原始storageset名称
-	cloneOrigin := tryKeys(storageSet.Labels, pai.LabelClone)
-	if cloneOrigin != "" {
-		//todo
-		originPvcName := cloneOrigin
-		currentPvcName := storageSet.Name
-		return executeJuicefsClone(ctx, r.Client, r.rawClient, storageSet, originPvcName, currentPvcName)
-	}
-
 	exists := make(map[string]bool)
 	for i := range storageSet.Spec.Downloaders {
 		exists[storageSet.Spec.Downloaders[i].Name] = true
@@ -317,6 +193,11 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		storagesetKind = storageSet.Labels[pai.LabelStorageSetKind]
 	}
 
+	tenantname := ""
+	if labels := storageSet.Labels; labels != nil {
+		tenantname = storageSet.Labels[pai.LabelTenant]
+	}
+
 	workDir := tryKeysDef("/data", downloader.Config, "pwd", "workdir", "cwd")
 	c := corev1.Container{
 		Name:            "downloader",
@@ -427,9 +308,19 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		warmUpDir := tryKeys(downloader.Config, "dir", "dirs")
 		command := fmt.Sprintf(`/usr/local/bin/juicefs warmup %s`, warmUpDir)
 		c.Args = []string{command}
+
+	case paiv1beta1.StorageDownloaderKindClone: //clone data
+		originStorageName := tryKeys(downloader.Config, "origin")
+		currentStorageName := tryKeysDef(storageSet.Name, downloader.Config, "current")
+		tenantName := tryKeysDef(tenantname, downloader.Config, "tenant")
+		mountPodNamespace := tryKeysDef("juicefs-system", downloader.Config, "mountpod-namespace")
+		c.Command = []string{"/app/clone",
+			"--origin=" + originStorageName,
+			"--current=" + currentStorageName,
+			"--mountpod-namespace=" + mountPodNamespace,
+			"--tenant=" + tenantName,
+		}
 	}
-	//juicefs clone /jfs/pvc-b706fd1b-8716-4b82-85be-d25aa8b72197-zndhkm/dataset-default-test-demo /jfs/pvc-b706fd1b-8716-4b82-85be-d25aa8b72197-zndhkm/dataset-default-zkkb
-	//创建新的
 	pod.Spec = corev1.PodSpec{
 		RestartPolicy:      corev1.RestartPolicyOnFailure,
 		ServiceAccountName: StorageSetDownloaderServiceAccount,

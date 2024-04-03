@@ -43,7 +43,6 @@ const (
 	LabelRoleName         = "pai.kubegems.io/role-name"
 	LabelGeneration       = "pai.kubegems.io/generation"
 	LabelShared           = "pai.kubegems.io/shared"
-	LabelClone            = "pai.kubegems.io/clone-origin"
 	LabelNodeRole         = "pai.kubegems.io/node-role"
 	LabelJobKind          = "pai.kubegems.io/job-kind"
 	LabelMountSource      = "pai.kubegems.io/mount-source"

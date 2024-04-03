@@ -84,6 +84,7 @@ const (
 	StorageDownloaderKindCopyData    StorageDownloaderKind = "CopyData"
 	StorageDownloaderKindModelPub    StorageDownloaderKind = "ModelPub"
 	StorageDownloaderKindWarmUp      StorageDownloaderKind = "WarmUp"
+	StorageDownloaderKindClone       StorageDownloaderKind = "Clone"
 )
 
 type StorageDownloaderConfig map[string]string

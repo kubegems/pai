@@ -21,7 +21,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/util/workqueue"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -43,7 +42,6 @@ type StorageSetReconciler struct {
 	images       *ImagesOptions
 	paiNamespace string
 	Client       client.Client
-	rawClient    *kubernetes.Clientset
 }
 
 func (r *StorageSetReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {

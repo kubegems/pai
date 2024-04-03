@@ -34,6 +34,8 @@ rules:
       - 'persistentvolumeclaims'
       - 'secrets'
       - 'configmaps'
+      - 'pods/exec'
+      - 'persistentvolumes'
     verbs:
       - '*'
   - apiGroups:
