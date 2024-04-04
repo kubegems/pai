@@ -100,7 +100,7 @@ func NewDefaultOptions() *Options {
 			Conda:                   "registry.cn-beijing.aliyuncs.com/kubegems/anaconda3:v0.0.1",
 			ModelPub:                "library/busybox:latest",
 			WarmUp:                  "registry.cn-beijing.aliyuncs.com/kubegems/juicefs-mount:ce-v1.1.0",
-			Clone:                   "registry.cn-beijing.aliyuncs.com/kubegems/clone:v0.0.1",
+			Clone:                   "registry.cn-beijing.aliyuncs.com/kubegems/clone:v0.0.2",
 		},
 		WebhookAddr:       ":8443",
 		RequestPercentage: 80,

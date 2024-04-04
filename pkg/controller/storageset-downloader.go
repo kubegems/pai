@@ -250,26 +250,30 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		var reqCmd string
 		reqs := tryKeys(downloader.Config, "requir", "requires") //tensorflow==2.3.1;fastapi==0.63.0
 		for _, i := range strings.Split(reqs, ";") {
-			reqCmd += (i + " ")
+			reqCmd += (i + "\n")
 		}
+		initCommand := fmt.Sprintf("echo '%s' > requirements.txt", reqCmd)
+		reset := tryKeys(downloader.Config, "reset")
+		if reset == "true" {
+			initCommand = fmt.Sprintf("rm -rf %s/* && echo '%s' > requirements.txt", workDir, reqCmd)
+		}
+		pod.Spec.InitContainers = []corev1.Container{{
+			Name:            "init-downloader",
+			Image:           "library/busybox:latest",
+			Command:         []string{"/bin/sh", "-c"},
+			Args:            []string{initCommand},
+			WorkingDir:      workDir,
+			VolumeMounts:    []corev1.VolumeMount{{Name: "data", MountPath: workDir}},
+			ImagePullPolicy: corev1.PullPolicy(tryKeysDef(string(corev1.PullIfNotPresent), downloader.Config, "pull-policy")),
+		}}
 		c.Command = []string{"/bin/bash", "-c"}
-		//pip config set global.index-url https://mirrors.aliyun.com/pypi/simple/
-		// base image is anaconda/anaconda3
 		pythonVersion := tryKeys(downloader.Config, "version", "versions")
 		pipServer := tryKeys(downloader.Config, "pip-server")
 		if pipServer == "" {
 			pipServer = "https://mirrors.aliyun.com/pypi/simple/"
 		}
-		cmdLine := fmt.Sprintf(`conda create --prefix=%s --yes python=%s`,
-			workDir, pythonVersion)
-		if tryKeys(downloader.Config, "reset") == "true" {
-			cmdLine = fmt.Sprintf(`rm -rf /data/* && conda create --prefix=%s --yes python=%s`,
-				workDir, pythonVersion)
-		}
-		sourceCmd := fmt.Sprintf(`source activate %s && pip config set global.index-url %s && pip install %s`,
-			workDir, pipServer, reqCmd)
-
-		c.Args = []string{fmt.Sprintf("%s && %s", cmdLine, sourceCmd)}
+		command := fmt.Sprintf("/conda.sh %s %s %s requirements.txt", workDir, pythonVersion, pipServer)
+		c.Args = []string{command}
 	case paiv1beta1.StorageDownloaderKindCopyData: //copy data job
 		srcAccessKey := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyReadWriteAccessKey)
 		srcSecretKey := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyReadWriteSecretKey)
@@ -304,7 +308,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		c.Command = []string{"tail", "-f", "/dev/null"}
 
 	case paiv1beta1.StorageDownloaderKindWarmUp: //warm up data
-		c.Command = []string{"sh", "-c"}
+		c.Command = []string{"/bin/sh", "-c"}
 		warmUpDir := tryKeys(downloader.Config, "dir", "dirs")
 		command := fmt.Sprintf(`/usr/local/bin/juicefs warmup %s`, warmUpDir)
 		c.Args = []string{command}
@@ -425,5 +429,5 @@ RUN conda config --set show_channel_urls yes
 CMD [/bin/bash]
 
 docker buildx build --platform linux/amd64 -t anaconda/anaconda3:latest . -f Dockerfile --load
-docker run -it anaconda/anaconda3:latest /bin/bash
+docker run -v /Users/kezheng/conda.sh:/conda.sh   -it anaconda/anaconda3:latest /bin/bash
 */
