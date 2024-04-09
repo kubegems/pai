@@ -107,6 +107,7 @@ func action(ctx context.Context, cli client.Client, nodename string, annotation 
 		}
 		pai.MergeLabelsAnnotations(node, an.labels, an.annotation)
 		if err := cli.Update(ctx, node); err != nil {
+			log.Info("update failed:", "err", err)
 			return err
 		}
 	}

@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/go-logr/logr"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
@@ -141,14 +142,22 @@ func getMapString(m map[string]string, k string) string {
 }
 
 type StorageSetStatus struct {
-	Host              string `json:"host"`
-	ReadOnlyUserName  string `json:"readOnlyUserName"`
-	ReadOnlyPassword  string `json:"readOnlyPassword"`
-	ReadWriteUserName string `json:"readWriteUserName"`
-	ReadWritePassword string `json:"readWritePassword"`
-	Bucket            string `json:"bucket"`
-	Size              uint64 `json:"size"`
-	ObjectsCount      uint64 `json:"objectsCount"`
+	Host              string             `json:"host"`
+	ReadOnlyUserName  string             `json:"readOnlyUserName"`
+	ReadOnlyPassword  string             `json:"readOnlyPassword"`
+	ReadWriteUserName string             `json:"readWriteUserName"`
+	ReadWritePassword string             `json:"readWritePassword"`
+	Bucket            string             `json:"bucket"`
+	Size              uint64             `json:"size"`
+	ObjectsCount      uint64             `json:"objectsCount"`
+	Clients           []StorageSetClient `json:"clients"`
+}
+
+type StorageSetClient struct {
+	Client       string `json:"client"`       //关联的客户端
+	ReferenceJob string `json:"referenceJob"` //关联的job
+	Type         string `json:"type"`         //类型
+	RunningTime  string `json:"runningTime"`  //运行时间
 }
 
 type StorageSetConfig map[string]string
@@ -256,10 +265,12 @@ func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet, options
 	if err != nil {
 		return err
 	}
+	storageSetName := ss.ObjectName()
+	namespace := m.options.Namespace
 	storageset := &paiv1beta1.StorageSet{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      ss.ObjectName(),
-			Namespace: m.options.Namespace,
+			Name:      storageSetName,
+			Namespace: namespace,
 		},
 	}
 	if err := cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset); err != nil {
@@ -270,7 +281,36 @@ func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet, options
 	if currentUser := UsernameFromContext(ctx); currentUser != ss.Creator {
 		ss.Status.ReadWriteUserName, ss.Status.ReadWritePassword = "", ""
 	}
+	ssc, err := getStoragesetClientInfo(ctx, cli, storageSetName, namespace)
+	if err != nil {
+		return err
+	}
+	ss.Status.Clients = ssc
 	return nil
+}
+
+func getStoragesetClientInfo(ctx context.Context, cli client.Client, storasetName, ns string) ([]StorageSetClient, error) {
+	ssc := make([]StorageSetClient, 0)
+	podList := &corev1.PodList{}
+	if err := cli.List(ctx, podList, client.InNamespace(ns)); err != nil {
+		return nil, err
+	}
+	for _, pod := range podList.Items {
+		for _, volume := range pod.Spec.Volumes {
+			if volume.VolumeSource.PersistentVolumeClaim != nil &&
+				volume.VolumeSource.PersistentVolumeClaim.ClaimName == storasetName &&
+				len(pod.ObjectMeta.OwnerReferences) > 0 && pod.ObjectMeta.OwnerReferences[0].Kind == "Job" {
+				ssc = append(ssc, StorageSetClient{
+					ReferenceJob: pod.Labels[pai.LabelJobName],
+					Type:         pod.Labels[pai.LabelJobKind],
+					RunningTime:  pod.Status.StartTime.String(),
+					Client:       pod.Name,
+				})
+				break
+			}
+		}
+	}
+	return ssc, nil
 }
 
 type StorageSetOptions struct {

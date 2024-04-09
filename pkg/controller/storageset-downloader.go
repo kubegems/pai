@@ -19,8 +19,10 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"os"
 	"reflect"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/exp/maps"
@@ -211,7 +213,8 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			{Name: "PAI_STORAGE_SET_KIND", Value: storagesetKind},
 		},
 	}
-
+	var initContainer *corev1.Container
+	pvcName := storageSet.Name
 	switch downloader.Kind {
 	case paiv1beta1.StorageDownloaderKindDefault, "":
 		if script := tryKeys(downloader.Config, "script", "shell"); script != "" {
@@ -257,7 +260,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		if reset == "true" {
 			initCommand = fmt.Sprintf("rm -rf %s/* && echo '%s' > requirements.txt", workDir, reqCmd)
 		}
-		pod.Spec.InitContainers = []corev1.Container{{
+		initContainer = &corev1.Container{
 			Name:            "init-downloader",
 			Image:           "library/busybox:latest",
 			Command:         []string{"/bin/sh", "-c"},
@@ -265,7 +268,8 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			WorkingDir:      workDir,
 			VolumeMounts:    []corev1.VolumeMount{{Name: "data", MountPath: workDir}},
 			ImagePullPolicy: corev1.PullPolicy(tryKeysDef(string(corev1.PullIfNotPresent), downloader.Config, "pull-policy")),
-		}}
+		}
+
 		c.Command = []string{"/bin/bash", "-c"}
 		pythonVersion := tryKeys(downloader.Config, "version", "versions")
 		pipServer := tryKeys(downloader.Config, "pip-server")
@@ -315,6 +319,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 
 	case paiv1beta1.StorageDownloaderKindClone: //clone data
 		originStorageName := tryKeys(downloader.Config, "origin")
+		pvcName = originStorageName //挂载原pvc，避免创建子目录
 		currentStorageName := tryKeysDef(storageSet.Name, downloader.Config, "current")
 		tenantName := tryKeysDef(tenantname, downloader.Config, "tenant")
 		mountPodNamespace := tryKeysDef("juicefs-system", downloader.Config, "mountpod-namespace")
@@ -333,11 +338,15 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			{
 				Name: "data",
 				VolumeSource: corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
-					ClaimName: storageSet.Name, // use storage set name as pvc name
+					ClaimName: pvcName, // use storage set name as pvc name
 				}},
 			},
 		},
 	}
+	if initContainer != nil {
+		pod.Spec.InitContainers = []corev1.Container{*initContainer}
+	}
+
 	if err := client.IgnoreAlreadyExists(r.Client.Create(ctx, pod)); err != nil {
 		return err
 	}
@@ -413,9 +422,22 @@ func completeHFContainer(c *corev1.Container, hfimage string, config map[string]
 	return nil
 }
 
+func getFileInode(path string) (uint64, error) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return 0, err
+	}
+	if sst, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return sst.Ino, nil
+	}
+	return 0, nil
+}
+
 /*
 #anaconda3 Dockerfile
 FROM ubuntu:20.04
+COPY conda.sh /conda.sh
+RUN chmod +x /conda.sh
 RUN apt-get update && \
     apt-get install -y wget bzip2 gcc make&& \
     rm -rf /var/lib/apt/lists/*
