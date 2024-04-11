@@ -162,10 +162,10 @@ func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.
 	ss.Status.State.Status[StorageSetStatusKeyReadOnlySecretKey] = readOnlySk
 	ss.Status.State.Status[StorageSetStatusKeyReadWriteAccessKey] = readWriteAk
 	ss.Status.State.Status[StorageSetStatusKeyReadWriteSecretKey] = readWriteSk
-	// if err = setS3BucketQuota(ctx, cli, bucketName,
-	// 	ss.Status.State.Status[StorageSetStatusKeyPersistentVolumeClaimSize]); err != nil {
-	// 	return err
-	// }
+	if err = setS3BucketQuota(ctx, cli, bucketName,
+		ss.Status.State.Status[StorageSetStatusKeyPersistentVolumeClaimSize]); err != nil {
+		return err
+	}
 	return nil
 }
 

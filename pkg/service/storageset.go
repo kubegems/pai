@@ -158,6 +158,7 @@ type StorageSetClient struct {
 	ReferenceJob string `json:"referenceJob"` //关联的job
 	Type         string `json:"type"`         //类型
 	RunningTime  string `json:"runningTime"`  //运行时间
+	Namespace    string `json:"namespace"`
 }
 
 type StorageSetConfig map[string]string
@@ -290,6 +291,36 @@ func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet, options
 }
 
 func getStoragesetClientInfo(ctx context.Context, cli client.Client, storasetName, ns string) ([]StorageSetClient, error) {
+	// 通过storageset找到pv
+	pvc := &corev1.PersistentVolumeClaim{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      storasetName,
+			Namespace: ns,
+		},
+	}
+	if err := cli.Get(ctx, client.ObjectKeyFromObject(pvc), pvc); err != nil {
+		return nil, err
+	}
+	pvName := pvc.Spec.VolumeName
+	//2.通过pv找到mountpod
+	labelSelector := labels.NewSelector()
+	r, _ := labels.NewRequirement("app.kubernetes.io/name", selection.Equals, []string{"juicefs-mount"})
+	labelSelector = labelSelector.Add(*r)
+	r1, _ := labels.NewRequirement("volume-id", selection.Equals, []string{pvName})
+	labelSelector = labelSelector.Add(*r1)
+	mountpodList := &corev1.PodList{}
+	if err := cli.List(ctx, mountpodList, client.InNamespace("juicefs-system"), client.MatchingLabelsSelector{Selector: labelSelector}); err != nil {
+		return nil, err
+	}
+	var empty corev1.Pod
+	sameNodeFn := func(list []corev1.Pod, s string) (corev1.Pod, error) {
+		for _, ele := range list {
+			if ele.Status.HostIP == s {
+				return ele, nil
+			}
+		}
+		return empty, fmt.Errorf("not found")
+	}
 	ssc := make([]StorageSetClient, 0)
 	podList := &corev1.PodList{}
 	if err := cli.List(ctx, podList, client.InNamespace(ns)); err != nil {
@@ -300,11 +331,16 @@ func getStoragesetClientInfo(ctx context.Context, cli client.Client, storasetNam
 			if volume.VolumeSource.PersistentVolumeClaim != nil &&
 				volume.VolumeSource.PersistentVolumeClaim.ClaimName == storasetName &&
 				len(pod.ObjectMeta.OwnerReferences) > 0 && pod.ObjectMeta.OwnerReferences[0].Kind == "Job" {
+				matchPod, err := sameNodeFn(mountpodList.Items, pod.Status.HostIP)
+				if err != nil {
+					break
+				}
 				ssc = append(ssc, StorageSetClient{
 					ReferenceJob: pod.Labels[pai.LabelJobName],
 					Type:         pod.Labels[pai.LabelJobKind],
-					RunningTime:  pod.Status.StartTime.String(),
-					Client:       pod.Name,
+					RunningTime:  matchPod.Status.StartTime.String(),
+					Client:       matchPod.Name,
+					Namespace:    matchPod.Namespace,
 				})
 				break
 			}
