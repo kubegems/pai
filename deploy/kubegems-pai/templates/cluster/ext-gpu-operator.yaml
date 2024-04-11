@@ -19,6 +19,11 @@ spec:
         # repository: registry.k8s.io/nfd/node-feature-discovery
         {{ include "common.images.repository" ( dict "registry" "registry.k8s.io" "repository" "nfd/node-feature-discovery" "context" .) }}
     dcgmExporter:
+      # repository: nvcr.io/nvidia/k8s
+      {{ include "common.images.repository" ( dict "registry" "nvcr.io" "repository" "nvidia/k8s" "context" .) }}
+      {{- if index .Values.controller "gpu-operator" "dcgmExporter" "version"}}
+      version: {{ index .Values.controller "gpu-operator" "dcgmExporter" "version" }}
+      {{- end }}
       serviceMonitor:
         enabled: true
         honorLabels: true

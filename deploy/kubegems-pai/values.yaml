@@ -284,6 +284,8 @@ controller:
   gpu-operator:
     enabled: false
     version: v23.6.0
+    dcgmExporter:
+      version: ""
   volcano:
     enabled: false
     version: 1.8.0
