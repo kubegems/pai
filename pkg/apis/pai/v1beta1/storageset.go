@@ -97,6 +97,7 @@ type StorageDownloaderState struct {
 	PodName             string       `json:"podName,omitempty"`
 	StartTimestamp      *metav1.Time `json:"startTimestamp,omitempty"`
 	CompletionTimestamp *metav1.Time `json:"completionTimestamp,omitempty"`
+	PodStatus           string       `json:"podStatus,omitempty"`
 }
 
 // +kubebuilder:object:root=true

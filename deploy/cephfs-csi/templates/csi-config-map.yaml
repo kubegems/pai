@@ -1,0 +1,8 @@
+---
+apiVersion: v1
+kind: ConfigMap
+data:
+  config.json: {{ .Values.ceph.config | toJson }}
+metadata:
+  name: ceph-csi-config
+  namespace: {{ .Values.global.namespace }}

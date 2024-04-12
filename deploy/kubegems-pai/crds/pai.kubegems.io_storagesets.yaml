@@ -76,6 +76,8 @@ spec:
                       type: string
                     podName:
                       type: string
+                    podStatus:
+                      type: string
                     startTimestamp:
                       format: date-time
                       type: string

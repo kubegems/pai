@@ -158,6 +158,7 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 		// job not found, job already completed and cleaned up
 		return nil
 	}
+	state.PodStatus = string(pod.Status.Phase)
 	switch pod.Status.Phase {
 	case corev1.PodPending:
 		state.Message = "job is pending"
