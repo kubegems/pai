@@ -36,7 +36,7 @@ spec:
         #将storageset的扩展标签转化为pai的pvc标签
         - record: pai_pvc_info
           expr: |
-            sum(label_replace(label_replace(label_replace(label_replace(kube_persistentvolumeclaim_labels * on (persistentvolumeclaim) group_left (annotation_pai_kubegems_io_creator) kube_persistentvolumeclaim_annotations,"user","$1","annotation_pai_kubegems_io_creator","(.*)"),"tenant","$1","label_pai_kubegems_io_tenant","(.*)"),"storageset_kind","$1","label_pai_kubegems_io_storageset_kind","(.*)"),"bucket","$1","persistentvolumeclaim","(.*)"))
+            sum(label_replace(label_replace(label_replace(label_replace(kube_persistentvolumeclaim_labels{label_pai_kubegems_io_storageset_kind!=""} * on (namespace,persistentvolumeclaim) group_left (annotation_pai_kubegems_io_creator) kube_persistentvolumeclaim_annotations,"user","$1","annotation_pai_kubegems_io_creator","(.*)"),"tenant","$1","label_pai_kubegems_io_tenant","(.*)"),"storageset_kind","$1","label_pai_kubegems_io_storageset_kind","(.*)"),"bucket","$1","persistentvolumeclaim","(.*)"))
             by (tenant,user,storageset_kind,persistentvolumeclaim,namespace,bucket)
         #统计juicefs的详细使用情况
         - record: pai_storageset_total_files

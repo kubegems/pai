@@ -19,10 +19,8 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"os"
 	"reflect"
 	"strings"
-	"syscall"
 	"time"
 
 	"golang.org/x/exp/maps"
@@ -40,6 +38,7 @@ import (
 // same with controller's service account
 const StorageSetDownloaderServiceAccount = "kubegems-pai-controller"
 
+// 满足条件才出发storageset的sync
 func (r *StorageSetReconciler) UpdateByJobPodStatucChanges() predicate.Predicate {
 	return predicate.Funcs{
 		UpdateFunc: func(e event.UpdateEvent) bool {
@@ -426,17 +425,6 @@ func completeHFContainer(c *corev1.Container, hfimage string, config map[string]
 	args = append(args, tryKeys(config, "name", "repo"))
 	c.Args = args
 	return nil
-}
-
-func getFileInode(path string) (uint64, error) {
-	fi, err := os.Stat(path)
-	if err != nil {
-		return 0, err
-	}
-	if sst, ok := fi.Sys().(*syscall.Stat_t); ok {
-		return sst.Ino, nil
-	}
-	return 0, nil
 }
 
 /*
