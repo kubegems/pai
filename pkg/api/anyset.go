@@ -103,7 +103,7 @@ func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request, tenant
 func (a *API) ApplyStorageSet(resp http.ResponseWriter, req *http.Request) {
 	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) error {
 		SetCreatorFromContext(req.Context(), ss)
-		if err := a.service.ApplyStorageSet(ctx, ss); err != nil {
+		if err := a.service.ApplyStorageSet(ctx, ss, req.Method); err != nil {
 			return err
 		}
 		response.OK(resp, ss)

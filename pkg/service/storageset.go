@@ -282,6 +282,11 @@ func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet, options
 	if currentUser := UsernameFromContext(ctx); currentUser != ss.Creator {
 		ss.Status.ReadWriteUserName, ss.Status.ReadWritePassword = "", ""
 	}
+	//排除codeset
+	if ss.Labels[pai.LabelStorageSetKind] == pai.LabelStorageSetKindCodeSet {
+		return nil
+	}
+
 	ssc, err := getStoragesetClientInfo(ctx, cli, storageSetName, namespace)
 	if err != nil {
 		return err
@@ -353,11 +358,11 @@ type StorageSetOptions struct {
 	CreatePvc bool
 }
 
-func (m *CoreService) ApplyStorageSet(ctx context.Context, ss *StorageSet) error {
+func (m *CoreService) ApplyStorageSet(ctx context.Context, ss *StorageSet, action string) error {
 	if err := staticCheckStorageSet(ss); err != nil {
 		return err
 	}
-	return applyPaiStorageSet(ctx, m, ss)
+	return applyPaiStorageSet(ctx, m, ss, action)
 }
 
 func (m *CoreService) DeleteStorageSet(ctx context.Context, ss *StorageSet) error {
@@ -387,11 +392,12 @@ func staticCheckStorageSet(ss *StorageSet) error {
 	return nil
 }
 
-func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) error {
+func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet, action string) error {
 	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err
 	}
+
 	if len(ss.Downloaders) == 0 && ss.Kind != StorageSetKindCodeset {
 		ss.Downloaders = []Downloader{
 			{
@@ -414,6 +420,16 @@ func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) err
 			Namespace: m.options.Namespace,
 		},
 	}
+
+	switch action {
+	case http.MethodPost:
+		//新建
+		if err := cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset); err == nil {
+			//存在
+			return fmt.Errorf("storageset %s already exists", storageset.Name)
+		}
+	}
+
 	if _, err := controllerutil.CreateOrUpdate(ctx, cli, storageset, func() error {
 		ss.To(storageset, m.options.Namespace)
 		return nil
