@@ -50,9 +50,14 @@ func (r *StorageSetReconciler) UpdateByJobPodStatucChanges() predicate.Predicate
 			if pod.DeletionTimestamp != nil {
 				return false
 			}
-			// only care about the job reach a terminal state
-			// or cause (client cache not refreshed) storageset reconciler (re)create same job at a short time
-			return pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed
+			if pod.Status.Phase == "" {
+				return false
+			}
+			old, ok := e.ObjectOld.(*corev1.Pod)
+			if !ok {
+				return false
+			}
+			return old.Status.Phase != pod.Status.Phase
 		},
 	}
 }
@@ -250,9 +255,9 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			tryKeysDef("modelx", downloader.Config, "command", "cmd", "shell"),
 		}
 		c.Args = []string{tryKeysDef("pull", downloader.Config, "action"), modelxurl, "."}
-	case paiv1beta1.StorageDownloaderKindPythonEnv: //init workspace python env job
+	case paiv1beta1.StorageDownloaderKindPythonEnv: // init workspace python env job
 		var reqCmd string
-		reqs := tryKeys(downloader.Config, "requir", "requires") //tensorflow==2.3.1;fastapi==0.63.0
+		reqs := tryKeys(downloader.Config, "requir", "requires") // tensorflow==2.3.1;fastapi==0.63.0
 		for _, i := range strings.Split(reqs, ";") {
 			reqCmd += (i + "\n")
 		}
@@ -279,7 +284,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		}
 		command := fmt.Sprintf("/conda.sh %s %s %s requirements.txt", workDir, pythonVersion, pipServer)
 		c.Args = []string{command}
-	case paiv1beta1.StorageDownloaderKindCopyData: //copy data job
+	case paiv1beta1.StorageDownloaderKindCopyData: // copy data job
 		srcAccessKey := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyReadWriteAccessKey)
 		srcSecretKey := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyReadWriteSecretKey)
 		srcEndpoint := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyS3Endpoint)
@@ -288,7 +293,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		if err != nil {
 			return err
 		}
-		//TODO - 暂时不支持virtual host style方式，后续完善
+		// TODO - 暂时不支持virtual host style方式，后续完善
 		destAccessKey := tryKeys(downloader.Config, "accessKey")
 		destSecretKey := tryKeys(downloader.Config, "secretKey")
 		destEndpoint := tryKeys(downloader.Config, "endpoint")
@@ -309,22 +314,23 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		}
 		c.Args = []string{command}
 
-	case paiv1beta1.StorageDownloaderKindModelPub: //model publish job
+	case paiv1beta1.StorageDownloaderKindModelPub: // model publish job
 		c.Command = []string{"tail", "-f", "/dev/null"}
 
-	case paiv1beta1.StorageDownloaderKindWarmUp: //warm up data
+	case paiv1beta1.StorageDownloaderKindWarmUp: // warm up data
 		c.Command = []string{"/bin/sh", "-c"}
 		warmUpDir := tryKeys(downloader.Config, "dir", "dirs")
 		command := fmt.Sprintf(`/usr/local/bin/juicefs warmup %s`, warmUpDir)
 		c.Args = []string{command}
 
-	case paiv1beta1.StorageDownloaderKindClone: //clone data
+	case paiv1beta1.StorageDownloaderKindClone: // clone data
 		originStorageName := tryKeys(downloader.Config, "origin")
-		pvcName = originStorageName //挂载原pvc，避免创建子目录
+		pvcName = originStorageName // 挂载原pvc，避免创建子目录
 		currentStorageName := tryKeysDef(storageSet.Name, downloader.Config, "current")
 		tenantName := tryKeysDef(tenantname, downloader.Config, "tenant")
 		mountPodNamespace := tryKeysDef("juicefs-system", downloader.Config, "mountpod-namespace")
-		c.Command = []string{"/app/clone",
+		c.Command = []string{
+			"/app/clone",
 			"--origin=" + originStorageName,
 			"--current=" + currentStorageName,
 			"--mountpod-namespace=" + mountPodNamespace,
@@ -364,7 +370,6 @@ func generateCopyObjectAlias(ak, sk, endpoint string) (string, error) {
 		return "", e
 	}
 	return fmt.Sprintf("%s://%s:%s@%s", u.Scheme, ak, sk, u.Host), nil
-
 }
 
 func GenerateDownloaderPodName(ssname string, downloader *paiv1beta1.StorageDownloader) string {
