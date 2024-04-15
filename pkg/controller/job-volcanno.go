@@ -693,7 +693,7 @@ func (r *VolcanoJobProvider) injectGitInitContainer(_ context.Context,
 	_ *paiv1beta1.Job, _ *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
 	config paiv1beta1.StorageProviderConfig, intovolname string,
 ) error {
-	initcontainer := getOrCreateInitContainer(task, "git-init")
+	initcontainer := getOrCreateInitContainer(task, "git-"+intovolname)
 	initcontainer.WorkingDir = GitInitCloneDir
 	initcontainer.VolumeMounts = append(initcontainer.VolumeMounts, v1.VolumeMount{
 		Name: intovolname, MountPath: GitInitCloneDir,
