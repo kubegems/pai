@@ -20,19 +20,36 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"time"
 
 	"k8s.io/apimachinery/pkg/labels"
 	"kubegems.io/library/rest/request"
 )
 
+// nolint interfacebloat
+type Object interface {
+	GetName() string
+	SetName(name string)
+
+	GetUpdatedAt() time.Time
+	SetUpdatedAt(t time.Time)
+
+	GetDeletedAt() *time.Time
+	SetDeletedAt(time *time.Time)
+
+	GetCreatedAt() time.Time
+	SetCreatedAt(t time.Time)
+
+	GetCreator() string
+	SetCreator(name string)
+}
+
 type Storage interface {
-	Create(ctx context.Context, name string, in any) error
-	Get(ctx context.Context, name string, out any) error
-	Update(ctx context.Context, name string, in any) error
+	Create(ctx context.Context, in Object) error
+	Get(ctx context.Context, name string, out Object) error
+	Update(ctx context.Context, in Object) error
 	List(ctx context.Context, list any, options ...ListOption) error
-	Count(ctx context.Context, list any, options ...ListOption) (int64, error)
-	ListWithTotal(ctx context.Context, list any, total *int64, options ...ListOption) error
-	Delete(ctx context.Context, name string, out any) error
+	Delete(ctx context.Context, out Object) error
 	On(conds ...Condition) Storage
 }
 
@@ -52,16 +69,32 @@ type Condition struct {
 	Value any
 }
 
+func CondEqual(key string, value any) Condition {
+	return Condition{Key: key, Op: ConditionOperatorEqual, Value: value}
+}
+
+func CondIn(key string, list ...any) Condition {
+	return Condition{Key: key, Op: ConditionOperatorIn, Value: list}
+}
+
 type ListOptions struct {
 	Page          int
 	Size          int
 	Order         string
+	Total         *int64
 	Search        string
 	LabelSelector labels.Selector
 	Fields        []string // fields to select
 }
 
 type ListOption func(*ListOptions)
+
+// WithTotal query total items
+func WithTotal(total *int64) ListOption {
+	return func(o *ListOptions) {
+		o.Total = total
+	}
+}
 
 func WithPageSize(page, size int) ListOption {
 	return func(o *ListOptions) {

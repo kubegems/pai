@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/go-logr/logr"
 	gomysql "github.com/go-sql-driver/mysql"
@@ -122,19 +123,25 @@ func (s *GormStorage) On(conds ...Condition) Storage {
 	}
 }
 
-func (s *GormStorage) Create(ctx context.Context, name string, in any) error {
+func (s *GormStorage) Create(ctx context.Context, in Object) error {
 	resource := TableName(in)
+	name := in.GetName()
 	if name == "" {
 		return NewEmptyNameStorageError(resource)
 	}
-	save := s.helper.ToDriverValueMap(in, false)
+	if in.GetCreatedAt().IsZero() {
+		now := time.Now()
+		in.SetCreatedAt(now)
+		in.SetUpdatedAt(now)
+	}
+	save := s.helper.ToDriverValueMap(in)
 	if err := s.prepare(ctx, resource).Create(save).Error; err != nil {
 		return mapGormError(err, resource, name)
 	}
 	return nil
 }
 
-func (s *GormStorage) Get(ctx context.Context, name string, into any) error {
+func (s *GormStorage) Get(ctx context.Context, name string, into Object) error {
 	resource := TableName(into)
 	if name == "" {
 		return NewEmptyNameStorageError(resource)
@@ -153,12 +160,14 @@ func (s *GormStorage) Get(ctx context.Context, name string, into any) error {
 	return nil
 }
 
-func (s *GormStorage) Update(ctx context.Context, name string, into any) error {
+func (s *GormStorage) Update(ctx context.Context, into Object) error {
 	resource := TableName(into)
+	name := into.GetName()
 	if name == "" {
 		return NewEmptyNameStorageError(resource)
 	}
-	save := s.helper.ToDriverValueMap(into, true)
+	into.SetUpdatedAt(time.Now())
+	save := s.helper.ToDriverValueMap(into)
 	if err := s.prepare(ctx, resource).Where("name = ?", name).Updates(save).Error; err != nil {
 		return mapGormError(err, resource, name)
 	}
@@ -170,54 +179,50 @@ func (s *GormStorage) List(ctx context.Context, list any, options ...ListOption)
 	for _, opt := range options {
 		opt(opts)
 	}
-	return s.list(ctx, list, opts)
+	return s.list(ctx, list, opts.Total, opts)
 }
 
-func (s *GormStorage) Count(ctx context.Context, list any, options ...ListOption) (int64, error) {
-	opts := &ListOptions{}
-	for _, opt := range options {
-		opt(opts)
-	}
-	count := new(int64)
-	err := s.count(ctx, list, count, opts)
-	return *count, mapGormError(err, TableName(list), "")
-}
-
-func (s *GormStorage) ListWithTotal(ctx context.Context, list any, total *int64, options ...ListOption) error {
-	opts := &ListOptions{}
-	for _, opt := range options {
-		opt(opts)
-	}
-	if err := s.count(ctx, list, total, opts); err != nil {
-		return err
-	}
-	if err := s.list(ctx, list, opts); err != nil {
-		return err
-	}
-	return nil
-}
-
-func (s *GormStorage) Delete(ctx context.Context, name string, into any) error {
+func (s *GormStorage) Delete(ctx context.Context, into Object) error {
 	resource := TableName(into)
+	name := into.GetName()
 	if name == "" {
 		return NewEmptyNameStorageError(resource)
 	}
-	intoV := s.helper.ToDriverValueMap(into, true)
+	intoV := s.helper.ToDriverValueMap(into)
 	if err := s.prepare(ctx, resource).Where("name = ?", name).Delete(intoV).Error; err != nil {
 		return mapGormError(err, resource, name)
 	}
 	return nil
 }
 
-func (s *GormStorage) count(ctx context.Context, list any, count *int64, opts *ListOptions) error {
-	resource := TableName(list)
-	err := s.applyListOptions(s.prepare(ctx, resource), opts, false).Count(count).Error
-	return mapGormError(err, resource, "")
-}
-
-func (s *GormStorage) list(ctx context.Context, list any, opts *ListOptions) error {
-	resource := TableName(list)
-	db := s.applyListOptions(s.prepare(ctx, resource), opts, true)
+func (s *GormStorage) list(ctx context.Context, list any, total *int64, opts *ListOptions) error {
+	resource, err := TableNameFromList(list)
+	if err != nil {
+		return err
+	}
+	db := s.prepare(ctx, resource)
+	if opts.Order != "" {
+		if strings.HasPrefix(opts.Order, "-") {
+			db = db.Order(strings.TrimPrefix(opts.Order, "-") + " DESC")
+		} else {
+			db = db.Order(opts.Order + " ASC")
+		}
+	}
+	if opts.Search != "" {
+		db = db.Where("name like ?", fmt.Sprintf("%%%s%%", opts.Search))
+	}
+	if opts.LabelSelector != nil {
+		db = s.applyLabelsSelector(db, opts.LabelSelector)
+	}
+	if opts.Page > 0 && opts.Size > 0 {
+		if total != nil {
+			if err := db.Count(total).Error; err != nil {
+				return mapGormError(err, resource, "")
+			}
+		}
+		db = db.Offset((opts.Page - 1) * opts.Size).Limit(opts.Size)
+	}
+	// fields filter
 	if len(opts.Fields) > 0 {
 		db = db.Select(s.quoteKeys(opts.Fields))
 	} else {
@@ -232,26 +237,6 @@ func (s *GormStorage) list(ctx context.Context, list any, opts *ListOptions) err
 		return mapGormError(err, resource, "")
 	}
 	return nil
-}
-
-func (s *GormStorage) applyListOptions(db *gorm.DB, opts *ListOptions, withpage bool) *gorm.DB {
-	if opts.Order != "" {
-		if strings.HasPrefix(opts.Order, "-") {
-			db = db.Order(strings.TrimPrefix(opts.Order, "-") + " DESC")
-		} else {
-			db = db.Order(opts.Order + " ASC")
-		}
-	}
-	if opts.Search != "" {
-		db = db.Where("name like ?", fmt.Sprintf("%%%s%%", opts.Search))
-	}
-	if opts.LabelSelector != nil {
-		db = s.applyLabelsSelector(db, opts.LabelSelector)
-	}
-	if withpage && opts.Page > 0 && opts.Size > 0 {
-		db = db.Offset((opts.Page - 1) * opts.Size).Limit(opts.Size)
-	}
-	return db
 }
 
 func (s *GormStorage) applyLabelsSelector(db *gorm.DB, sel labels.Selector) *gorm.DB {
@@ -348,6 +333,17 @@ func mapGormError(err error, resource string, name string) error {
 		}
 	}
 	return err
+}
+
+func TableNameFromList(example any) (string, error) {
+	v := reflect.ValueOf(example)
+	v = reflect.Indirect(v)
+	if v.Kind() != reflect.Slice {
+		return "", NewStorageError(ErrInvalid, "list", "", errors.New("list items must be a slice"))
+	}
+	t := v.Type().Elem()
+	val := reflect.New(t).Interface()
+	return TableName(val), nil
 }
 
 func TableName(example any) string {

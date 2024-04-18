@@ -29,7 +29,7 @@ import (
 
 const DefaultSort = "time-"
 
-type Base service.Base
+type Base = service.Base
 
 func SetCreatorFromContext(ctx context.Context, into any) {
 	if crator, ok := into.(interface{ GetCreator() string }); ok {
@@ -51,13 +51,13 @@ func PageBase[T NameTimed](r *http.Request, list []T) response.Page[T] {
 	}
 	return response.PageFromListOptions(list, options,
 		func(t T) string { return t.GetName() },
-		func(t T) time.Time { return t.GetTime() })
+		func(t T) time.Time { return t.GetCreatedAt() })
 }
 
 func PageBaseOptions[T NameTimed](list []T, options request.ListOptions) response.Page[T] {
 	return response.PageFromListOptions(list, options,
 		func(t T) string { return t.GetName() },
-		func(t T) time.Time { return t.GetTime() })
+		func(t T) time.Time { return t.GetCreatedAt() })
 }
 
 func PageBaseSort[T NameTimed](list []T, options request.ListOptions, sortfun func(a, b T) int) response.Page[T] {
@@ -73,6 +73,16 @@ func SortBase[T NameTimed](r *http.Request, list []T) []T {
 	}
 	slices.SortFunc(list, response.SortByFunc(options.Sort,
 		func(t T) string { return t.GetName() },
-		func(t T) time.Time { return t.GetTime() }))
+		func(t T) time.Time { return t.GetCreatedAt() }))
 	return list
+}
+
+func (a *API) on(resp http.ResponseWriter, req *http.Request, fun func(ctx context.Context) (any, error)) {
+	data, err := fun(req.Context())
+	if err != nil {
+		response.Error(resp, err)
+	}
+	if data != nil {
+		response.OK(resp, data)
+	}
 }

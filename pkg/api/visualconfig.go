@@ -45,7 +45,7 @@ func (a *API) ListVisualConfig(resp http.ResponseWriter, req *http.Request) {
 			return options.Search == "" || strings.Contains(t.GetName(), options.Search)
 		}
 		namefunc := func(t *VisualConfig) string { return t.GetName() }
-		timefunc := func(t *VisualConfig) time.Time { return t.GetTime() }
+		timefunc := func(t *VisualConfig) time.Time { return t.GetCreatedAt() }
 		paged := response.PageFrom(
 			list,
 			options.Page,

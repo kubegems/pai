@@ -79,17 +79,10 @@ func (h *StructHelper) fields(t reflect.Type) map[string]struct{} {
 	return fields
 }
 
-func (h *StructHelper) ToDriverValueMap(target any, isupdate bool) map[string]any {
-	nowv := time.Now()
+func (h *StructHelper) ToDriverValueMap(target Object) map[string]any {
 	result := map[string]any{}
 	kvs := h.FieldMap(reflect.ValueOf(target), false)
 	for name, value := range kvs {
-		if isupdate && name == FieldCreatedAt {
-			continue
-		}
-		if (isupdate && name == FieldUpdatedAt) || (!isupdate && (name == FieldCreatedAt || name == FieldUpdatedAt)) {
-			h.TrySetTime(value, nowv)
-		}
 		result[name] = ToDriverValue(value)
 	}
 	return result
@@ -323,7 +316,12 @@ func (h *StructHelper) FieldMap(v reflect.Value, withinit bool) map[string]refle
 			continue
 		}
 		if isEmbedded {
-			maps.Copy(ret, h.FieldMap(fieldvalues, withinit))
+			for k, v := range h.FieldMap(fieldvalues, withinit) {
+				// embedded field if lower priority then same name field in parent
+				if _, ok := ret[k]; !ok {
+					ret[k] = v
+				}
+			}
 			continue
 		}
 		if h.NameFunc != nil {

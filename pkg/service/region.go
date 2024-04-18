@@ -160,11 +160,11 @@ func (m *CoreService) CreateRegion(ctx context.Context, region *Region) error {
 		return err
 	}
 	_ = details
-	return applyStorage(ctx, m.s, region.Name, region)
+	return applyStorage(ctx, m.s, region)
 }
 
 func (m *CoreService) RemoveRegion(ctx context.Context, name string) error {
-	return m.s.Delete(ctx, name, &Region{})
+	return m.s.Delete(ctx, &Region{Base: Base{Name: name}})
 }
 
 // nolint funlen
@@ -237,11 +237,6 @@ func GetMapVal(kvs map[string]string, key string) string {
 		return ""
 	}
 	return kvs[key]
-}
-
-func (m *CoreService) DeleteRegion(ctx context.Context, name string) error {
-	region := &Region{}
-	return m.s.Delete(ctx, name, region)
 }
 
 func (m *CoreService) LabelNode(ctx context.Context, region string, nodename string, labels map[string]string) error {

@@ -83,6 +83,9 @@ const (
 	JobKindModeling  = "modeling" // modeling
 	JobKindTraining  = "training" // job
 	JobKindInference = "inference"
+
+	LabelStorageSetWorkspaceCatalog              = "pai.kubegems.io/workspace-catalog"
+	LabelStorageSetWorkspaceCatalogCondaTemplate = "condatemplate"
 )
 
 func MergeLabelsAnnotations(obj client.Object, labels, annotations map[string]string) {

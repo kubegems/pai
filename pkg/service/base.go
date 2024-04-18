@@ -17,6 +17,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"time"
 
@@ -28,8 +29,6 @@ import (
 	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
-
-var _ NameTimed = Base{}
 
 type Base struct {
 	Name        string            `json:"name"`
@@ -43,21 +42,52 @@ type Base struct {
 	Annotations map[string]string `json:"annotations,omitempty"`
 }
 
+var _ storage.Object = &Base{}
+
+func (b Base) GetDeletedAt() *time.Time {
+	return b.DeletedAt
+}
+
+// SetDeletedAt implements StorageObject.
+func (b *Base) SetDeletedAt(time *time.Time) {
+	b.DeletedAt = time
+}
+
 func (b Base) GetName() string {
 	return b.Name
 }
 
-func (b Base) GetTime() time.Time {
+func (b *Base) SetName(n string) {
+	b.Name = n
+}
+
+func (b Base) GetCreatedAt() time.Time {
 	return b.CreatedAt
+}
+
+func (b *Base) SetCreatedAt(t time.Time) {
+	b.CreatedAt = t
+}
+
+func (b *Base) GetCreator() string {
+	return b.Creator
 }
 
 func (b *Base) SetCreator(username string) {
 	b.Creator = username
 }
 
-func (b *Base) GetCreator() string {
-	return b.Creator
+func (b *Base) SetUpdatedAt(time time.Time) {
+	b.UpdatedAt = time
 }
+
+func (b Base) GetUpdatedAt() time.Time {
+	return b.UpdatedAt
+}
+
+var _ storage.Object = &Base{}
+
+// nolint interfacebloat
 
 func (b *Base) From(metadata client.Object) {
 	b.Name = DecodeNameFromK8s(metadata)
@@ -85,13 +115,13 @@ func (b *Base) From(metadata client.Object) {
 
 type NameTimed interface {
 	GetName() string
-	GetTime() time.Time
+	GetCreatedAt() time.Time
 }
 
 func SortBase[T NameTimed](list []T) {
 	slices.SortFunc(list, response.SortByFunc("time-",
 		func(t T) string { return t.GetName() },
-		func(t T) time.Time { return t.GetTime() }))
+		func(t T) time.Time { return t.GetCreatedAt() }))
 }
 
 var EncodeToK8sName = controller.EncodeToK8sName
@@ -150,6 +180,7 @@ type CoreService struct {
 
 func NewService(s storage.Storage, options *Options) *CoreService {
 	regionscli := NewKubegemsClients(options.RegionsAddr, s)
+	s = NewSetCreatorStorage(s)
 	return &CoreService{
 		s:         s,
 		c:         regionscli,
@@ -158,33 +189,47 @@ func NewService(s storage.Storage, options *Options) *CoreService {
 	}
 }
 
+func (m *CoreService) Storage() storage.Storage {
+	return m.s
+}
+
 var UsernameFromContext = api.UsernameFromContext
 
-func CondEqual(key string, value any) storage.Condition {
-	return storage.Condition{Key: key, Op: storage.ConditionOperatorEqual, Value: value}
-}
+var (
+	CondEqual = storage.CondEqual
+	CondIn    = storage.CondIn
+)
 
-func CondIn(key string, list ...any) storage.Condition {
-	return storage.Condition{Key: key, Op: storage.ConditionOperatorIn, Value: list}
-}
-
-func createStorage(ctx context.Context, s storage.Storage, name string, data any) error {
-	if val, ok := data.(interface{ SetCreator(string) }); ok {
-		val.SetCreator(UsernameFromContext(ctx))
-	}
-	return s.Create(ctx, name, data)
-}
-
-func applyStorage(ctx context.Context, s storage.Storage, name string, data any) error {
-	if val, ok := data.(interface{ SetCreator(string) }); ok {
-		val.SetCreator(UsernameFromContext(ctx))
-	}
+func applyStorage(ctx context.Context, s storage.Storage, data storage.Object) error {
 	exists := reflect.New(reflect.Indirect(reflect.ValueOf(data)).Type()).Interface()
-	if err := s.Get(ctx, name, exists); err != nil {
+	ext, ok := exists.(storage.Object)
+	if !ok {
+		return fmt.Errorf("invalid object type %T", data)
+	}
+	if err := s.Get(ctx, data.GetName(), ext); err != nil {
 		if !storage.IsNotFound(err) {
 			return err
 		}
-		return s.Create(ctx, name, data)
+		return s.Create(ctx, data)
 	}
-	return s.Update(ctx, name, data)
+	return s.Update(ctx, data)
+}
+
+type SetCreatorStorage struct {
+	storage.Storage
+}
+
+func NewSetCreatorStorage(s storage.Storage) storage.Storage {
+	return &SetCreatorStorage{s}
+}
+
+func (s *SetCreatorStorage) Create(ctx context.Context, data storage.Object) error {
+	if data.GetCreator() == "" {
+		data.SetCreator(UsernameFromContext(ctx))
+	}
+	return s.Storage.Create(ctx, data)
+}
+
+func (s *SetCreatorStorage) On(conds ...storage.Condition) storage.Storage {
+	return &SetCreatorStorage{s.Storage.On(conds...)}
 }

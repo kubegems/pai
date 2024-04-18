@@ -125,6 +125,10 @@ func (a *API) RegisterRoute(r *route.Group) {
 	r.
 		AddSubGroup(a.routesImages()...).
 		AddSubGroup(
+			a.routeEnvironmentTemplates(),
+			a.routeCodesetTemplate(),
+		).
+		AddSubGroup(
 			a.routeRegions(),
 			route.NewGroup("/regions/{region}").
 				Parameters(
@@ -132,7 +136,7 @@ func (a *API) RegisterRoute(r *route.Group) {
 				).
 				AddSubGroup(a.routesSkus()...).
 				AddSubGroup(
-					a.routesPublicStoragesets(),
+					a.routesRegionStoragesets(),
 					a.routeRegionNodes(),
 					a.routeQueue(),
 					a.routePriority(),

@@ -128,11 +128,11 @@ func (m *CoreService) ApplyImages(ctx context.Context, tenant string, framework 
 	if framework.Config.ImageAuth.Password != "" {
 		framework.Annotations[pai.AnnotationImageAuth] = framework.Config.ImageAuth.Base64BasicAuthString()
 	}
-	return applyStorage(ctx, m.s.On(CondEqual("tenant", tenant)), framework.Name, framework)
+	return applyStorage(ctx, m.s.On(CondEqual("tenant", tenant)), framework)
 }
 
 func (m *CoreService) DeleteImages(ctx context.Context, tenant, name string) error {
-	return m.s.On(CondEqual("tenant", tenant)).Delete(ctx, name, &Image{})
+	return m.s.On(CondEqual("tenant", tenant)).Delete(ctx, &Image{Base: Base{Name: name}})
 }
 
 func (m *CoreService) GetImage(ctx context.Context, tenant, name string) (*Image, error) {

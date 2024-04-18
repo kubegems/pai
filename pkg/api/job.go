@@ -57,7 +57,7 @@ func (a *API) ListJobs(resp http.ResponseWriter, req *http.Request) {
 			return options.Search == "" || strings.Contains(t.GetName(), options.Search)
 		}
 		namefunc := func(t Job) string { return t.GetName() }
-		timefunc := func(t Job) time.Time { return t.GetTime() }
+		timefunc := func(t Job) time.Time { return t.GetCreatedAt() }
 		paged := response.PageFrom(list, options.Page, options.Size, pickfunc,
 			response.SortByFunc(options.Sort, namefunc, timefunc))
 		return paged, nil

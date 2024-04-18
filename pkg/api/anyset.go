@@ -30,6 +30,9 @@ import (
 	"kubegems.io/pai/pkg/service"
 )
 
+// SystemTenant is the system tenant for share global resources
+const SystemTenantName = "default"
+
 type StorageSet = service.StorageSet
 
 // storageset is tenant related, when shared, it will become region related
@@ -172,8 +175,8 @@ func validateStoragesetName(name string) bool {
 	return storagesetRegexp.MatchString(name)
 }
 
-func (a *API) routesPublicStoragesets() *route.Group {
-	return route.NewGroup("/{kind}").Tag("Region Public Storageset").Parameters(
+func (a *API) routesRegionStoragesets() *route.Group {
+	return route.NewGroup("/{kind}").Tag("Region Storageset").Parameters(
 		route.PathParameter("kind", "storageset kind").
 			In("datasets", "modelsets", "codesets", "outputs", "wokspaces"),
 	).
