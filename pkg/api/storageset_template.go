@@ -16,16 +16,10 @@ import (
 type StorageSetTemplate struct {
 	Base   `json:",inline"`
 	Kind   service.StorageSetKind   `json:"kind"`
-	Config service.StorageSetConfig `json:"config"`
+	Config StorageSetTemplateConfig `json:"config"`
 }
 
-func (s StorageSetTemplate) ToStorageset() StorageSet {
-	return StorageSet{
-		Base:   s.Base,
-		Kind:   s.Kind,
-		Config: s.Config,
-	}
-}
+type StorageSetTemplateConfig map[string]any
 
 type StorageSetwithStatus struct {
 	StorageSetTemplate `json:",inline"`
