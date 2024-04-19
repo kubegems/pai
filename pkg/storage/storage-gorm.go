@@ -135,10 +135,21 @@ func (s *GormStorage) Create(ctx context.Context, in Object) error {
 		in.SetUpdatedAt(now)
 	}
 	save := s.helper.ToDriverValueMap(in)
+	s.updateCondOnSave(save, s.conditions)
 	if err := s.prepare(ctx, resource).Create(save).Error; err != nil {
 		return mapGormError(err, resource, name)
 	}
 	return nil
+}
+
+// updateCondOnSave insert cond to save
+// incase of s.On("kind"="abc").Create(obj) will insert a field "kind"="abc" to obj on save.
+func (s *GormStorage) updateCondOnSave(values map[string]any, cond []Condition) {
+	for _, cond := range cond {
+		if cond.Op == ConditionOperatorEqual {
+			values[cond.Key] = cond.Value
+		}
+	}
 }
 
 func (s *GormStorage) Get(ctx context.Context, name string, into Object) error {
@@ -168,6 +179,7 @@ func (s *GormStorage) Update(ctx context.Context, into Object) error {
 	}
 	into.SetUpdatedAt(time.Now())
 	save := s.helper.ToDriverValueMap(into)
+	s.updateCondOnSave(save, s.conditions)
 	if err := s.prepare(ctx, resource).Where("name = ?", name).Updates(save).Error; err != nil {
 		return mapGormError(err, resource, name)
 	}
@@ -189,8 +201,12 @@ func (s *GormStorage) Delete(ctx context.Context, into Object) error {
 		return NewEmptyNameStorageError(resource)
 	}
 	intoV := s.helper.ToDriverValueMap(into)
-	if err := s.prepare(ctx, resource).Where("name = ?", name).Delete(intoV).Error; err != nil {
+	del := s.prepare(ctx, resource).Where("name = ?", name).Delete(intoV)
+	if err := del.Error; err != nil {
 		return mapGormError(err, resource, name)
+	}
+	if del.RowsAffected == 0 {
+		return NewNotFoundStorageError(resource, name, fmt.Errorf("not found"))
 	}
 	return nil
 }

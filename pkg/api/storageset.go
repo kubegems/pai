@@ -52,6 +52,10 @@ func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request) {
 		response.Error(resp, err)
 		return
 	}
+	if !ss.Public {
+		response.Error(resp, fmt.Errorf("not found"))
+		return
+	}
 	response.OK(resp, ss)
 }
 
