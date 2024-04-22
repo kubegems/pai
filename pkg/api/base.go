@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"golang.org/x/exp/slices"
@@ -106,7 +107,8 @@ func (a *API) onsskind(resp http.ResponseWriter, req *http.Request,
 		response.Error(resp, fmt.Errorf("kind %s not allowed, allowed: %v", kind, allowdKinds))
 		return
 	}
+	singularKind := strings.TrimSuffix(kind, "s")
 	a.on(resp, req, func(ctx context.Context) (any, error) {
-		return fun(ctx, kind)
+		return fun(ctx, singularKind)
 	})
 }
