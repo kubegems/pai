@@ -16,10 +16,12 @@
 package api
 
 import (
+	"context"
 	"net/http"
 
+	"github.com/containers/image/v5/docker"
 	"github.com/containers/image/v5/docker/reference"
-	liboci "kubegems.io/library/oci"
+	"github.com/containers/image/v5/types"
 	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
@@ -36,17 +38,20 @@ func (a *API) TestImageAuth(resp http.ResponseWriter, req *http.Request) {
 	if err := request.Body(req, &data); err != nil {
 		return
 	}
-	named, err := reference.ParseNormalizedNamed(data.Image)
-	if err != nil {
-		response.BadRequest(resp, err.Error())
-		return
-	}
-	server := "https://" + reference.Domain(named)
-	if err := liboci.Ping(req.Context(), server, liboci.WithAuth(data.Username, data.Password)); err != nil {
+	if err := CheckDockerLogin(req.Context(), data.Image, data.Username, data.Password); err != nil {
 		response.BadRequest(resp, err.Error())
 		return
 	}
 	response.OK(resp, "ok")
+}
+
+func CheckDockerLogin(ctx context.Context, image string, username, password string) error {
+	named, err := reference.ParseNormalizedNamed(image)
+	if err != nil {
+		return err
+	}
+	sys := &types.SystemContext{DockerInsecureSkipTLSVerify: types.OptionalBoolTrue}
+	return docker.CheckAuth(ctx, sys, username, password, reference.Domain(named))
 }
 
 func (a *API) routeTools() *route.Group {
