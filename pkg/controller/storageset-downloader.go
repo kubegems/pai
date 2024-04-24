@@ -120,12 +120,14 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 	// skip if paused or downloader removed
 	if tryKeys(downloader.Config, paiv1beta1.StorageDownloaderConfigPaused) == "true" {
 		state.Message = "paused"
+		state.PodStatus = string(corev1.PodSucceeded)
 		now := metav1.Now()
 		if state.StartTimestamp.IsZero() {
 			state.StartTimestamp = &now
 		}
 		// remove pod if exists
 		if err := client.IgnoreNotFound(r.Client.Delete(ctx, pod)); err != nil {
+			state.PodStatus = string(corev1.PodUnknown)
 			return err
 		}
 		if state.CompletionTimestamp == nil {
