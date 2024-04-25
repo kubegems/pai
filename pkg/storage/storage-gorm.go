@@ -178,6 +178,9 @@ func (s *GormStorage) Update(ctx context.Context, into Object) error {
 		return NewEmptyNameStorageError(resource)
 	}
 	into.SetUpdatedAt(time.Now())
+	if into.GetCreatedAt().IsZero() {
+		into.SetCreatedAt(into.GetUpdatedAt())
+	}
 	save := s.helper.ToDriverValueMap(into)
 	s.updateCondOnSave(save, s.conditions)
 	if err := s.prepare(ctx, resource).Where("name = ?", name).Updates(save).Error; err != nil {

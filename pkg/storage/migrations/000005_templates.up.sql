@@ -11,5 +11,6 @@ create table if not exists storagesettemplates (
     deleted_at timestamp,
     kind varchar(64) not null,
     config json, -- json config
+    downloaders json,
     primary key (name,kind)
 );

@@ -58,13 +58,16 @@ const (
 	LabelNodeRoleManager = "pai.kubegems.io/node-role.manager"
 	LabelNodeRoleApp     = "pai.kubegems.io/node-role.app"
 
-	AnnotationCreator      = "pai.kubegems.io/creator"
-	AnnotationSKUName      = "pai.kubegems.io/sku-name" // sku name
-	AnnotationDescription  = "pai.kubegems.io/description"
-	AnnotationOriginalName = "pai.kubegems.io/original-name"
-	AnnotationUpdateTime   = "pai.kubegems.io/update-time" // last update time
-	AnnotationProductName  = "pai.kubegems.io/product-name"
-	AnnotationSkuConfig    = "pai.kubegems.io/sku-config"
+	AnnotationCreator                = "pai.kubegems.io/creator"
+	AnnotationSKUName                = "pai.kubegems.io/sku-name" // sku name
+	AnnotationDescription            = "pai.kubegems.io/description"
+	AnnotationDescriptionMarkdownURL = "pai.kubegems.io/description-markdown-url"
+	AnnotationDescriptionMarkdown    = `pai.kubegems.io/description-markdown`
+	AnnotationIcon                   = `pai.kubegems.io/icon`
+	AnnotationOriginalName           = "pai.kubegems.io/original-name"
+	AnnotationUpdateTime             = "pai.kubegems.io/update-time" // last update time
+	AnnotationProductName            = "pai.kubegems.io/product-name"
+	AnnotationSkuConfig              = "pai.kubegems.io/sku-config"
 
 	// LabelDisplayName is used to display the name of the resource
 	// and it can be changed by user

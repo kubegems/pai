@@ -14,9 +14,10 @@ import (
 )
 
 type StorageSetTemplate struct {
-	Base   `json:",inline"`
-	Kind   service.StorageSetKind   `json:"kind"`
-	Config StorageSetTemplateConfig `json:"config"`
+	Base        `json:",inline"`
+	Kind        service.StorageSetKind   `json:"kind"`
+	Downloaders service.Downloaders      `json:"downloaders"`
+	Config      StorageSetTemplateConfig `json:"config"`
 }
 
 type StorageSetTemplateConfig map[string]any
