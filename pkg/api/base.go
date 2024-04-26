@@ -17,9 +17,7 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"golang.org/x/exp/slices"
@@ -87,28 +85,4 @@ func (a *API) on(resp http.ResponseWriter, req *http.Request, fun func(ctx conte
 	if data != nil {
 		response.OK(resp, data)
 	}
-}
-
-func (a *API) onsskind(resp http.ResponseWriter, req *http.Request,
-	fun func(ctx context.Context, kind string) (any, error),
-) {
-	kind := request.Path(req, "kind", "")
-	if kind == "" {
-		response.Error(resp, fmt.Errorf("kind is empty"))
-		return
-	}
-	allowdKinds := []string{
-		"codesets",
-		"datasets",
-		"workspaces",
-		"modelsets",
-	}
-	if !slices.Contains(allowdKinds, kind) {
-		response.Error(resp, fmt.Errorf("kind %s not allowed, allowed: %v", kind, allowdKinds))
-		return
-	}
-	singularKind := strings.TrimSuffix(kind, "s")
-	a.on(resp, req, func(ctx context.Context) (any, error) {
-		return fun(ctx, singularKind)
-	})
 }

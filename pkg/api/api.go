@@ -124,9 +124,8 @@ var pagesParams = []route.Param{
 func (a *API) RegisterRoute(r *route.Group) {
 	r.
 		AddSubGroup(a.routesImages()...).
-		AddSubGroup(
-			a.routeStorageSetTemplates(),
-		).
+		AddSubGroup(a.routeStorageSetTemplateGroups()...).
+		AddSubGroup(a.routeJobTemplateGroups()...).
 		AddSubGroup(
 			a.routeRegions(),
 			route.NewGroup("/regions/{region}").
