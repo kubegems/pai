@@ -184,7 +184,7 @@ func (a *API) routeJobTemplateForKind(routeKind string, kind string) *route.Grou
 	return route.NewGroup("/"+routeKind).Tag("Job Template").
 		AddRoutes(
 			route.GET("").Doc("list JobTemplate").
-				Parameters().
+				Parameters(pagesParams...).
 				To(a.ListJobTemplate(kind)).
 				Response([]JobTemplate{}),
 			route.POST("").Doc("create JobTemplate").
@@ -192,11 +192,6 @@ func (a *API) routeJobTemplateForKind(routeKind string, kind string) *route.Grou
 				Parameters(
 					route.BodyParameter("body", JobTemplate{})).
 				Response(JobTemplate{}),
-			route.POST("/{name}:preview").Doc("create JobTemplate").
-				To(a.PreviewJobTemplate(kind)).
-				Parameters(
-					route.BodyParameter("body", map[string]any{})).
-				Response(PreviewJobTemplate{}),
 			route.GET("/{name}").Doc("get JobTemplate").
 				To(a.GetJobTemplate(kind)).
 				Parameters(

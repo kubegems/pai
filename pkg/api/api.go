@@ -118,6 +118,7 @@ var pagesParams = []route.Param{
 	route.QueryParameter("sort", "sort by field").Optional(),
 	route.QueryParameter("order", "sort order").Optional(),
 	route.QueryParameter("search", "search by name").Optional(),
+	route.QueryParameter("label-selector", "filter by label selector").Optional(),
 }
 
 // nolint: funlen,maintidx

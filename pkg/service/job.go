@@ -24,6 +24,8 @@ import (
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apimachinery/pkg/types"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -284,6 +286,7 @@ func (v *VolumeMountSet) From(mount paiv1beta1.StorageSetMount, tenant string) {
 type ListJobOptions struct {
 	Kind           string
 	WithSKUDetails bool
+	LabelSelector  labels.Selector
 }
 
 func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string, opts ListJobOptions) ([]Job, error) {
@@ -292,14 +295,27 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 	if err != nil {
 		return nil, err
 	}
-	labelselector := client.MatchingLabels{}
+	selector := opts.LabelSelector
+	if selector == nil {
+		selector = labels.NewSelector()
+	}
+	matchlabels := map[string]string{}
 	if tenant != "" {
-		labelselector[pai.LabelTenant] = tenant
+		matchlabels[pai.LabelTenant] = tenant
 	}
 	if opts.Kind != "" {
-		labelselector[pai.LabelJobKind] = string(opts.Kind)
+		matchlabels[pai.LabelJobKind] = string(opts.Kind)
 	}
-	if err = cli.List(ctx, joblist, client.InNamespace(m.options.Namespace), labelselector); err != nil {
+	for k, v := range matchlabels {
+		requirement, err := labels.NewRequirement(k, selection.Equals, []string{v})
+		if err != nil {
+			return nil, err
+		}
+		selector = selector.Add(*requirement)
+	}
+	if err = cli.List(ctx, joblist,
+		client.InNamespace(m.options.Namespace),
+		client.MatchingLabelsSelector{Selector: selector}); err != nil {
 		return nil, err
 	}
 	list := make([]Job, 0, len(joblist.Items))

@@ -188,10 +188,8 @@ func (a *API) routeStorageSetTemplatesForKind(routeKind string, kind service.Sto
 	return route.NewGroup("/"+routeKind).Tag("StorageSetTemplate").
 		AddRoutes(
 			route.GET("").Doc("list StorageSetTemplate").
-				Parameters(
-					route.QueryParameter("region", "include status in region").Optional(),
-					route.QueryParameter("label-selector", "filter by label selector").Optional(),
-				).
+				Parameters(pagesParams...).
+				Parameters(route.QueryParameter("region", "include status in region").Optional()).
 				To(a.ListStorageSetTemplate(kind)).
 				Response([]StorageSetwithStatus{}),
 			route.POST("").Doc("create StorageSetTemplate").

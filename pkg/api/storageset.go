@@ -191,7 +191,6 @@ func (a *API) routesRegionStoragesets() *route.Group {
 					route.QueryParameter("source", "filter by source").Optional(),
 					route.QueryParameter("tenant", "filter by tenant").Optional(),
 					route.QueryParameter("creator", "filter by creator").Optional(),
-					route.QueryParameter("label-selector", "filter by label selector").Optional(),
 					route.QueryParameter("exclude-sources", "filter out sources, eg. =a,b,c").Optional(),
 				).
 				Response([]StorageSet{}),
@@ -214,12 +213,11 @@ func (a *API) routesStoragesets() *route.Group {
 		AddRoutes(
 			route.GET("").Doc("list codesets").
 				To(a.ListStorageSet).
+				Parameters(pagesParams...).
 				Parameters(
 					route.QueryParameter("search", "search codeset by name").Optional(),
-					route.QueryParameter("label-selector", "filter by label selector").Optional(),
 				).
-				Response([]StorageSet{}).
-				Parameters(pagesParams...),
+				Response([]StorageSet{}),
 			route.GET("/{name}").Doc("get codeset").
 				To(a.GetStorageSet).
 				Parameters(

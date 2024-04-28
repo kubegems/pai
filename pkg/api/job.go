@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"k8s.io/apimachinery/pkg/labels"
 	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
@@ -34,11 +35,16 @@ type (
 )
 
 func (a *API) ListJobs(resp http.ResponseWriter, req *http.Request) {
-	phase, creator := request.Query(req, "phase", ""), request.Query(req, "creator", "")
 	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, _ string, kind JobKind) (any, error) {
+		phase, creator := request.Query(req, "phase", ""), request.Query(req, "creator", "")
+		labelssel, err := labels.Parse(request.Query(req, "label-selector", labels.Everything().String()))
+		if err != nil {
+			return nil, err
+		}
 		list, err := a.service.ListJobs(ctx, region, tenant, service.ListJobOptions{
 			WithSKUDetails: true,
 			Kind:           kind,
+			LabelSelector:  labelssel,
 		})
 		if err != nil {
 			return nil, err
