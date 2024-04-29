@@ -22,9 +22,9 @@ type JobTemplate struct {
 }
 
 type Config struct {
-	Image           string      `json:"image,omitempty"`
-	Schema          spec.Schema `json:"schema,omitempty"`
-	CommandTemplate string      `json:"commandTemplate,omitempty"`
+	Image    string      `json:"image,omitempty"`
+	Schema   spec.Schema `json:"schema,omitempty"`
+	Template string      `json:"template,omitempty"`
 }
 
 func (a *API) ListJobTemplate(kind string) http.HandlerFunc {
@@ -75,36 +75,6 @@ func (a *API) GetJobTemplate(kind string) http.HandlerFunc {
 
 type PreviewJobTemplate struct {
 	Command string `json:"command"`
-}
-
-func (a *API) PreviewJobTemplate(kind string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		a.on(w, r, func(ctx context.Context) (any, error) {
-			values := &map[string]any{}
-			if err := request.Body(r, values); err != nil {
-				return nil, err
-			}
-			name := request.Path(r, "name", "")
-			if name == "" {
-				return nil, errors.New("name is required")
-			}
-			obj := &JobTemplate{}
-			if err := a.service.Storage().
-				On(service.CondEqual("kind", kind)).
-				Get(ctx, name, obj); err != nil {
-				return nil, err
-			}
-			template := obj.Config.CommandTemplate
-			if template == "" {
-				return "", nil
-			}
-			rendered, err := RunGoTemplate(ctx, template, values)
-			if err != nil {
-				return nil, err
-			}
-			return PreviewJobTemplate{Command: rendered}, nil
-		})
-	}
 }
 
 func (a *API) CreateJobTemplate(kind string) http.HandlerFunc {

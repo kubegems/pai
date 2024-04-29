@@ -75,6 +75,7 @@ type ImagesOptions struct {
 	ModelPub                string `json:"modelPub,omitempty"`
 	WarmUp                  string `json:"warmUp,omitempty"`
 	Clone                   string `json:"clone,omitempty"`
+	Ternsorboard            string `json:"tensorboard,omitempty"`
 }
 
 type IngressOptions struct {
@@ -101,6 +102,7 @@ func NewDefaultOptions() *Options {
 			ModelPub:                "library/busybox:latest",
 			WarmUp:                  "registry.cn-beijing.aliyuncs.com/kubegems/juicefs-mount:ce-v1.1.0",
 			Clone:                   "registry.cn-beijing.aliyuncs.com/kubegems/clone:v0.0.3",
+			Ternsorboard:            "docker.io/tensorflow/tensorflow:2.12.0",
 		},
 		WebhookAddr:       ":8443",
 		RequestPercentage: 80,
@@ -177,6 +179,7 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 		},
 		&TenantReconciler{provider: juicestorageprovider, Client: cli},
 		NewJobReconciler(cli,
+			options,
 			&IngressNetworkProvider{Client: cli, Options: options.Ingress},
 			&VolcanoJobProvider{Client: cli, Images: options.Images},
 		),
@@ -186,6 +189,7 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 		&NodeReconciler{Client: cli},
 		&VisualConfigReconciler{
 			Client:         cli,
+			Options:        options,
 			EventRecorder:  mgr.GetEventRecorderFor("visualconfig-controller"),
 			PaiNamespace:   options.Namespace,
 			IngressOptions: options.Ingress,

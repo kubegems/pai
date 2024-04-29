@@ -44,15 +44,6 @@ spec:
             type: object
           spec:
             properties:
-              ownerRef:
-                properties:
-                  apiVersion:
-                    type: string
-                  kind:
-                    type: string
-                  name:
-                    type: string
-                type: object
               paused:
                 default: false
                 description: VisualConfig instance can be paused

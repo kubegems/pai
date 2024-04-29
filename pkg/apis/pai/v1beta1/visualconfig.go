@@ -36,9 +36,7 @@ type VisualConfig struct {
 type VisualConfigSpec struct {
 	// VisualConfig instance can be paused
 	// +kubebuilder:default=false
-	Paused bool `json:"paused,omitempty"`
-	// +kubebuilder:validation:Required
-	Owner            OwnerReference    `json:"ownerRef,omitempty"`
+	Paused           bool              `json:"paused,omitempty"`
 	PortExposureSpec *PortExposureSpec `json:"portExposure,omitempty"`
 	TensorBoardSpec  *TensorBoardSpec  `json:"tensorboard,omitempty"`
 }

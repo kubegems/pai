@@ -23,6 +23,8 @@ import (
 	"unicode"
 
 	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"kubegems.io/pai/pkg/apis/pai"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -187,4 +189,13 @@ func ToRFC1123(s string) string {
 		return !unicode.IsLower(r) && !unicode.IsDigit(r)
 	})
 	return s
+}
+
+func GetOwner(obj client.Object, ownnerkind schema.GroupVersionKind) *metav1.OwnerReference {
+	for _, owner := range obj.GetOwnerReferences() {
+		if owner.APIVersion == ownnerkind.GroupVersion().Identifier() && owner.Kind == ownnerkind.Kind {
+			return &owner
+		}
+	}
+	return nil
 }

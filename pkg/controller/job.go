@@ -53,11 +53,14 @@ func JobRolePodLabel(job *paiv1beta1.Job, role paiv1beta1.JobRole) map[string]st
 	}
 }
 
-func NewJobReconciler(cli client.Client, networkProvider NetworkProvider, jobProvider JobProvider) *JobReconciler {
+func NewJobReconciler(cli client.Client, options *Options,
+	networkProvider NetworkProvider, jobProvider JobProvider,
+) *JobReconciler {
 	return &JobReconciler{
 		Client:          cli,
 		NetworkProvider: networkProvider,
 		JobProvider:     jobProvider,
+		Options:         options,
 		cache: &StatusCache{
 			data: make(map[client.ObjectKey]*StatusCacheDetaisl),
 		},
@@ -68,6 +71,7 @@ type JobReconciler struct {
 	Client          client.Client
 	NetworkProvider NetworkProvider
 	JobProvider     JobProvider
+	Options         *Options
 
 	cache *StatusCache
 }
@@ -283,6 +287,9 @@ func (r *JobReconciler) start(ctx context.Context, job *paiv1beta1.Job) error {
 	if err := r.syncJobPullSecret(ctx, job); err != nil {
 		return err
 	}
+	if err := r.syncVisual(ctx, job); err != nil {
+		return err
+	}
 	if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
 		return err
 	}
@@ -294,6 +301,68 @@ func (r *JobReconciler) start(ctx context.Context, job *paiv1beta1.Job) error {
 		return err
 	}
 	r.networkStatus(ctx, job, networkStatus)
+	return nil
+}
+
+func (r *JobReconciler) syncVisual(ctx context.Context, job *paiv1beta1.Job) error {
+	for _, role := range job.Spec.Roles {
+		if role.Annotations == nil {
+			continue
+		}
+		logdir := role.Annotations[pai.AnnotationJobTensorboardLogdir]
+		if logdir == "" {
+			continue
+		}
+		if err := r.syncVisualForRole(ctx, job, &role, logdir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *JobReconciler) syncVisualForRole(ctx context.Context,
+	job *paiv1beta1.Job,
+	role *paiv1beta1.JobRole,
+	logdir string,
+) error {
+	for _, mount := range role.Mounts {
+		if mount.Readonly {
+			continue
+		}
+		if !strings.HasPrefix(logdir, mount.Path) {
+			continue
+		}
+		log := logr.FromContextOrDiscard(ctx)
+		log.Info("found logdir, sync visual config for role", "role", role.Name, "logdir", logdir)
+		vc := &paiv1beta1.VisualConfig{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      job.Name,
+				Namespace: job.Namespace,
+			},
+		}
+		_, err := controllerutil.CreateOrPatch(ctx, r.Client, vc, func() error {
+			// set owner reference to enable garbage collection
+			if err := controllerutil.SetControllerReference(vc, job, r.Client.Scheme()); err != nil {
+				return err
+			}
+			pai.MergeLabelsAnnotations(vc, job.Labels, job.Annotations)
+			vc.Spec.TensorBoardSpec = &paiv1beta1.TensorBoardSpec{
+				Enabled: true,
+				LogDir:  logdir,
+				Image:   r.Options.Images.Ternsorboard,
+				PVCReference: paiv1beta1.PVCReference{
+					Name:      mount.Name,
+					MountPath: mount.Path,
+				},
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		// only process one role
+		return nil
+	}
 	return nil
 }
 

@@ -19,8 +19,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
+	"strconv"
 	"strings"
 
 	"github.com/go-logr/logr"
@@ -48,15 +48,15 @@ type VisualConfigReconciler struct {
 	EventRecorder record.EventRecorder
 	logr.Logger
 	*IngressOptions
+	Options *Options
 }
 
 const (
-	// VisualConfigIngressHostAnnotation     = "visualconfig.kubegems.io/ingress-host"
 	VisualConfigIngressHostsAnnotation    = "visualconfig.kubegems.io/ingress-hosts"
 	VisualConfigIngressHostPortAnnotation = "visualconfig.kubegems.io/ingress-host-port"
 	VisualConfigForJobLabel               = "visualconfig.kubegems.io/for-job"
 	// 2023-11-27: 添加控制节点优先选项，即优先将vc的pod调度到非gpu节点，默认启用，当这个label为yes时，不启用
-	VisualConfigDisableCtrlNodePrefered = "visualconfig.kubegems.io/disable-ctrl-node-prefered"
+	VisualConfigDisableCtrlNodePrefered = "visualconfig.kubegems.io/disable-ctrl-node-preferred"
 
 	HostForTFBoard      = "tensorboard"
 	HostForPortExposure = "portExposure"
@@ -104,31 +104,19 @@ func (r *VisualConfigReconciler) mapJobFn(obj client.Object) []reconcile.Request
 	return reqs
 }
 
-func commonLabels(obj *paiv1beta1.VisualConfig) map[string]string {
+func vcCommonLabels(obj *paiv1beta1.VisualConfig) map[string]string {
 	return map[string]string{
 		"visualconfig": scopedTfboardName(obj),
 		"app":          "tensorboard",
 	}
 }
 
-func getTenantName(obj *paiv1beta1.VisualConfig) string {
-	return obj.GetLabels()[pai.LabelTenant]
-}
-
 func scopedTfboardName(obj *paiv1beta1.VisualConfig) string {
-	str := "vc-" + getTenantName(obj) + "-" + obj.Name
-	if len(str) > 64 {
-		return str[:64]
-	}
-	return str
+	return EncodeToK8sName("vc-" + obj.Name)
 }
 
 func scopedPortExposureName(obj *paiv1beta1.VisualConfig) string {
-	str := "vcp-" + getTenantName(obj) + "-" + obj.Name
-	if len(str) > 64 {
-		return str[:64]
-	}
-	return str
+	return EncodeToK8sName("vcp-" + obj.Name)
 }
 
 func (r *VisualConfigReconciler) hostWithPrefix(host string) string {
@@ -161,17 +149,24 @@ func (r *VisualConfigReconciler) isPortExposure(obj *paiv1beta1.VisualConfig) bo
 	return false
 }
 
-func (r *VisualConfigReconciler) getOwnerJob(ctx context.Context, obj *paiv1beta1.VisualConfig) (*paiv1beta1.Job, error) {
-	var job paiv1beta1.Job
-	jobName := getTenantName(obj) + "-" + obj.Spec.Owner.Name
-	err := r.Client.Get(ctx, client.ObjectKey{
-		Name:      jobName,
-		Namespace: r.PaiNamespace,
-	}, &job)
-	return &job, err
+func GetVisualConfigOwnerOrDefault(vc *paiv1beta1.VisualConfig) metav1.OwnerReference {
+	ownerkind := paiv1beta1.SchemeGroupVersion.WithKind("Job")
+	if owner := GetOwner(vc, ownerkind); owner != nil {
+		return *owner
+	}
+	return metav1.OwnerReference{APIVersion: ownerkind.GroupVersion().Identifier(), Kind: ownerkind.Kind, Name: vc.Name}
 }
 
-func (r *VisualConfigReconciler) getPvc(ctx context.Context, obj *paiv1beta1.VisualConfig) (*corev1.PersistentVolumeClaim, error) {
+func (r *VisualConfigReconciler) getOwnerJob(ctx context.Context, obj *paiv1beta1.VisualConfig) (*paiv1beta1.Job, error) {
+	var job paiv1beta1.Job
+	ref := GetVisualConfigOwnerOrDefault(obj)
+	if err := r.Client.Get(ctx, client.ObjectKey{Name: ref.Name, Namespace: obj.Namespace}, &job); err != nil {
+		return nil, err
+	}
+	return &job, nil
+}
+
+func (r *VisualConfigReconciler) getPvc(ctx context.Context, job *paiv1beta1.Job, obj *paiv1beta1.VisualConfig) (*corev1.PersistentVolumeClaim, error) {
 	pvc := corev1.PersistentVolumeClaim{}
 	err := r.Client.Get(ctx, client.ObjectKey{
 		Name:      obj.Spec.TensorBoardSpec.PVCReference.Name,
@@ -216,10 +211,6 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 	// 创建或者更新 ingress
 	// 更新 portExposure状态
 
-	tenantName := getTenantName(obj)
-	if tenantName == "" {
-		return fmt.Errorf("visualconfig should have tenant label, %s", pai.LabelTenant)
-	}
 	logger := r.Logger.WithValues("visualconfig", obj.Name)
 
 	updateReason := func(status, reason string, tfReady, peReady bool, hosts map[string]ingressInfo) {
@@ -275,7 +266,7 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 	}
 
 	if r.isTfBoard(obj) {
-		pvc, err := r.getPvc(ctx, obj)
+		pvc, err := r.getPvc(ctx, owner, obj)
 		if err != nil {
 			updateReason(StatusFailed, "tensorboard spec enabled, but no matching pvc found", false, false, nil)
 			return err
@@ -498,12 +489,47 @@ func (r *VisualConfigReconciler) syncPodGroup(ctx context.Context, obj *paiv1bet
 	}
 	return controllerutil.CreateOrUpdate(ctx, r.Client, pg, func() error {
 		pg.Spec = pgSpec
-		pg.Labels = labels.Merge(pg.Labels, commonLabels(obj))
+		pg.Labels = labels.Merge(pg.Labels, vcCommonLabels(obj))
 		return controllerutil.SetControllerReference(obj, pg, r.Client.Scheme())
 	})
 }
 
-func (r *VisualConfigReconciler) syncWorkload(ctx context.Context, obj *paiv1beta1.VisualConfig, pvc *corev1.PersistentVolumeClaim, job *paiv1beta1.Job) (controllerutil.OperationResult, error) {
+func (r *VisualConfigReconciler) syncWorkload(ctx context.Context,
+	obj *paiv1beta1.VisualConfig, pvc *corev1.PersistentVolumeClaim, job *paiv1beta1.Job,
+) (controllerutil.OperationResult, error) {
+	tbport := func() int32 {
+		if obj.Spec.TensorBoardSpec.Port != 0 {
+			return obj.Spec.TensorBoardSpec.Port
+		}
+		return 6006
+	}()
+	logdir := func() string {
+		if obj.Spec.TensorBoardSpec.LogDir != "" {
+			return obj.Spec.TensorBoardSpec.LogDir
+		}
+		return "/logs"
+	}()
+	command := func() []string {
+		if len(obj.Spec.TensorBoardSpec.Command) != 0 {
+			return obj.Spec.TensorBoardSpec.Command
+		}
+		return []string{
+			"tensorboard",
+			"--bind_all",
+			"--detect_file_replacement",
+			"true",
+			"--logdir",
+			logdir,
+			"--port",
+			strconv.Itoa(int(tbport)),
+		}
+	}()
+	image := func() string {
+		if obj.Spec.TensorBoardSpec.Image != "" {
+			return obj.Spec.TensorBoardSpec.Image
+		}
+		return r.Options.Images.Ternsorboard
+	}()
 	deploy := &appsv1.Deployment{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      scopedTfboardName(obj),
@@ -516,13 +542,13 @@ func (r *VisualConfigReconciler) syncWorkload(ctx context.Context, obj *paiv1bet
 			return &i
 		}(),
 		Selector: &metav1.LabelSelector{
-			MatchLabels: commonLabels(obj),
+			MatchLabels: vcCommonLabels(obj),
 		},
 		Template: corev1.PodTemplateSpec{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      scopedTfboardName(obj),
 				Namespace: r.PaiNamespace,
-				Labels:    commonLabels(obj),
+				Labels:    vcCommonLabels(obj),
 				Annotations: map[string]string{
 					schedulingv1beta1.QueueNameAnnotationKey: job.Spec.QueueName,
 					"scheduling.k8s.io/group-name":           scopedTfboardName(obj),
@@ -556,22 +582,12 @@ func (r *VisualConfigReconciler) syncWorkload(ctx context.Context, obj *paiv1bet
 				Containers: []corev1.Container{
 					{
 						Name:            "tensorboard",
-						Image:           obj.Spec.TensorBoardSpec.Image,
+						Image:           image,
 						ImagePullPolicy: obj.Spec.TensorBoardSpec.ImagePullPolicy,
-						Env: []corev1.EnvVar{
-							{
-								Name:  "LOG_DIR",
-								Value: obj.Spec.TensorBoardSpec.LogDir,
-							},
-						},
-						Ports: []corev1.ContainerPort{
-							{
-								Name:          "tensorboard",
-								ContainerPort: obj.Spec.TensorBoardSpec.Port,
-							},
-						},
-						Resources: obj.Spec.TensorBoardSpec.Resources,
-						Command:   obj.Spec.TensorBoardSpec.Command,
+						Env:             []corev1.EnvVar{{Name: "LOG_DIR", Value: logdir}},
+						Ports:           []corev1.ContainerPort{{Name: "tensorboard", ContainerPort: tbport}},
+						Resources:       obj.Spec.TensorBoardSpec.Resources,
+						Command:         command,
 						VolumeMounts: []corev1.VolumeMount{
 							{
 								Name:      "log-data",
@@ -597,7 +613,7 @@ func (r *VisualConfigReconciler) syncWorkload(ctx context.Context, obj *paiv1bet
 	}
 	return controllerutil.CreateOrUpdate(ctx, r.Client, deploy, func() error {
 		deploy.Spec = deploySpec
-		deploy.Labels = labels.Merge(deploy.Labels, commonLabels(obj))
+		deploy.Labels = labels.Merge(deploy.Labels, vcCommonLabels(obj))
 		return controllerutil.SetControllerReference(obj, deploy, r.Client.Scheme())
 	})
 }
@@ -615,7 +631,7 @@ func (r *VisualConfigReconciler) syncService(ctx context.Context, obj *paiv1beta
 			},
 		}
 		svcSpec := corev1.ServiceSpec{
-			Selector: commonLabels(obj),
+			Selector: vcCommonLabels(obj),
 			Ports: []corev1.ServicePort{
 				{
 					Name: "tensorboard",
@@ -625,7 +641,7 @@ func (r *VisualConfigReconciler) syncService(ctx context.Context, obj *paiv1beta
 		}
 		ret, err = controllerutil.CreateOrUpdate(ctx, r.Client, svc, func() error {
 			svc.Spec = svcSpec
-			svc.Labels = labels.Merge(svc.Labels, commonLabels(obj))
+			svc.Labels = labels.Merge(svc.Labels, vcCommonLabels(obj))
 			return controllerutil.SetControllerReference(obj, svc, r.Client.Scheme())
 		})
 	}
@@ -645,7 +661,7 @@ func (r *VisualConfigReconciler) syncService(ctx context.Context, obj *paiv1beta
 		}
 		ret, err = controllerutil.CreateOrUpdate(ctx, r.Client, svc, func() error {
 			svc.Spec = svcSpec
-			svc.Labels = labels.Merge(svc.Labels, commonLabels(obj))
+			svc.Labels = labels.Merge(svc.Labels, vcCommonLabels(obj))
 			return controllerutil.SetControllerReference(obj, svc, r.Client.Scheme())
 		})
 	}
@@ -656,7 +672,7 @@ func (r *VisualConfigReconciler) syncIngress(ctx context.Context, obj *paiv1beta
 	for _, ingObj := range ings {
 		ret, err := controllerutil.CreateOrUpdate(ctx, r.Client, ingObj.ing, func() error {
 			ingObj.ing.Spec = ingObj.spec
-			ingObj.ing.Labels = labels.Merge(ingObj.ing.Labels, commonLabels(obj))
+			ingObj.ing.Labels = labels.Merge(ingObj.ing.Labels, vcCommonLabels(obj))
 			return controllerutil.SetControllerReference(obj, ingObj.ing, r.Client.Scheme())
 		})
 		if err != nil {
@@ -844,5 +860,4 @@ func (r *VisualConfigReconciler) generateIngress(obj *paiv1beta1.VisualConfig, i
 		}
 	}
 	return ingressInfos, needUpdate, nil
-
 }

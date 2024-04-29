@@ -17,11 +17,13 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -52,12 +54,15 @@ type PortExposure struct {
 
 type VisualConfig struct {
 	Base         `json:",inline"`
-	Namespace    string             `json:"namespace"`
-	Job          string             `json:"job"`
+	Tenant       string             `json:"tenant"`
 	Paused       bool               `json:"paused"`
 	Tensorboard  *Tensorboard       `json:"tensorboard,omitempty"`
 	PortExposure *PortExposure      `json:"portExposure,omitempty"`
 	Status       VisualConfigStatus `json:"status,omitempty"`
+}
+
+func (j VisualConfig) ObjectName() string {
+	return fmt.Sprintf("%s-%s", j.Tenant, j.Name)
 }
 
 type VisualConfigStatus struct {
@@ -83,9 +88,7 @@ func (m *CoreService) ListVisualConfig(ctx context.Context, region, tenant strin
 	if err != nil {
 		return nil, err
 	}
-	var (
-		crlist paiv1beta1.VisualConfigList
-	)
+	var crlist paiv1beta1.VisualConfigList
 	opts := []client.ListOption{client.InNamespace(m.options.Namespace)}
 	if tenant != "" {
 		opts = append(opts, client.MatchingLabels(map[string]string{
@@ -105,21 +108,19 @@ func (m *CoreService) ListVisualConfig(ctx context.Context, region, tenant strin
 }
 
 func (m *CoreService) GetVisualConfig(ctx context.Context, region, tenant, name string) (*VisualConfig, error) {
-	var (
-		vc   VisualConfig
-		vcCR paiv1beta1.VisualConfig
-	)
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return nil, err
 	}
-	if err := cli.Get(ctx, client.ObjectKey{
-		Namespace: m.options.Namespace,
-		Name:      name,
-	}, &vcCR); err != nil {
+
+	vcr := &paiv1beta1.VisualConfig{}
+	vc := VisualConfig{Base: Base{Name: name}, Tenant: tenant}
+	vc.ToCR(vcr, m.options.Namespace)
+
+	if err := cli.Get(ctx, client.ObjectKeyFromObject(vcr), vcr); err != nil {
 		return nil, err
 	}
-	vc.fromCR(&vcCR)
+	vc.fromCR(vcr)
 	return &vc, nil
 }
 
@@ -128,9 +129,9 @@ func (m *CoreService) CreateVisualConfig(ctx context.Context, region, tenant str
 	if err != nil {
 		return err
 	}
-	vcCR := vc.ToCR(tenant)
-	vcCR.Namespace = m.options.Namespace
-	return cli.Create(ctx, vcCR)
+	created := &paiv1beta1.VisualConfig{}
+	vc.ToCR(created, m.options.Namespace)
+	return cli.Create(ctx, created)
 }
 
 func (m *CoreService) UpdateVisualConfig(ctx context.Context, region, tenant string, vc *VisualConfig) error {
@@ -138,17 +139,13 @@ func (m *CoreService) UpdateVisualConfig(ctx context.Context, region, tenant str
 	if err != nil {
 		return err
 	}
-	var exist paiv1beta1.VisualConfig
-	if err := cli.Get(ctx, client.ObjectKey{
-		Namespace: m.options.Namespace,
-		Name:      vc.Name,
-	}, &exist); err != nil {
+	exist := &paiv1beta1.VisualConfig{}
+	vc.ToCR(exist, m.options.Namespace)
+	if err := cli.Get(ctx, client.ObjectKeyFromObject(exist), exist); err != nil {
 		return err
 	}
-	vcCR := vc.ToCR(tenant)
-	vcCR.Namespace = m.options.Namespace
-	vcCR.ResourceVersion = exist.ResourceVersion
-	return cli.Update(ctx, vcCR)
+	vc.ToCR(exist, m.options.Namespace)
+	return cli.Update(ctx, exist)
 }
 
 func (m *CoreService) DeleteVisualConfig(ctx context.Context, region, tenant, name string) error {
@@ -156,60 +153,34 @@ func (m *CoreService) DeleteVisualConfig(ctx context.Context, region, tenant, na
 	if err != nil {
 		return err
 	}
-	vcCR := &paiv1beta1.VisualConfig{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
+	vcr := &paiv1beta1.VisualConfig{
+		ObjectMeta: v1.ObjectMeta{
+			Name:      VisualConfig{Base: Base{Name: name}, Tenant: tenant}.ObjectName(),
 			Namespace: m.options.Namespace,
 		},
 	}
-	return cli.Delete(ctx, vcCR)
+	return cli.Delete(ctx, vcr)
 }
 
-func (vc *VisualConfig) ToCR(tenant string) *paiv1beta1.VisualConfig {
-	vccr := &paiv1beta1.VisualConfig{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      vc.Name,
-			Namespace: vc.Namespace,
-			Labels: map[string]string{
-				pai.LabelTenant: tenant,
-			},
-		},
-		Spec: paiv1beta1.VisualConfigSpec{
-			Paused: vc.Paused,
-			Owner: paiv1beta1.OwnerReference{
-				Kind: "Job",
-				Name: vc.Job,
-			},
-		},
-	}
+func (vc *VisualConfig) ToCR(vccr *paiv1beta1.VisualConfig, namespace string) {
 	vc.Base.To(vccr)
+	vccr.Name = vc.ObjectName()
+	vccr.Namespace = namespace
+	if vccr.Labels == nil {
+		vccr.Labels = map[string]string{}
+	}
+	vccr.Spec.Paused = vc.Paused
+	vccr.Labels[pai.LabelTenant] = vc.Tenant
+
 	if vc.Tensorboard != nil {
 		if vc.Tensorboard.Image == "" {
 			if img_fromenv := os.Getenv("TENSORBOARD_IMAGE"); img_fromenv != "" {
 				vc.Tensorboard.Image = img_fromenv
-			} else {
-				vc.Tensorboard.Image = "harbor.cloudminds.com/pai/tensorflow:2.12.0"
-			}
-		}
-		if vc.Tensorboard.Port == 0 {
-			vc.Tensorboard.Port = 6006
-		}
-		if vc.Tensorboard.Command == nil {
-			vc.Tensorboard.Command = []string{
-				"tensorboard",
-				"--bind_all",
-				"--detect_file_replacement",
-				"true",
-				"--logdir",
-				vc.Tensorboard.Logdir,
-				"--port",
-				"6006",
 			}
 		}
 		if vc.Tensorboard.Logdir == "" {
 			vc.Tensorboard.Logdir = vc.Tensorboard.PVC.MountPath
 		}
-
 		vccr.Spec.TensorBoardSpec = &paiv1beta1.TensorBoardSpec{
 			LogDir:  vc.Tensorboard.Logdir,
 			Image:   vc.Tensorboard.Image,
@@ -240,16 +211,22 @@ func (vc *VisualConfig) ToCR(tenant string) *paiv1beta1.VisualConfig {
 			}(),
 		}
 	}
-	return vccr
 }
 
 func (vc *VisualConfig) fromCR(vccr *paiv1beta1.VisualConfig) {
 	vc.Base.From(vccr)
+	if vccr.Labels != nil {
+		if tenant := vccr.Labels[pai.LabelTenant]; tenant != "" {
+			vc.Tenant = tenant
+		}
+	}
 	vc.Name = vccr.Name
+	if vc.Tenant != "" {
+		notenantname := strings.TrimPrefix(vccr.Name, vc.Tenant+"-")
+		vc.Name = notenantname
+	}
 	vc.Paused = vccr.Spec.Paused
 	vc.Labels = vccr.Labels
-	vc.Namespace = vccr.Namespace
-	vc.Job = vccr.Spec.Owner.Name
 	if vccr.Spec.TensorBoardSpec != nil {
 		vc.Tensorboard = &Tensorboard{
 			Logdir:  vccr.Spec.TensorBoardSpec.LogDir,
