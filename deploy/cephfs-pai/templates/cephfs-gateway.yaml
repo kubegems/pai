@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cephfs-pai.name" . }}-gateway
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  replicas: {{ .Values.gateway.replicas }}
+  selector:
+    matchLabels:
+      {{- include "cephfs-pai.labels" . | nindent 6 }}
+      app.kubernetes.io/component: gateway
+  template:
+    metadata:
+      labels:
+        {{- include "cephfs-pai.labels" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ .Values.gateway.serviceAccountName" }}
+      containers:
+        - name: gateway
+          image: "{{ .Values.gateway.image.repository }}:{{ .Values.gateway.image.tag }}"
+          imagePullPolicy: {{ .Values.gateway.image.pullPolicy }}
+          args:
+            - gateway
+            - cephfs
+            - /data
+            - /data-mirror    
+          env:
+            - name: MINIO_ROOT_USER
+              value: {{ .Values.gateway.accessKey }}
+            - name: MINIO_BROWSER
+              value: "false"
+            - name: MINIO_ROOT_PASSWORD
+              value: {{ .Values.gateway.secretKey }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          cephfs:
+            monitors: {{ .Values.ceph.monitor }}
+            path: {{ .Values.ceph.path }}
+            user: {{ .Values.ceph.user }}
+            secretRef:
+              name: {{ include "cephfs-pai.name" . }}-secret
+
+      nodeSelector: {{ include "cephfs-pai.node-selector" . | nindent 8 }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

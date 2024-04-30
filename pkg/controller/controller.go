@@ -62,6 +62,7 @@ type Options struct {
 	WebhookAddr       string          `json:"webhookAddr,omitempty" description:"The address the webhook endpoint binds to."`
 	EnebleWebhook     bool            `json:"enableWebhook,omitempty" description:"Enable webhook"`
 	RequestPercentage int             `json:"requestPercentage,omitempty" description:"The percentage of requests to be intercepted by the webhook"`
+	StorageType       string          `json:"storageType,omitempty" description:"The storage type to use"` //default is juicefs
 }
 
 type ImagesOptions struct {
@@ -106,6 +107,7 @@ func NewDefaultOptions() *Options {
 		},
 		WebhookAddr:       ":8443",
 		RequestPercentage: 80,
+		StorageType:       "juicefs",
 	}
 }
 
@@ -164,7 +166,12 @@ func Run(ctx context.Context, options *Options) error {
 
 func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 	cli := mgr.GetClient()
-	juicestorageprovider := NewJuiceFSStorageProvider(cli, StorageJuiceFSNamespace, options.Ingress)
+	var storageprovider StorageProvider
+	if options.StorageType == "cephfs" {
+		storageprovider = NewCephFSStorageProvider(cli, StorageCephFSNamespace, options.Ingress)
+	} else {
+		storageprovider = NewJuiceFSStorageProvider(cli, StorageJuiceFSNamespace, options.Ingress)
+	}
 	dec, err := admission.NewDecoder(cli.Scheme())
 	if err != nil {
 		return err
@@ -172,12 +179,12 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 	mgr.GetLogger()
 	reconcilers := []SetupController{
 		&StorageSetReconciler{
-			provider:     juicestorageprovider,
+			provider:     storageprovider,
 			paiNamespace: options.Namespace,
 			Client:       cli,
 			images:       options.Images,
 		},
-		&TenantReconciler{provider: juicestorageprovider, Client: cli},
+		&TenantReconciler{provider: storageprovider, Client: cli},
 		NewJobReconciler(cli,
 			options,
 			&IngressNetworkProvider{Client: cli, Options: options.Ingress},

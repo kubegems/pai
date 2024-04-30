@@ -50,16 +50,17 @@ const (
 // StorageSet 本身不会被创建，只是作为其他对象的"基类"存在
 // 可以通过StorageSet的方法为其他对象启动文件浏览器和数据初始化job
 type StorageSet struct {
-	Base        `json:",inline"`
-	FullName    string           `json:"fullName"` // full name is pai storage set name
-	Source      string           `json:"source"`   // source is the name of the storage set that original from
-	Kind        StorageSetKind   `json:"kind"`
-	Region      string           `json:"region" validate:"required"`
-	Tenant      string           `json:"tenant" validate:"required"`
-	Config      StorageSetConfig `json:"config"`
-	Public      bool             `json:"public"` // public storage set can be accessed by all users
-	Downloaders Downloaders      `json:"downloaders"`
-	Status      StorageSetStatus `json:"status"`
+	Base            `json:",inline"`
+	FullName        string           `json:"fullName"` // full name is pai storage set name
+	Source          string           `json:"source"`   // source is the name of the storage set that original from
+	Kind            StorageSetKind   `json:"kind"`
+	Region          string           `json:"region" validate:"required"`
+	Tenant          string           `json:"tenant" validate:"required"`
+	Config          StorageSetConfig `json:"config"`
+	Public          bool             `json:"public"` // public storage set can be accessed by all users
+	Downloaders     Downloaders      `json:"downloaders"`
+	Status          StorageSetStatus `json:"status"`
+	StorageProvider string           `json:"storageProvider"` // storageset的provider,目前可以为"","juicefs","cephfs"
 }
 
 func (s StorageSet) ObjectName() string {
@@ -89,9 +90,10 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 	paiss.Spec.Config = paiv1beta1.StorageProviderConfig(s.Config)
 	paiss.Spec.Downloaders = s.Downloaders.ToDownloadersSpec(s.Kind)
 	addlabels := map[string]string{
-		pai.LabelTenant:           s.Tenant,
-		pai.LabelStorageSetKind:   string(s.Kind),
-		pai.LabelStorageSetsource: s.Source,
+		pai.LabelTenant:             s.Tenant,
+		pai.LabelStorageSetKind:     string(s.Kind),
+		pai.LabelStorageSetsource:   s.Source,
+		pai.LabelStorageSetProvider: s.StorageProvider,
 	}
 	if s.Public {
 		addlabels[pai.LabelShared] = "true"
@@ -118,6 +120,7 @@ func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 		s.Tenant = paiss.Labels[pai.LabelTenant]
 		s.Kind = StorageSetKind(paiss.Labels[pai.LabelStorageSetKind])
 		s.Public, _ = strconv.ParseBool(paiss.Labels[pai.LabelShared])
+		s.StorageProvider = paiss.Labels[pai.LabelStorageSetProvider]
 		// form name
 		if s.Name == paiss.Name {
 			s.Name = strings.TrimPrefix(paiss.Name, fmt.Sprintf("%s-%s-", s.Kind, s.Tenant))

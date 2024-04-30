@@ -37,16 +37,17 @@ const (
 	LabelStorageSetKindWorkspace = "workspace"
 	LabelStorageSetKindCodeSet   = "codeset"
 
-	LabelTenant           = "pai.kubegems.io/tenant"
-	LabelStorageSetsource = "pai.kubegems.io/storageset-source"
-	LabelJobName          = "pai.kubegems.io/job-name"
-	LabelRoleName         = "pai.kubegems.io/role-name"
-	LabelGeneration       = "pai.kubegems.io/generation"
-	LabelShared           = "pai.kubegems.io/shared"
-	LabelNodeRole         = "pai.kubegems.io/node-role"
-	LabelJobKind          = "pai.kubegems.io/job-kind"
-	LabelMountSource      = "pai.kubegems.io/mount-source"
-	LabelEnabled          = "pai.kubegems.io/enabled"
+	LabelStorageSetProvider = "pai.kubegems.io/storageset-provider"
+	LabelTenant             = "pai.kubegems.io/tenant"
+	LabelStorageSetsource   = "pai.kubegems.io/storageset-source"
+	LabelJobName            = "pai.kubegems.io/job-name"
+	LabelRoleName           = "pai.kubegems.io/role-name"
+	LabelGeneration         = "pai.kubegems.io/generation"
+	LabelShared             = "pai.kubegems.io/shared"
+	LabelNodeRole           = "pai.kubegems.io/node-role"
+	LabelJobKind            = "pai.kubegems.io/job-kind"
+	LabelMountSource        = "pai.kubegems.io/mount-source"
+	LabelEnabled            = "pai.kubegems.io/enabled"
 
 	// 设计了四个节点角色，分别是compute, storage, manager, app, 方便为后续更细粒度的资源调度做准备
 	// 1. compute节点角色，用于运行计算任务，如训练任务，推理任务等

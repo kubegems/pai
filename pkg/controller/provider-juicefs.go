@@ -113,7 +113,7 @@ func (p *JuiceFSStorageProvider) TenantStorageClassName(tenantname string) strin
 	return JuiceFSTenantPluginPrefix + tenantname
 }
 
-func (p *JuiceFSStorageProvider) GetTenantNameFromStorageSet(storageSet *paiv1beta1.StorageSet) (string, error) {
+func GetTenantNameFromStorageSet(storageSet *paiv1beta1.StorageSet) (string, error) {
 	tenantname := ""
 	if labels := storageSet.Labels; labels != nil {
 		tenantname = storageSet.Labels[pai.LabelTenant]
@@ -126,7 +126,7 @@ func (p *JuiceFSStorageProvider) GetTenantNameFromStorageSet(storageSet *paiv1be
 }
 
 func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.StorageSet) error {
-	tenantname, err := p.GetTenantNameFromStorageSet(ss)
+	tenantname, err := GetTenantNameFromStorageSet(ss)
 	if err != nil {
 		return err
 	}
@@ -171,7 +171,7 @@ func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.
 
 // nolint: funlen
 func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1beta1.StorageSet) error {
-	tenantname, err := p.GetTenantNameFromStorageSet(ss)
+	tenantname, err := GetTenantNameFromStorageSet(ss)
 	if err != nil {
 		return err
 	}

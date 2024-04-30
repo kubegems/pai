@@ -27,10 +27,12 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/pointer"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 )
@@ -198,8 +200,10 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 	pai.MergeLabelsAnnotations(pod, labels, nil)
 
 	storagesetKind := "unknown"
+	storagesetProvider := ""
 	if storageSet.Labels != nil {
 		storagesetKind = storageSet.Labels[pai.LabelStorageSetKind]
+		storagesetProvider = storageSet.Labels[pai.LabelStorageSetProvider]
 	}
 
 	tenantname := ""
@@ -319,23 +323,75 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		c.Command = []string{"tail", "-f", "/dev/null"}
 
 	case paiv1beta1.StorageDownloaderKindWarmUp: // warm up data
+		if storagesetProvider == "cephfs" {
+			return fmt.Errorf("cephfs not support warmup")
+		}
 		c.Command = []string{"/bin/sh", "-c"}
 		warmUpDir := tryKeys(downloader.Config, "dir", "dirs")
 		command := fmt.Sprintf(`/usr/local/bin/juicefs warmup %s`, warmUpDir)
 		c.Args = []string{command}
 
 	case paiv1beta1.StorageDownloaderKindClone: // clone data
+		/*
+			apiVersion: v1
+			kind: PersistentVolumeClaim
+			metadata:
+			  name: cephfs-pvc-abc-clone
+			  namespace: kubegems-pai
+			spec:
+			  storageClassName: csi-cephfs-sc
+			  dataSource:
+			    name: csi-cephfs-abc
+			    kind: PersistentVolumeClaim
+			  accessModes:
+			    - ReadWriteMany
+			  resources:
+			    requests:
+			      storage: 10Gi
+		*/
 		originStorageName := tryKeys(downloader.Config, "origin")
-		pvcName = originStorageName // 挂载原pvc，避免创建子目录
 		currentStorageName := tryKeysDef(storageSet.Name, downloader.Config, "current")
 		tenantName := tryKeysDef(tenantname, downloader.Config, "tenant")
 		mountPodNamespace := tryKeysDef("juicefs-system", downloader.Config, "mountpod-namespace")
-		c.Command = []string{
-			"/app/clone",
-			"--origin=" + originStorageName,
-			"--current=" + currentStorageName,
-			"--mountpod-namespace=" + mountPodNamespace,
-			"--tenant=" + tenantName,
+		if storagesetProvider == "cephfs" {
+			//获取原始的pvc
+			originPvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: originStorageName, Namespace: storageSet.Namespace}}
+			if err := r.Client.Get(ctx, client.ObjectKeyFromObject(originPvc), originPvc); err != nil {
+				return err
+			}
+			capacity := originPvc.Spec.Resources.Requests.Storage()
+			//cephfs的克隆就是创建pvc，如上的pvc
+			pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: currentStorageName, Namespace: storageSet.Namespace}}
+			_, err := controllerutil.CreateOrUpdate(ctx, r.Client, pvc, func() error {
+				// merge labels and annotations
+				pai.MergeLabelsAnnotations(pvc, storageSet.Labels, storageSet.Annotations)
+				// // 不需要设置owner reference
+				// if err := controllerutil.SetControllerReference(storageSet, pvc, r.Client.Scheme()); err != nil {
+				// 	return err
+				// }
+				pvc.Spec.DataSource = &corev1.TypedLocalObjectReference{
+					Kind: "PersistentVolumeClaim",
+					Name: originPvc.Name,
+				}
+				pvc.Spec.StorageClassName = pointer.String(StorageCephFSStorageClassName)
+				pvc.Spec.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}
+				pvc.Spec.Resources.Requests = corev1.ResourceList{
+					corev1.ResourceStorage: *capacity,
+				}
+				return nil
+			})
+			state.Name, state.Kind, state.Config = downloader.Name, downloader.Kind, downloader.Config
+			state.StartTimestamp, state.CompletionTimestamp = &metav1.Time{Time: time.Now()}, nil
+			return err
+		} else {
+			pvcName = originStorageName // 挂载原pvc，避免创建子目录
+			c.Command = []string{
+				"/app/clone",
+				"--origin=" + originStorageName,
+				"--current=" + currentStorageName,
+				"--mountpod-namespace=" + mountPodNamespace,
+				"--tenant=" + tenantName,
+			}
 		}
 	}
 	pod.Spec = corev1.PodSpec{
