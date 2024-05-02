@@ -333,21 +333,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 
 	case paiv1beta1.StorageDownloaderKindClone: // clone data
 		/*
-			apiVersion: v1
-			kind: PersistentVolumeClaim
-			metadata:
-			  name: cephfs-pvc-abc-clone
-			  namespace: kubegems-pai
-			spec:
-			  storageClassName: csi-cephfs-sc
-			  dataSource:
-			    name: csi-cephfs-abc
-			    kind: PersistentVolumeClaim
-			  accessModes:
-			    - ReadWriteMany
-			  resources:
-			    requests:
-			      storage: 10Gi
+			这里使用cephfs的克隆功能，基于pvc克隆
 		*/
 		originStorageName := tryKeys(downloader.Config, "origin")
 		currentStorageName := tryKeysDef(storageSet.Name, downloader.Config, "current")

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	v1 "k8s.io/api/storage/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -156,7 +157,7 @@ func (c *CephFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1bet
 	}
 	tenant.Status.State.Staus[StorageSetStatusKeyS3AccessKey] = s3.AccessKey
 	tenant.Status.State.Staus[StorageSetStatusKeyS3SecretKey] = s3.SecretKey
-	to, err := c.StorageApplyer.applyTenantIngress(ctx, "in", tenant)
+	to, err := c.StorageApplyer.applyTenantIngress(ctx, "in")
 	if err != nil {
 		return err
 	}
@@ -209,6 +210,50 @@ func (m *CephFSStorageApplyer) applyCephFS(ctx context.Context) (*S3Meta, error)
 	return &S3Meta{AccessKey: ak, SecretKey: sk}, nil
 }
 
-func (m *CephFSStorageApplyer) applyTenantIngress(ctx context.Context, ingressprefix string, tenant *paiv1beta1.Tenant) (*TenantStorageOptions, error) {
-	return nil, nil
+func (m *CephFSStorageApplyer) applyTenantIngress(ctx context.Context, ingressprefix string) (*TenantStorageOptions, error) {
+	basesetting := GetBaseIngressSetting(m.ingressOptions)
+	destSvc := "cephfs-pai-service"
+	ingresshostname := IngressHost(ingressprefix, "cephfs", basesetting.BaseHost)
+	ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: "cephfs", Namespace: m.namespace}}
+	if _, err := controllerutil.CreateOrUpdate(ctx, m.client, ingress, func() error {
+		//pai.MergeLabelsAnnotations(ingress, tenant.Labels, tenant.Annotations)
+		pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
+			"nginx.ingress.kubernetes.io/proxy-body-size": "0",
+		})
+		if ingress.Spec.IngressClassName == nil && basesetting.IngressClassName != "" {
+			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
+		}
+		if len(ingress.Spec.Rules) == 0 {
+			ingress.Spec.Rules = []networkingv1.IngressRule{{}}
+		}
+		if existshost := ingress.Spec.Rules[0].Host; existshost != "" {
+			ingresshostname = existshost
+		}
+		if basesetting.TLSSecretName != "" {
+			ingress.Spec.TLS = []networkingv1.IngressTLS{{
+				SecretName: basesetting.TLSSecretName,
+				Hosts:      []string{ingresshostname},
+			}}
+		}
+		ingress.Spec.Rules[0].Host = ingresshostname
+		ingress.Spec.Rules[0].IngressRuleValue = networkingv1.IngressRuleValue{
+			HTTP: &networkingv1.HTTPIngressRuleValue{
+				Paths: []networkingv1.HTTPIngressPath{
+					{
+						// gateway auto recognize bucket by user.
+						Path: "/", PathType: &pt,
+						Backend: networkingv1.IngressBackend{Service: &networkingv1.IngressServiceBackend{
+							Name: destSvc,
+							Port: networkingv1.ServiceBackendPort{Number: 9000},
+						}},
+					},
+				},
+			},
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return &TenantStorageOptions{S3Addr: basesetting.URL(ingresshostname)}, nil
+
 }
