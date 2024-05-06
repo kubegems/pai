@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -145,6 +146,13 @@ func (a *API) onStorageSet(resp http.ResponseWriter, req *http.Request,
 	kind := service.StorageSetKind(raw_kind)
 	region, tenant, name := request.Path(req, "region", ""),
 		request.Path(req, "tenant", ""), request.Path(req, "name", "")
+
+	decodedname, err := url.PathUnescape(name)
+	if err != nil {
+		response.Error(resp, err)
+		return
+	}
+	name = decodedname
 
 	ss := &service.StorageSet{}
 	if req.Method == http.MethodPost || req.Method == http.MethodPut {
