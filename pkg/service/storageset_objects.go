@@ -28,17 +28,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
-func (m *CoreService) GetDataManager(ctx context.Context, region, tenantName, kind, name string, action *DataManagerAction) error {
-	ss := &StorageSet{
-		Region: region,
-		Tenant: tenantName,
-		Kind:   StorageSetKind(strings.TrimSuffix(kind, "s")),
-	}
-	ss.Name = name
-	if err := staticCheckStorageSet(ss); err != nil {
-		return err
-	}
-	cli, err := m.c.ClientOf(region)
+func (m *CoreService) GetDataManager(ctx context.Context, ss *StorageSet, action *DataManagerAction) error {
+	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err
 	}
@@ -53,10 +44,10 @@ func (m *CoreService) GetDataManager(ctx context.Context, region, tenantName, ki
 	if err = cli.Get(ctx, client.ObjectKeyFromObject(pv), pv); err != nil {
 		return err
 	}
-	originOptions := make(map[string]any)
+	originOptions := make(map[string]string)
 	parseMountOptions(pv.Spec.MountOptions, originOptions)
 	if size, ok := originOptions["cache-size"]; ok {
-		ssize, err := strconv.Atoi(size.(string))
+		ssize, err := strconv.Atoi(size)
 		if err != nil || ssize == 0 {
 			action.On = false
 			return nil
@@ -69,27 +60,19 @@ func (m *CoreService) GetDataManager(ctx context.Context, region, tenantName, ki
 		action.WrietCache = true
 	}
 	return nil
-
 }
 
 type DataManagerAction struct {
 	On        bool   `json:"on"`
-	CacheSize uint64 `json:"cacheSize,omitempty"` //MiB
-	//PreFetch   uint64 `json:"preFetch,omitempty"`   //1
+	CacheSize uint64 `json:"cacheSize,omitempty"` // MiB
+	// PreFetch   uint64 `json:"preFetch,omitempty"`   //1
 	WrietCache bool `json:"writeCache,omitempty"` //--writeback
 }
 
-func (m *CoreService) UpdateDataManager(ctx context.Context, region, tenantName, kind, name string, opts *DataManagerAction) error {
-	ss := &StorageSet{
-		Region: region,
-		Tenant: tenantName,
-		Kind:   StorageSetKind(strings.TrimSuffix(kind, "s")),
-	}
-	ss.Name = name
-	if err := staticCheckStorageSet(ss); err != nil {
-		return err
-	}
-	cli, err := m.c.ClientOf(region)
+func (m *CoreService) UpdateDataManager(
+	ctx context.Context, ss *StorageSet, opts *DataManagerAction,
+) error {
+	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err
 	}
@@ -104,9 +87,9 @@ func (m *CoreService) UpdateDataManager(ctx context.Context, region, tenantName,
 	if err = cli.Get(ctx, client.ObjectKeyFromObject(pv), pv); err != nil {
 		return err
 	}
-	var newMountOptions = []string{"cache-size=0", "backup-meta=8h"}
+	newMountOptions := []string{"cache-size=0", "backup-meta=8h"}
 	if opts.On {
-		originOptions := make(map[string]any)
+		originOptions := make(map[string]string)
 		parseMountOptions(pv.Spec.MountOptions, originOptions)
 		if opts.CacheSize > 0 {
 			originOptions["cache-size"] = strconv.Itoa(int(opts.CacheSize))
@@ -125,11 +108,11 @@ func (m *CoreService) UpdateDataManager(ctx context.Context, region, tenantName,
 	return nil
 }
 
-func optionsToSlice(mp map[string]any) []string {
+func optionsToSlice(mp map[string]string) []string {
 	var s []string
 	for k, v := range mp {
 		key := strings.TrimSpace(k)
-		value := strings.TrimSpace(v.(string))
+		value := strings.TrimSpace(v)
 		if value == "" {
 			s = append(s, key)
 		} else {
@@ -140,7 +123,7 @@ func optionsToSlice(mp map[string]any) []string {
 	return s
 }
 
-func parseMountOptions(opts []string, mp map[string]any) {
+func parseMountOptions(opts []string, mp map[string]string) {
 	for _, opt := range opts {
 		index := strings.Index(opt, "=")
 		if index == -1 {
@@ -197,8 +180,7 @@ func getUsageFactory() func(ctx context.Context,
 		}
 		adminAK := tenantObj.Status.State.Staus[controller.StorageSetStatusKeyS3AccessKey]
 		adminSK := tenantObj.Status.State.Staus[controller.StorageSetStatusKeyS3SecretKey]
-		endpoint := tenantObj.Status.State.Staus[controller.StorageSetStatusKeyS3InnerEndpoint]
-		adminCli, err := controller.NewAdminClient(adminAK, adminSK, endpoint)
+		adminCli, err := controller.NewAdminClient(adminAK, adminSK, controller.StorageSetInnerEndpoint(tenant))
 		if err != nil {
 			return nil, err
 		}
@@ -226,23 +208,12 @@ func getUsageFactory() func(ctx context.Context,
 }
 
 // 获取数据集的使用量情况
-func (m *CoreService) ListStorageSetUsage(ctx context.Context,
-	region, tenantName, kind, name string,
-) (ssu UsageInfo, err error) {
-	ss := &StorageSet{
-		Region: region,
-		Tenant: tenantName,
-		Kind:   StorageSetKind(strings.TrimSuffix(kind, "s")),
-	}
-	ss.Name = name
-	if err = staticCheckStorageSet(ss); err != nil {
-		return
-	}
-	cli, err := m.c.ClientOf(region)
+func (m *CoreService) ListStorageSetUsage(ctx context.Context, ss *StorageSet) (ssu UsageInfo, err error) {
+	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return
 	}
-	usg, err := getCacheUsageFactory(ctx, cli, region, tenantName, ss.ObjectName(), m.options.Namespace)
+	usg, err := getCacheUsageFactory(ctx, cli, ss.Region, ss.Tenant, ss.ObjectName(), m.options.Namespace)
 	if err != nil {
 		return
 	}
@@ -260,10 +231,10 @@ type StorageSetObject struct {
 }
 
 // 列举数据集的对象列表
-func (m *CoreService) ListStorageSetObjects(ctx context.Context,
-	region, tenantName, kind, bucket, prefix string, readonly bool,
+func (m *CoreService) ListStorageSetObjects(
+	ctx context.Context, ss *StorageSet, prefix string,
 ) (sos []StorageSetObject, e error) {
-	s3Cli, bucketName, err := m.generateS3Client(ctx, region, tenantName, kind, bucket, readonly)
+	s3Cli, bucketName, err := m.generateS3Client(ctx, ss)
 	if err != nil {
 		return
 	}
@@ -283,10 +254,10 @@ func (m *CoreService) ListStorageSetObjects(ctx context.Context,
 // 预览数据集的对象
 const PreviewStorageSetObjectMaxSize = 1024 * 1024 * 10 // 10MB
 
-func (m *CoreService) PreviewStorageSetObject(ctx context.Context,
-	region, tenantName, kind, bucket, object string, readonly bool,
+func (m *CoreService) PreviewStorageSetObject(
+	ctx context.Context, ss *StorageSet, object string,
 ) (io.ReadCloser, error) {
-	s3Cli, bucketName, err := m.generateS3Client(ctx, region, tenantName, kind, bucket, readonly)
+	s3Cli, bucketName, err := m.generateS3Client(ctx, ss)
 	if err != nil {
 		return nil, err
 	}
@@ -299,10 +270,10 @@ func (m *CoreService) PreviewStorageSetObject(ctx context.Context,
 
 // 下载对象
 // nolint: funlen
-func (m *CoreService) DownloadStorageSetObject(ctx context.Context,
-	region, tenantName, kind, bucket, object string, readonly bool, w http.ResponseWriter,
+func (m *CoreService) DownloadStorageSetObject(
+	ctx context.Context, ss *StorageSet, object string, w http.ResponseWriter,
 ) error {
-	s3Cli, bucketName, err := m.generateS3Client(ctx, region, tenantName, kind, bucket, readonly)
+	s3Cli, bucketName, err := m.generateS3Client(ctx, ss)
 	if err != nil {
 		return err
 	}
@@ -404,10 +375,8 @@ func listBucketObjects(cli *minio.Client, listOpts listObjectsOpts) ([]*bucketOb
 }
 
 // 上传对象到数据集
-func (m *CoreService) UploadStorageSetObject(ctx context.Context,
-	region, tenantName, kind, bucket string, req *http.Request,
-) error {
-	s3Cli, bucketName, err := m.generateS3Client(ctx, region, tenantName, kind, bucket, false)
+func (m *CoreService) UploadStorageSetObject(ctx context.Context, ss *StorageSet, req *http.Request) error {
+	s3Cli, bucketName, err := m.generateS3Client(ctx, ss)
 	if err != nil {
 		return err
 	}
@@ -447,9 +416,9 @@ type DeleteStorageSetObjects struct {
 
 // 删除对象
 func (m *CoreService) DeleteStorageSetObject(ctx context.Context,
-	region, tenantName, kind, bucket string, objects []DeleteStorageSetObjects,
+	ss *StorageSet, objects []DeleteStorageSetObjects,
 ) error {
-	bucketName, ak, sk, endpoint, err := m.getS3Credentials(ctx, region, tenantName, kind, bucket, false)
+	bucketName, ak, sk, endpoint, err := m.getS3Credentials(ctx, ss)
 	if err != nil {
 		return err
 	}
@@ -522,10 +491,8 @@ func deleteMultiObjects(ctx context.Context, client *mc.S3Client, path string, r
 	return nil
 }
 
-func (m *CoreService) generateS3Client(ctx context.Context,
-	region, tenantName, kind, bucket string, readonly bool,
-) (*minio.Client, string, error) {
-	bucketName, ak, sk, endpoint, err := m.getS3Credentials(ctx, region, tenantName, kind, bucket, readonly)
+func (m *CoreService) generateS3Client(ctx context.Context, ss *StorageSet) (*minio.Client, string, error) {
+	bucket, ak, sk, endpoint, err := m.getS3Credentials(ctx, ss)
 	if err != nil {
 		return nil, "", err
 	}
@@ -533,46 +500,18 @@ func (m *CoreService) generateS3Client(ctx context.Context,
 	if err != nil {
 		return nil, "", err
 	}
-	return s3Cli, bucketName, nil
+	return s3Cli, bucket, nil
 }
 
-func (m *CoreService) getS3Credentials(ctx context.Context,
-	region, tenantName, kind, bucket string, readonly bool,
-) (string, string, string, string, error) {
-	cli, err := m.c.ClientOf(region)
-	if err != nil {
+func (m *CoreService) getS3Credentials(ctx context.Context, ss *StorageSet) (string, string, string, string, error) {
+	if err := m.GetStorageSet(ctx, ss, GetStorageSetOptions{WithS3Credential: true}); err != nil {
 		return "", "", "", "", err
 	}
-	tenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: tenantName, Namespace: m.options.Namespace}}
-	if err = cli.Get(ctx, client.ObjectKeyFromObject(tenant), tenant); err != nil {
-		return "", "", "", "", err
+	ak, sk := ss.Status.ReadWriteUserName, ss.Status.ReadWritePassword
+	if ss.Public {
+		ak, sk = ss.Status.ReadOnlyUserName, ss.Status.ReadOnlyPassword
 	}
-	ss := &StorageSet{
-		Region: region,
-		Tenant: tenantName,
-		Kind:   StorageSetKind(strings.TrimSuffix(kind, "s")),
-	}
-	ss.Name = bucket
-	if err = staticCheckStorageSet(ss); err != nil {
-		return "", "", "", "", err
-	}
-	storageset := &paiv1beta1.StorageSet{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      ss.ObjectName(),
-			Namespace: m.options.Namespace,
-		},
-	}
-	if err := cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset); err != nil {
-		return "", "", "", "", err
-	}
-	ak := storageset.Status.State.Status[controller.StorageSetStatusKeyReadWriteAccessKey]
-	sk := storageset.Status.State.Status[controller.StorageSetStatusKeyReadWriteSecretKey]
-	if readonly {
-		ak = storageset.Status.State.Status[controller.StorageSetStatusKeyReadOnlyAccessKey]
-		sk = storageset.Status.State.Status[controller.StorageSetStatusKeyReadOnlySecretKey]
-	}
-	endpoint := tenant.Status.State.Staus[controller.StorageSetStatusKeyS3InnerEndpoint]
-	return ss.ObjectName(), ak, sk, endpoint, nil
+	return ss.ObjectName(), ak, sk, controller.StorageSetInnerEndpoint(ss.Tenant), nil
 }
 
 var newS3Client = newS3Factory()
