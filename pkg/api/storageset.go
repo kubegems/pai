@@ -17,9 +17,9 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -147,12 +147,11 @@ func (a *API) onStorageSet(resp http.ResponseWriter, req *http.Request,
 	region, tenant, name := request.Path(req, "region", ""),
 		request.Path(req, "tenant", ""), request.Path(req, "name", "")
 
-	decodedname, err := url.PathUnescape(name)
-	if err != nil {
-		response.Error(resp, err)
-		return
+	// if name contains a '/' , front pass it in base64 encoding
+	namebytes, _ := base64.StdEncoding.DecodeString(name)
+	if len(namebytes) != 0 {
+		name = string(namebytes)
 	}
-	name = decodedname
 
 	ss := &service.StorageSet{}
 	if req.Method == http.MethodPost || req.Method == http.MethodPut {
