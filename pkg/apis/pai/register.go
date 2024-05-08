@@ -36,6 +36,7 @@ const (
 	LabelStorageSetKindOutput    = "output"
 	LabelStorageSetKindWorkspace = "workspace"
 	LabelStorageSetKindCodeSet   = "codeset"
+	LabelStorageSetKindConda     = "conda"
 
 	LabelTenant           = "pai.kubegems.io/tenant"
 	LabelStorageSetsource = "pai.kubegems.io/storageset-source"

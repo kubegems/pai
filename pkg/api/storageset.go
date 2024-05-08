@@ -203,7 +203,7 @@ func (a *API) routesStoragesets() *route.Group {
 	return route.NewGroup("/{kind}").Tag("Tenant Storageset").
 		Parameters(
 			route.PathParameter("kind", "storageset kind").
-				In("datasets", "modelsets", "codesets", "outputs", "wokspaces"),
+				In("datasets", "modelsets", "codesets", "outputs", "wokspaces", "conda"),
 		).
 		AddRoutes(
 			route.GET("").Doc("list codesets").

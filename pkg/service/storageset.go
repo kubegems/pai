@@ -42,6 +42,7 @@ const (
 	StorageSetKindModelset  StorageSetKind = pai.LabelStorageSetKindModelSet
 	StorageSetKindWorkspace StorageSetKind = pai.LabelStorageSetKindWorkspace
 	StorageSetKindCodeset   StorageSetKind = pai.LabelStorageSetKindCodeSet
+	StorageSetKindConda     StorageSetKind = pai.LabelStorageSetKindConda
 	StorageSetKindOutput    StorageSetKind = "output"
 )
 
@@ -426,7 +427,7 @@ func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet, act
 		//新建
 		if err := cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset); err == nil {
 			//存在
-			return fmt.Errorf("storageset %s already exists", storageset.Name)
+			return fmt.Errorf("%s %s already exists", storageset.Kind, storageset.Name)
 		}
 	}
 
