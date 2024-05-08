@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -60,77 +61,71 @@ type StorageSetJobCommand struct {
 }
 
 func (a *API) ControlStorageSetJob(resp http.ResponseWriter, req *http.Request) {
-	action := request.Path(req, "action", "")
-	a.onDownloader(resp, req, true, func(ctx context.Context, d service.Downloader) {
+	a.onDownloader(resp, req, func(ctx context.Context, d service.Downloader) (any, error) {
 		err := a.service.ControlStorageSetDownloader(ctx, d.Region, d.Tenant, service.StorageSetDownloaderCmd{
 			StorageSetKind: d.StorageSetKind,
 			StorageSetName: d.StorageSetName,
 			Name:           d.Name,
-			Action:         service.StorageSetDownloaderCmdAction(action),
+			Action:         service.StorageSetDownloaderCmdAction(request.Path(req, "action", "")),
 		})
 		if err != nil {
-			response.Error(resp, err)
-			return
+			return nil, err
 		}
-		response.OK(resp, "ok")
+		return "ok", nil
 	})
 }
 
 func (a *API) ApplyStorageSetDownloader(resp http.ResponseWriter, req *http.Request) {
-	a.onDownloader(resp, req, true, func(ctx context.Context, d service.Downloader) {
-		if err := a.service.ApplyStorageSetDownloader(ctx, d.Region, d.Tenant, d); err != nil {
-			response.Error(resp, err)
-			return
+	a.onDownloader(resp, req, func(ctx context.Context, d service.Downloader) (any, error) {
+		newdownloader := &service.Downloader{}
+		if err := request.Body(req, &newdownloader); err != nil {
+			return nil, err
 		}
-		response.OK(resp, "ok")
+		if d.Name != "" {
+			if d.Name != newdownloader.Name {
+				return nil, fmt.Errorf("name in body must be same as name in path")
+			}
+			newdownloader.Name = d.Name
+		}
+		newdownloader.Region, newdownloader.Tenant = d.Region, d.Tenant
+		if err := a.service.ApplyStorageSetDownloader(ctx, d.Region, d.Tenant, d); err != nil {
+			return nil, err
+		}
+		return "ok", nil
 	})
 }
 
 func (a *API) DeleteStorageSetDownloader(resp http.ResponseWriter, req *http.Request) {
-	a.onDownloader(resp, req, false, func(ctx context.Context, d service.Downloader) {
+	a.onDownloader(resp, req, func(ctx context.Context, d service.Downloader) (any, error) {
 		if err := a.service.RemoveStorageSetDownloader(ctx, d.Region, d.Tenant, d); err != nil {
-			response.Error(resp, err)
-			return
+			return nil, err
 		}
-		response.OK(resp, "ok")
+		return "ok", nil
 	})
 }
 
 type StorageSetJob = service.Downloader
 
-func (a *API) onDownloader(resp http.ResponseWriter, req *http.Request, readbody bool,
-	fn func(ctx context.Context, d service.Downloader),
+func (a *API) onDownloader(
+	resp http.ResponseWriter, req *http.Request,
+	fn func(ctx context.Context, d service.Downloader) (any, error),
 ) {
-	kind := service.StorageSetKind(request.Path(req, "kind", ""))
-	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", AdminTenantName)
-	ssname := request.Path(req, "name", "")
-	downloaderName := request.Path(req, "job", "")
-	storageDownloader := v1beta1.StorageDownloader{}
-	if readbody {
-		if err := request.Body(req, &storageDownloader); err != nil {
-			response.Error(resp, err)
-			return
+	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
+		// job may be empty on newly creation
+		downloaderName := request.Path(req, "job", "")
+		down := service.Downloader{
+			StorageDownloaderState: v1beta1.StorageDownloaderState{
+				StorageDownloader: v1beta1.StorageDownloader{
+					Name: downloaderName,
+				},
+			},
+			StorageSetName: ss.Name,
+			StorageSetKind: ss.Kind,
+			Tenant:         ss.Tenant,
+			Region:         ss.Region,
 		}
-	}
-	if downloaderName != "" {
-		storageDownloader.Name = downloaderName
-	}
-	if storageDownloader.Name == "" {
-		response.BadRequest(resp, "name is required")
-		return
-	}
-	// if storageDownloader.Kind == "" {
-	// 	response.BadRequest(resp, "kind is required")
-	// 	return
-	// }
-	down := service.Downloader{
-		StorageDownloaderState: v1beta1.StorageDownloaderState{StorageDownloader: storageDownloader},
-		StorageSetName:         ssname,
-		StorageSetKind:         kind,
-		Tenant:                 tenant,
-		Region:                 region,
-	}
-	fn(req.Context(), down)
+		return fn(req.Context(), down)
+	})
 }
 
 func (a *API) routeStoragesetJobs() *route.Group {

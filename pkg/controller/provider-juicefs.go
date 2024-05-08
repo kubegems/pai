@@ -98,11 +98,13 @@ func (p *JuiceFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1be
 	if err != nil {
 		return err
 	}
-
 	tenant.Status.State.Staus[StorageSetStatusKeyS3Endpoint] = to.S3Addr
-	internalEndpoint := "http://" + TenantGateWayName(tenant.Name) + ".juicefs-system:9000"
-	tenant.Status.State.Staus[StorageSetStatusKeyS3InnerEndpoint] = internalEndpoint
+	tenant.Status.State.Staus[StorageSetStatusKeyS3InnerEndpoint] = StorageSetInnerEndpoint(tenant.Name)
 	return nil
+}
+
+func StorageSetInnerEndpoint(tenant string) string {
+	return "http://" + TenantGateWayName(tenant) + ".juicefs-system:9000"
 }
 
 func (p *JuiceFSStorageProvider) RemoveTenant(ctx context.Context, tenant *paiv1beta1.Tenant) error {
@@ -138,11 +140,10 @@ func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.
 	publicS3Address := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3Endpoint)
 	ss.Status.State.Status[StorageSetStatusKeyS3Endpoint] = publicS3Address
 
-	internalS3Address := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3InnerEndpoint)
 	adminAK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
 	adminSK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
 	bucketName := ss.Name
-	cli, err := NewAdminClient(adminAK, adminSK, internalS3Address)
+	cli, err := NewAdminClient(adminAK, adminSK, StorageSetInnerEndpoint(tenantname))
 	if err != nil {
 		return err
 	}

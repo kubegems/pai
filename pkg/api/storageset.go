@@ -17,9 +17,9 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
@@ -108,43 +108,46 @@ func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request, tenant
 }
 
 func (a *API) ApplyStorageSet(resp http.ResponseWriter, req *http.Request) {
-	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) error {
+	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
 		SetCreatorFromContext(req.Context(), ss)
 		if err := a.service.ApplyStorageSet(ctx, ss, req.Method); err != nil {
-			return err
+			return nil, err
 		}
-		response.OK(resp, ss)
-		return nil
+		return ss, nil
 	})
 }
 
 func (a *API) GetStorageSet(resp http.ResponseWriter, req *http.Request) {
-	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) error {
+	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
 		if err := a.service.GetStorageSet(ctx, ss, service.GetStorageSetOptions{WithS3Credential: true}); err != nil {
-			return err
+			return nil, err
 		}
-		response.OK(resp, ss)
-		return nil
+		return ss, nil
 	})
 }
 
 func (a *API) DeleteStorageSet(resp http.ResponseWriter, req *http.Request) {
-	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) error {
+	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
 		if err := a.service.DeleteStorageSet(ctx, ss); err != nil {
-			return err
+			return nil, err
 		}
-		response.OK(resp, "ok")
-		return nil
+		return "ok", nil
 	})
 }
 
 func (a *API) onStorageSet(resp http.ResponseWriter, req *http.Request,
-	callback func(ctx context.Context, ss *service.StorageSet) error,
+	callback func(ctx context.Context, ss *service.StorageSet) (any, error),
 ) {
 	raw_kind := strings.TrimSuffix(request.Path(req, "kind", ""), "s")
 	kind := service.StorageSetKind(raw_kind)
 	region, tenant, name := request.Path(req, "region", ""),
-		request.Path(req, "tenant", ""), request.Path(req, "name", "")
+		request.Path(req, "tenant", AdminTenantName), request.Path(req, "name", "")
+
+	// if name contains a '/' , front pass it in base64 encoding
+	namebytes, _ := base64.StdEncoding.DecodeString(name)
+	if len(namebytes) != 0 {
+		name = string(namebytes)
+	}
 
 	ss := &service.StorageSet{}
 	if req.Method == http.MethodPost || req.Method == http.MethodPut {
@@ -160,23 +163,15 @@ func (a *API) onStorageSet(resp http.ResponseWriter, req *http.Request,
 	if name != "" {
 		ss.Name = name
 	}
-	// check storage set name
-	// if !validateStoragesetName(ss.Name) {
-	// 	response.BadRequest(resp, fmt.Sprintf("invalid name %s", ss.Name))
-	// 	return
-	// }
 	ss.Region, ss.Tenant, ss.Kind = region, tenant, kind
-
-	if err := callback(req.Context(), ss); err != nil {
+	data, err := callback(req.Context(), ss)
+	if err != nil {
 		response.Error(resp, err)
 		return
 	}
-}
-
-var storagesetRegexp = regexp.MustCompile(`^[A-z0-9]([A-z0-9/\-_]*[A-z0-9])?$`)
-
-func validateStoragesetName(name string) bool {
-	return storagesetRegexp.MatchString(name)
+	if data != nil {
+		response.OK(resp, data)
+	}
 }
 
 func (a *API) routesRegionStoragesets() *route.Group {
@@ -208,7 +203,7 @@ func (a *API) routesStoragesets() *route.Group {
 	return route.NewGroup("/{kind}").Tag("Tenant Storageset").
 		Parameters(
 			route.PathParameter("kind", "storageset kind").
-				In("datasets", "modelsets", "codesets", "outputs", "wokspaces"),
+				In("datasets", "modelsets", "codesets", "outputs", "wokspaces", "conda"),
 		).
 		AddRoutes(
 			route.GET("").Doc("list codesets").
