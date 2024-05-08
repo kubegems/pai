@@ -176,6 +176,7 @@ func (a *API) routeStorageSetTemplateGroups() []*route.Group {
 		"datasets":   service.StorageSetKindDataset,
 		"workspaces": service.StorageSetKindWorkspace,
 		"modelsets":  service.StorageSetKindModelset,
+		"condas":     service.StorageSetKindConda,
 	}
 	groups := make([]*route.Group, 0, len(allowdStoragestKinds))
 	for routeKind, kind := range allowdStoragestKinds {
