@@ -8,7 +8,6 @@ global:
 
 
 storageclass:
-  name: "csi-cephfs-sc"
   userID: "admin"
   userKey: "AQCJDBZmJiS+JBAAX95ldCYhGMCMEfz2LejqNw=="
   adminID: "admin"

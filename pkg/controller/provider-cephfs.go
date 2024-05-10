@@ -21,6 +21,7 @@ const (
 	StorageCephFSStorageClassName = "pai-cephfs-sc"
 	StorageCephFSS3AccessKey      = "minioadmin"
 	StorageCephFSS3SecretKey      = "minioadmin"
+	StorageCephFSPluginName       = "cephfs-pai"
 )
 
 var _ StorageProvider = &CephFSStorageProvider{}
@@ -162,7 +163,7 @@ func (c *CephFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1bet
 		return err
 	}
 	tenant.Status.State.Staus[StorageSetStatusKeyS3Endpoint] = to.S3Addr
-	internalEndpoint := "http://cephfs-pai-svc" + "." + StorageCephFSNamespace + ":9000"
+	internalEndpoint := "http://" + StorageCephFSPluginName + "-service" + "." + StorageCephFSNamespace + ":9000"
 	tenant.Status.State.Staus[StorageSetStatusKeyS3InnerEndpoint] = internalEndpoint
 	return nil
 }
@@ -189,11 +190,11 @@ func (m *CephFSStorageApplyer) applyCephFS(ctx context.Context) (*S3Meta, error)
 		ak, sk string
 	)
 	tenantplugin := &pluginv1beta1.Plugin{
-		ObjectMeta: metav1.ObjectMeta{Name: StorageCephFSStorageClassName, Namespace: m.namespace},
+		ObjectMeta: metav1.ObjectMeta{Name: StorageCephFSPluginName, Namespace: m.namespace},
 	}
 	_, err = controllerutil.CreateOrUpdate(ctx, m.client, tenantplugin, func() error {
 		tenantplugin.Spec.Kind = pluginv1beta1.BundleKindHelm
-		tenantplugin.Spec.Chart = "cephfs-pai"
+		tenantplugin.Spec.Chart = StorageCephFSPluginName
 		tenantplugin.Spec.URL = "https://charts.kubegems.io/kubegems"
 		tenantplugin.Spec.Version = "1.0.0"
 		tenantplugin.Spec.Values.Raw = nil // clear raw values to use object values

@@ -2,7 +2,7 @@
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
-  name: {{ .Values.storageclass.name }}
+  name: pai-cephfs-sc
 provisioner: cephfs.csi.ceph.com
 parameters:
   # String representing a Ceph cluster to provision storage from.
