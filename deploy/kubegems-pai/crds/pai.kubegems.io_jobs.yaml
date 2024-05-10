@@ -1070,6 +1070,15 @@ spec:
                       items:
                         type: string
                       type: array
+                    configs:
+                      items:
+                        properties:
+                          path:
+                            type: string
+                          value:
+                            type: string
+                        type: object
+                      type: array
                     env:
                       items:
                         description: EnvVar represents an environment variable present
