@@ -360,7 +360,14 @@ func (m *CoreService) completeSKUDetails(ctx context.Context, region string, lis
 	return nil
 }
 
-func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string, job *Job, upsert bool) error {
+type CreateJobOptions struct {
+	Upsert       bool
+	CreateOutPut bool
+}
+
+func (m *CoreService) CreateJob(ctx context.Context,
+	region string, tenant string, job *Job, options CreateJobOptions,
+) error {
 	job.Region, job.Tenant = region, tenant
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
@@ -377,8 +384,10 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 		applyJobAffinityPreferLabel(job, pai.LabelNodeRoleCompute)
 	// only training job need output now
 	case pai.JobKindTraining:
-		if err := m.applyJobOutPut(ctx, cli, region, tenant, job); err != nil {
-			return err
+		if options.CreateOutPut {
+			if err := m.applyJobOutPut(ctx, cli, region, tenant, job); err != nil {
+				return err
+			}
 		}
 		job.Config.Queue = tenant // tenant queue
 		if job.Config.Priority == "" {
@@ -399,7 +408,7 @@ func (m *CoreService) ApplyJob(ctx context.Context, region string, tenant string
 		},
 	}
 	// if create job return exist error
-	if !upsert {
+	if !options.Upsert {
 		job.To(paijob, m.options.Namespace, regionInstance)
 		return cli.Create(ctx, paijob)
 	}

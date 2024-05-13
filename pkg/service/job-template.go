@@ -62,16 +62,16 @@ type TemplateJob struct {
 }
 
 type TemplateJobValues struct {
-	Release TemplateRelease
-	Values  map[string]any
+	Release  TemplateRelease
+	Template JobTemplate
+	Values   map[string]any
 }
 
 type TemplateRelease struct {
-	Name         string
-	Tenant       string
-	Kind         string
-	Region       string
-	TemplateName string
+	Name   string
+	Tenant string
+	Kind   string
+	Region string
 }
 
 func (m *CoreService) CreateTemplateJob(ctx context.Context, region string, obj *TemplateJob) error {
@@ -79,7 +79,7 @@ func (m *CoreService) CreateTemplateJob(ctx context.Context, region string, obj 
 	if err != nil {
 		return err
 	}
-	return m.ApplyJob(ctx, region, obj.Tenant, job, false)
+	return m.CreateJob(ctx, region, obj.Tenant, job, CreateJobOptions{})
 }
 
 func (m *CoreService) UpdateTemplateJob(ctx context.Context, region string, obj *TemplateJob) error {
@@ -87,7 +87,7 @@ func (m *CoreService) UpdateTemplateJob(ctx context.Context, region string, obj 
 	if err != nil {
 		return err
 	}
-	return m.ApplyJob(ctx, region, obj.Tenant, job, true)
+	return m.CreateJob(ctx, region, obj.Tenant, job, CreateJobOptions{Upsert: true})
 }
 
 // templateJobFromJob
@@ -136,13 +136,13 @@ func (m *CoreService) completeTemplateJob(ctx context.Context, region string, ob
 	}
 	renderValues := TemplateJobValues{
 		Release: TemplateRelease{
-			Name:         obj.Name,
-			Tenant:       obj.Tenant,
-			Kind:         templatekind,
-			Region:       region,
-			TemplateName: templatename,
+			Name:   obj.Name,
+			Tenant: obj.Tenant,
+			Kind:   templatekind,
+			Region: region,
 		},
-		Values: values,
+		Template: *template,
+		Values:   values,
 	}
 	job, err := TemplateJobValuesToJob(ctx, template, renderValues)
 	if err != nil {
@@ -175,7 +175,7 @@ func TemplateJobValuesToJob(ctx context.Context, template *JobTemplate, values T
 	if renderdJob.Labels == nil {
 		renderdJob.Labels = map[string]string{}
 	}
-	renderdJob.Labels[pai.LabelJobTemplateName] = values.Release.TemplateName
+	renderdJob.Labels[pai.LabelJobTemplateName] = values.Template.Name
 	if renderdJob.Annotations == nil {
 		renderdJob.Annotations = map[string]string{}
 	}
