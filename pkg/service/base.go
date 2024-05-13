@@ -109,6 +109,8 @@ func (b *Base) From(metadata client.Object) {
 		}
 		if displayName := annotations[pai.AnnotationDisplayName]; displayName != "" {
 			b.DisplayName = displayName
+		} else {
+			b.DisplayName = b.Name
 		}
 	}
 }

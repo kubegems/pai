@@ -194,18 +194,16 @@ func (a *API) UpdateTemplateJob(kind string) http.HandlerFunc {
 	}
 }
 
-func (a *API) ListTemplateJobs(kind string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-	}
-}
-
 func (a *API) GetTemplateJob(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-	}
-}
-
-func (a *API) DeleteTemplateJob(kind string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+		a.onTenantRegion(w, r, func(ctx context.Context, tenant, region string) (any, error) {
+			name := request.Path(r, "name", "")
+			job, err := a.service.GetJob(ctx, region, tenant, name)
+			if err != nil {
+				return nil, err
+			}
+			return a.service.TemplateJobFromJob(job), nil
+		})
 	}
 }
 
@@ -235,14 +233,8 @@ func (a *API) routeTemplateJob(routeKind string, kind string) *route.Group {
 					route.BodyParameter("body", TemplateJob{}),
 				).
 				Response(JobTemplate{}),
-			route.GET("").Doc("list job templates").
-				To(a.ListTemplateJobs(kind)).
-				Parameters(pagesParams...).
-				Response([]TemplateJob{}),
 			route.GET("/{name}").Doc("get job template").
 				To(a.GetTemplateJob(kind)).
 				Response(JobTemplate{}),
-			route.DELETE("/{name}").Doc("delete job template").
-				To(a.DeleteTemplateJob(kind)),
 		)
 }
