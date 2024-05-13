@@ -142,11 +142,7 @@ func (a *API) JobFunc(resp http.ResponseWriter, req *http.Request, fun JobProces
 	obj, err := fun(req.Context(), region, tenant, name, JobKind(kind))
 	if err != nil {
 		response.Error(resp, err)
-		return
-	}
-	if obj == nil {
-		response.OK(resp, "ok")
-	} else {
+	} else if obj != nil {
 		response.OK(resp, obj)
 	}
 }

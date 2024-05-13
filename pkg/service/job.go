@@ -129,6 +129,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 					Affinity:    r.Affinity,
 					Resources:   resources,
 					Ports:       r.Ports,
+					Configs:     r.Configs,
 					Mounts: func() []paiv1beta1.StorageSetMount {
 						mounts := []paiv1beta1.StorageSetMount{}
 						for _, v := range r.VolumeMountSets {
@@ -196,6 +197,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 			Annotations:  r.Annotations,
 			SHMSize:      r.SHMSize,
 			Ports:        r.Ports,
+			Configs:      r.Configs,
 			NodeSelector: r.NodeSelector,
 			VolumeMountSets: func() []VolumeMountSet {
 				sets := []VolumeMountSet{}
@@ -239,6 +241,7 @@ type JobRole struct {
 	SKUDtails       *SKU                     `json:"skuDetails"` // 用于展示
 	Env             []v1.EnvVar              `json:"env"`
 	Command         []string                 `json:"command"  validate:"required"`
+	Configs         []paiv1beta1.ConfigFile  `json:"configs"`
 	NodeSelector    map[string]string        `json:"nodeSelector" `
 	VolumeMountSets []VolumeMountSet         `json:"volumeMountSets"`
 	SHMSize         resource.Quantity        `json:"shmSize"`
