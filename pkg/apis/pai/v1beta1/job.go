@@ -57,6 +57,7 @@ type JobRole struct {
 	ImagePullPolicy      corev1.PullPolicy             `json:"imagePullPolicy,omitempty"`
 	ImagePullSecrets     []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
 	Replicas             int64                         `json:"replicas,omitempty"`
+	RestartPolicy        corev1.RestartPolicy          `json:"restartPolicy,omitempty"`
 	StockKeepingUnitName string                        `json:"stockKeepingUnitName,omitempty"`
 	Resources            corev1.ResourceRequirements   `json:"resources,omitempty"`
 	NodeSelector         map[string]string             `json:"nodeSelector,omitempty"`
