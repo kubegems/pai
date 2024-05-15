@@ -363,8 +363,12 @@ func (m *CoreService) completeSKUDetails(ctx context.Context, region string, lis
 type CreateJobOptions struct {
 	Upsert       bool
 	CreateOutPut bool
+	// PreCreateCallback called after complete paijob from job but before submit
+	// It provide a chance to modify paijob
+	PreCreateCallback func(ctx context.Context, job *paiv1beta1.Job) error
 }
 
+// nolint funlen
 func (m *CoreService) CreateJob(ctx context.Context,
 	region string, tenant string, job *Job, options CreateJobOptions,
 ) error {
@@ -400,6 +404,8 @@ func (m *CoreService) CreateJob(ctx context.Context,
 			job.Config.Priority = controller.PreemptPriorityClassName
 		}
 		applyJobAffinityPreferLabel(job, pai.LabelNodeRoleApp)
+	default:
+		job.Config.Queue = tenant // tenant queue
 	}
 	paijob := &paiv1beta1.Job{
 		ObjectMeta: metav1.ObjectMeta{
@@ -410,10 +416,20 @@ func (m *CoreService) CreateJob(ctx context.Context,
 	// if create job return exist error
 	if !options.Upsert {
 		job.To(paijob, m.options.Namespace, regionInstance)
+		if options.PreCreateCallback != nil {
+			if err := options.PreCreateCallback(ctx, paijob); err != nil {
+				return err
+			}
+		}
 		return cli.Create(ctx, paijob)
 	}
 	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paijob, func() error {
 		job.To(paijob, m.options.Namespace, regionInstance)
+		if options.PreCreateCallback != nil {
+			if err := options.PreCreateCallback(ctx, paijob); err != nil {
+				return err
+			}
+		}
 		return nil
 	}); err != nil {
 		return err

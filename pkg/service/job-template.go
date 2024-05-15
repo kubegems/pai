@@ -14,6 +14,8 @@ import (
 	"github.com/go-openapi/validate"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
+	"kubegems.io/pai/pkg/controller"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/yaml"
 )
 
@@ -24,9 +26,10 @@ type JobTemplate struct {
 }
 
 type Config struct {
-	Image    string      `json:"image,omitempty"`
-	Schema   spec.Schema `json:"schema,omitempty"`
-	Template string      `json:"template,omitempty"`
+	Image              string      `json:"image,omitempty"`
+	Schema             spec.Schema `json:"schema,omitempty"`
+	Template           string      `json:"template,omitempty"`
+	EvaluationTemplate string      `json:"evaluationTemplate"`
 }
 
 func (m *CoreService) UpdateJobTemplate(ctx context.Context, obj *JobTemplate) error {
@@ -90,9 +93,19 @@ func (m *CoreService) UpdateTemplateJob(ctx context.Context, region string, obj 
 	return m.CreateJob(ctx, region, obj.Tenant, job, CreateJobOptions{Upsert: true})
 }
 
+func (m *CoreService) GetTemplateJob(ctx context.Context,
+	region string, tenant string, name string,
+) (*TemplateJob, error) {
+	job, err := m.GetJob(ctx, region, tenant, name)
+	if err != nil {
+		return nil, err
+	}
+	return m.TemplateJobFromJob(job), nil
+}
+
 // templateJobFromJob
-func (m *CoreService) TemplateJobFromJob(job *Job) TemplateJob {
-	return TemplateJob{
+func (m *CoreService) TemplateJobFromJob(job *Job) *TemplateJob {
+	return &TemplateJob{
 		Base:   job.Base,
 		Kind:   job.Config.Kind,
 		Tenant: job.Tenant,
@@ -144,24 +157,24 @@ func (m *CoreService) completeTemplateJob(ctx context.Context, region string, ob
 		Template: *template,
 		Values:   values,
 	}
-	job, err := TemplateJobValuesToJob(ctx, template, renderValues)
+	// validate values
+	if err := ValidateSchema(ctx, &template.Config.Schema, values); err != nil {
+		return nil, fmt.Errorf("validate values error: %w", err)
+	}
+	job, err := TemplateJobValuesToJob(ctx, template.Config.Template, renderValues)
 	if err != nil {
 		return nil, fmt.Errorf("render job from template %s error: %w", template.Name, err)
 	}
 	return job, nil
 }
 
-func TemplateJobValuesToJob(ctx context.Context, template *JobTemplate, values TemplateJobValues) (*Job, error) {
+func TemplateJobValuesToJob(ctx context.Context, template string, values TemplateJobValues) (*Job, error) {
 	renderdJob := &Job{}
-	if template.Config.Template == "" {
+	if template == "" {
 		return nil, errors.New("template is empty")
 	}
-	// validate values
-	if err := ValidateSchema(ctx, &template.Config.Schema, values); err != nil {
-		return nil, fmt.Errorf("validate values error: %w", err)
-	}
 	// use online template
-	rendered, err := RunGoTemplate(ctx, template.Config.Template, values)
+	rendered, err := RunGoTemplate(ctx, template, values)
 	if err != nil {
 		return nil, err
 	}
@@ -184,6 +197,44 @@ func TemplateJobValuesToJob(ctx context.Context, template *JobTemplate, values T
 		return string(b)
 	}()
 	return renderdJob, nil
+}
+
+func evaluationNameOfJob(job *Job) string {
+	return fmt.Sprintf("%s-evaluation", job.Name)
+}
+
+func (m *CoreService) CreateTemplateJobEvaluation(ctx context.Context, region string, job *Job) (*Job, error) {
+	tpljob := m.TemplateJobFromJob(job)
+
+	template, err := m.GetJobTemplate(ctx, tpljob.Kind, tpljob.TemplateName)
+	if err != nil {
+		return nil, err
+	}
+	evaluationName := evaluationNameOfJob(job)
+	values := TemplateJobValues{
+		Values:   tpljob.Values,
+		Release:  TemplateRelease{Name: evaluationName, Tenant: tpljob.Tenant, Kind: tpljob.Kind, Region: region},
+		Template: *template,
+	}
+	evaljob, err := TemplateJobValuesToJob(ctx, template.Config.EvaluationTemplate, values)
+	if err != nil {
+		return nil, err
+	}
+	evaljob.Config.Kind = "evaluation"
+
+	beforeupdate := func(ctx context.Context, evjob *paiv1beta1.Job) error {
+		return controllerutil.SetControllerReference(job.Raw, evjob, controller.GetScheme())
+	}
+	opt := CreateJobOptions{Upsert: true, PreCreateCallback: beforeupdate}
+	if err := m.CreateJob(ctx, region, tpljob.Tenant, evaljob, opt); err != nil {
+		return nil, err
+	}
+	return evaljob, nil
+}
+
+func (m *CoreService) GetTemplateJobEvaluation(ctx context.Context, region string, obj *Job) (*Job, error) {
+	evaluationName := evaluationNameOfJob(obj)
+	return m.GetJob(ctx, region, obj.Tenant, evaluationName)
 }
 
 func ValidateSchema(ctx context.Context, schema *spec.Schema, values any) error {

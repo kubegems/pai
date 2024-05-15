@@ -342,7 +342,7 @@ func (r *JobReconciler) syncVisualForRole(ctx context.Context,
 		}
 		_, err := controllerutil.CreateOrPatch(ctx, r.Client, vc, func() error {
 			// set owner reference to enable garbage collection
-			if err := controllerutil.SetControllerReference(vc, job, r.Client.Scheme()); err != nil {
+			if err := controllerutil.SetControllerReference(job, vc, r.Client.Scheme()); err != nil {
 				return err
 			}
 			pai.MergeLabelsAnnotations(vc, job.Labels, job.Annotations)

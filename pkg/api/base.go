@@ -81,13 +81,16 @@ func (a *API) on(resp http.ResponseWriter, req *http.Request, fun func(ctx conte
 	data, err := fun(req.Context())
 	if err != nil {
 		response.Error(resp, err)
+		return
 	}
 	if data != nil {
 		response.OK(resp, data)
 	}
 }
 
-func (a *API) onTenantRegion(resp http.ResponseWriter, req *http.Request, fun func(ctx context.Context, tenant, region string) (any, error)) {
+func (a *API) onTenantRegion(resp http.ResponseWriter, req *http.Request,
+	fun func(ctx context.Context, tenant, region string) (any, error),
+) {
 	a.on(resp, req, func(ctx context.Context) (any, error) {
 		region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
 		return fun(ctx, tenant, region)

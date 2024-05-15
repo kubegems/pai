@@ -198,11 +198,37 @@ func (a *API) GetTemplateJob(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a.onTenantRegion(w, r, func(ctx context.Context, tenant, region string) (any, error) {
 			name := request.Path(r, "name", "")
+			return a.service.GetTemplateJob(ctx, region, tenant, name)
+		})
+	}
+}
+
+func (a *API) CreateTemplateJobEvaluation(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		a.onTenantRegion(w, r, func(ctx context.Context, tenant, region string) (any, error) {
+			name := request.Path(r, "name", "")
 			job, err := a.service.GetJob(ctx, region, tenant, name)
 			if err != nil {
 				return nil, err
 			}
-			return a.service.TemplateJobFromJob(job), nil
+			return a.service.CreateTemplateJobEvaluation(ctx, region, job)
+		})
+	}
+}
+
+func (a *API) GetTemplateJobEvaluation(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		a.onTenantRegion(w, r, func(ctx context.Context, tenant, region string) (any, error) {
+			name := request.Path(r, "name", "")
+			job, err := a.service.GetJob(ctx, region, tenant, name)
+			if err != nil {
+				return nil, err
+			}
+			evaljob, err := a.service.GetTemplateJobEvaluation(ctx, region, job)
+			if err != nil {
+				return map[string]any{}, nil
+			}
+			return evaljob, nil
 		})
 	}
 }
@@ -226,15 +252,21 @@ func (a *API) routeTemplateJob(routeKind string, kind string) *route.Group {
 				Parameters(
 					route.BodyParameter("body", TemplateJob{}),
 				).
-				Response(JobTemplate{}),
+				Response(TemplateJob{}),
 			route.PUT("/{name}").Doc("create job from JobTemplate").
 				To(a.UpdateTemplateJob(kind)).
 				Parameters(
 					route.BodyParameter("body", TemplateJob{}),
 				).
-				Response(JobTemplate{}),
+				Response(TemplateJob{}),
 			route.GET("/{name}").Doc("get job template").
 				To(a.GetTemplateJob(kind)).
-				Response(JobTemplate{}),
+				Response(TemplateJob{}),
+			route.POST("/{name}/evaluation").Doc("create JobTemplate evaluation").
+				To(a.CreateTemplateJobEvaluation(kind)).
+				Response(TemplateJob{}),
+			route.GET("/{name}/evaluation").Doc("Get JobTemplate evaluation").
+				To(a.GetTemplateJobEvaluation(kind)).
+				Response(TemplateJob{}),
 		)
 }

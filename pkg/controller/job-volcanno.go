@@ -524,6 +524,12 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 		if err != nil {
 			return err
 		}
+		// volcano rasise :
+		// Invalid value: "modelset-default-qwen-qwen1.5-0.5b":
+		// a lowercase RFC 1123 label must consist of lower case alphanumeric characters or '-',
+		// and must start and end with an alphanumeric character
+		// (e.g. 'my-name', or '123-abc', regex used for validation is '[a-z0-9]([-a-z0-9]*[a-z0-9])?')
+		simplestMountName := EncodeToK8sNameNoDot(vol.Name)
 		switch ss.Spec.Kind {
 		case paiv1beta1.StorageProviderKindPersistentVolumeClaim:
 			pvcname := tryKeys(ss.Status.State.Status, StorageSetStatusKeyPersistentVolumeClaim)
@@ -532,11 +538,11 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 			}
 			// once shared, readonly
 			readonly := vol.Readonly || (ss.Labels != nil && ss.Labels[pai.LabelShared] == LabelValueTrue)
-			volumes = append(volumes, v1.Volume{Name: vol.Name, VolumeSource: v1.VolumeSource{
+			volumes = append(volumes, v1.Volume{Name: simplestMountName, VolumeSource: v1.VolumeSource{
 				PersistentVolumeClaim: &v1.PersistentVolumeClaimVolumeSource{ClaimName: pvcname, ReadOnly: readonly},
 			}})
 			volumeMounts = append(volumeMounts, v1.VolumeMount{
-				Name:      vol.Name,
+				Name:      simplestMountName,
 				MountPath: vol.Path,
 				ReadOnly:  readonly,
 				// https://juicefs.com/docs/csi/guide/pv/#automatic-mount-point-recovery
@@ -547,16 +553,16 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 				}(),
 			})
 		case paiv1beta1.StorageProviderKindGit:
-			if err := r.injectGitInitContainer(ctx, job, role, task, ss.Spec.Config, vol.Name); err != nil {
+			if err := r.injectGitInitContainer(ctx, job, role, task, ss.Spec.Config, simplestMountName); err != nil {
 				return err
 			}
 			if c.WorkingDir == "" {
 				c.WorkingDir = vol.Path
 			}
-			volumes = append(volumes, v1.Volume{Name: vol.Name, VolumeSource: v1.VolumeSource{
+			volumes = append(volumes, v1.Volume{Name: simplestMountName, VolumeSource: v1.VolumeSource{
 				EmptyDir: &v1.EmptyDirVolumeSource{},
 			}})
-			volumeMounts = append(volumeMounts, v1.VolumeMount{Name: vol.Name, MountPath: vol.Path})
+			volumeMounts = append(volumeMounts, v1.VolumeMount{Name: simplestMountName, MountPath: vol.Path})
 		}
 	}
 	// set volumes and volumeMounts
@@ -602,7 +608,7 @@ func (r *VolcanoJobProvider) applyConfigs(ctx context.Context,
 			Namespace: job.Namespace,
 		}}
 		if _, err := controllerutil.CreateOrUpdate(ctx, r.Client, cm, func() error {
-			controllerutil.SetControllerReference(cm, job, r.Client.Scheme())
+			controllerutil.SetControllerReference(job, cm, r.Client.Scheme())
 			cm.Data = data
 			return nil
 		}); err != nil {

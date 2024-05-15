@@ -191,6 +191,27 @@ func ToRFC1123(s string) string {
 	return s
 }
 
+// [a-z0-9]([-a-z0-9]*[a-z0-9])?
+func ToSimplestName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsLower(r) || unicode.IsDigit(r) {
+			return r
+		}
+		if unicode.IsUpper(r) {
+			return unicode.ToLower(r)
+		}
+		return '-'
+	}, name)
+	name = strings.TrimFunc(name, func(r rune) bool {
+		return !unicode.IsLower(r) && !unicode.IsDigit(r)
+	})
+	return name
+}
+
+func EncodeToK8sNameNoDot(in string) string {
+	return LimitNameLen(ToSimplestName(in))
+}
+
 func GetOwner(obj client.Object, ownnerkind schema.GroupVersionKind) *metav1.OwnerReference {
 	for _, owner := range obj.GetOwnerReferences() {
 		if owner.APIVersion == ownnerkind.GroupVersion().Identifier() && owner.Kind == ownnerkind.Kind {
