@@ -94,7 +94,7 @@ func NewDefaultOptions() *Options {
 		Ingress:     &IngressOptions{},
 		Images: &ImagesOptions{
 			Base:                    "library/busybox:latest",
-			HuggingFace:             "kubegems/huggingface-downloader:latest",
+			HuggingFace:             "registry.cn-beijing.aliyuncs.com/kubegems/huggingface-downloader:latest",
 			Modelx:                  "kubegems/modelx:latest",
 			Git:                     "kubegems/git-downloader:latest",
 			DistributionInitializer: "kubegems/distribution-initializer:latest",

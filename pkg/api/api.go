@@ -157,6 +157,9 @@ func (a *API) RegisterRoute(r *route.Group) {
 					a.routeJobs(),
 					a.routeVisualConfig(),
 					a.routeStoragesetJobs(),
+				).
+				AddSubGroup(
+					a.routeTenantRegionTemplateJobGroups()...,
 				),
 			a.routesTenants(),
 			route.NewGroup("/tenants/{tenant}").

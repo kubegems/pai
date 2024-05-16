@@ -57,6 +57,7 @@ type JobRole struct {
 	ImagePullPolicy      corev1.PullPolicy             `json:"imagePullPolicy,omitempty"`
 	ImagePullSecrets     []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
 	Replicas             int64                         `json:"replicas,omitempty"`
+	RestartPolicy        corev1.RestartPolicy          `json:"restartPolicy,omitempty"`
 	StockKeepingUnitName string                        `json:"stockKeepingUnitName,omitempty"`
 	Resources            corev1.ResourceRequirements   `json:"resources,omitempty"`
 	NodeSelector         map[string]string             `json:"nodeSelector,omitempty"`
@@ -65,10 +66,17 @@ type JobRole struct {
 	Command              []string                      `json:"command,omitempty"`
 	Privileged           bool                          `json:"privileged,omitempty"`
 	WorkingDir           string                        `json:"workingDir,omitempty"`
+	Configs              []ConfigFile                  `json:"configs,omitempty"`
 	Mounts               []StorageSetMount             `json:"mounts,omitempty"`
 	Env                  []corev1.EnvVar               `json:"env,omitempty"`
 	Ports                []JobSpecPort                 `json:"ports,omitempty"`
 	PodSpec              *corev1.PodSpec               `json:"podSpec,omitempty"` // remove validation
+}
+
+type ConfigFile struct {
+	// +kubebuilder:validation:Required
+	Path  string `json:"path,omitempty"`
+	Value string `json:"value,omitempty"`
 }
 
 type JobDistributionSpec struct {

@@ -1070,6 +1070,15 @@ spec:
                       items:
                         type: string
                       type: array
+                    configs:
+                      items:
+                        properties:
+                          path:
+                            type: string
+                          value:
+                            type: string
+                        type: object
+                      type: array
                     env:
                       items:
                         description: EnvVar represents an environment variable present
@@ -8641,6 +8650,12 @@ spec:
                             https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/'
                           type: object
                       type: object
+                    restartPolicy:
+                      description: RestartPolicy describes how the container should
+                        be restarted. Only one of the following restart policies may
+                        be specified. If none of the following policies is specified,
+                        the default one is RestartPolicyAlways.
+                      type: string
                     shmSize:
                       anyOf:
                       - type: integer

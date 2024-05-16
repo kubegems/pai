@@ -17,19 +17,15 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
-	"strings"
-	"text/template"
 
-	"github.com/Masterminds/sprig/v3"
 	"github.com/containers/image/v5/docker"
 	"github.com/containers/image/v5/docker/reference"
 	"github.com/containers/image/v5/types"
 	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
-	"sigs.k8s.io/yaml"
+	"kubegems.io/pai/pkg/service"
 )
 
 type TestImageAuthRequest struct {
@@ -69,60 +65,12 @@ func GoTemplate(w http.ResponseWriter, r *http.Request) {
 	if err := request.Body(r, &data); err != nil {
 		return
 	}
-	rendered, err := RunGoTemplate(r.Context(), data.Template, data.Data)
+	rendered, err := service.RunGoTemplate(r.Context(), data.Template, data.Data)
 	if err != nil {
 		response.BadRequest(w, err.Error())
 	} else {
 		response.OK(w, rendered)
 	}
-}
-
-func RunGoTemplate(_ context.Context, tmpl string, data interface{}) (string, error) {
-	t := template.New("gotpl")
-	t.Funcs(goTemplateFuncMap())
-	if _, err := t.Parse(tmpl); err != nil {
-		return "", err
-	}
-	var buf strings.Builder
-	if err := t.Execute(&buf, data); err != nil {
-		return "", err
-	}
-	return buf.String(), nil
-}
-
-func goTemplateFuncMap() template.FuncMap {
-	f := sprig.TxtFuncMap()
-	delete(f, "env")
-	delete(f, "expandenv")
-	f["toYaml"] = func(v interface{}) string {
-		data, err := yaml.Marshal(v)
-		if err != nil {
-			return err.Error()
-		}
-		return strings.TrimSuffix(string(data), "\n")
-	}
-	f["fromYaml"] = func(str string) map[string]interface{} {
-		m := map[string]interface{}{}
-		if err := yaml.Unmarshal([]byte(str), &m); err != nil {
-			m["Error"] = err.Error()
-		}
-		return m
-	}
-	f["toJson"] = func(v interface{}) string {
-		data, err := json.Marshal(v)
-		if err != nil {
-			return err.Error()
-		}
-		return string(data)
-	}
-	f["fromJson"] = func(str string) map[string]interface{} {
-		m := map[string]interface{}{}
-		if err := json.Unmarshal([]byte(str), &m); err != nil {
-			m["Error"] = err.Error()
-		}
-		return m
-	}
-	return f
 }
 
 func (a *API) routeTools() *route.Group {

@@ -93,6 +93,9 @@ const (
 	LabelStorageSetWorkspaceCatalogCondaTemplate = "condatemplate"
 
 	AnnotationJobTensorboardLogdir = "pai.kubegems.io/job-tensorboard-logdir"
+
+	LabelJobTemplateName        = "pai.kubegems.io/job-template-name"
+	AnnotationJobTemplateValues = "pai.kubegems.io/job-template-values"
 )
 
 func MergeLabelsAnnotations(obj client.Object, labels, annotations map[string]string) {

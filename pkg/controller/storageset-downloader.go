@@ -243,6 +243,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		c.Command = []string{"/bin/sh", "-c"}
 		c.Args = []string{fmt.Sprintf(`wget -P %s %s`, workDir, tryKeysDef("", downloader.Config, "url", "uri", "urls"))}
 	case paiv1beta1.StorageDownloaderKindHuggingFace:
+		c.ImagePullPolicy = corev1.PullAlways
 		if err := completeHFContainer(&c, r.images.HuggingFace, downloader.Config); err != nil {
 			return err
 		}
@@ -455,19 +456,19 @@ func completedGitContainer(c *corev1.Container, config map[string]string, gitima
 
 func completeHFContainer(c *corev1.Container, hfimage string, config map[string]string) error {
 	c.Image = tryKeysDef(hfimage, config, "image", "docker")
+	giturl := tryKeysDef("https://huggingface.co", config, "url", "addr")
 	typ := tryKeysDef("model", config, "type", "repo-type")
 	switch typ {
-	case pai.LabelStorageSetKindModelSet:
-		typ = "model"
 	case pai.LabelStorageSetKindDataSet:
-		typ = "dataset"
+		giturl += "/datasets"
 	}
-	args := []string{"--type", typ}
-	if token := tryKeys(config, "token"); token != "" {
-		args = append(args, "--token", token)
+	giturl += "/" + tryKeys(config, "name", "repo")
+	gitu, err := url.Parse(giturl)
+	if err != nil {
+		return fmt.Errorf("invalid git url: %s", err)
 	}
-	args = append(args, tryKeys(config, "name", "repo"))
-	c.Args = args
+	gitu.User = url.UserPassword(tryKeys(config, "username", "user"), tryKeys(config, "password", "token"))
+	c.Args = []string{gitu.String()}
 	return nil
 }
 

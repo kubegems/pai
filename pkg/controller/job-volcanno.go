@@ -17,9 +17,12 @@ package controller
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
+	"path"
 	"reflect"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/exp/maps"
@@ -353,6 +356,9 @@ func (r *VolcanoJobProvider) toVolcannoJob(
 		if err := r.applyMounts(ctx, job, &role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid mounts: %w", role.Name, err)
 		}
+		if err := r.applyConfigs(ctx, job, &role, &task); err != nil {
+			return fmt.Errorf("job role [%s] invalid configs: %w", role.Name, err)
+		}
 		if err := r.applyShm(ctx, job, &role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid shm: %w", role.Name, err)
 		}
@@ -446,7 +452,11 @@ func (r *VolcanoJobProvider) applyBasic(_ context.Context,
 
 	task.Replicas = int32(role.Replicas)
 	task.Template.Spec.ImagePullSecrets = append(task.Template.Spec.ImagePullSecrets, role.ImagePullSecrets...)
-	task.Template.Spec.RestartPolicy = v1.RestartPolicyNever
+	if policy := role.RestartPolicy; policy != "" {
+		task.Template.Spec.RestartPolicy = policy
+	} else {
+		task.Template.Spec.RestartPolicy = v1.RestartPolicyNever
+	}
 	c := getOrCreateContainer(task, role.Name)
 	c.Resources = role.Resources
 	if role.Image != "" {
@@ -553,6 +563,79 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 	task.Template.Spec.Volumes = append(task.Template.Spec.Volumes, volumes...)
 	c.VolumeMounts = append(c.VolumeMounts, volumeMounts...)
 	return nil
+}
+
+func (r *VolcanoJobProvider) applyConfigs(ctx context.Context,
+	job *paiv1beta1.Job, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
+) error {
+	c := getOrCreateContainer(task, role.Name)
+	cwd := role.WorkingDir
+	if cwd == "" {
+		cwd = "/config"
+	}
+	configMapFiles := map[string]map[string]string{}
+	for _, configfile := range role.Configs {
+		if configfile.Value == "" || configfile.Path == "" {
+			continue
+		}
+		fullpath := configfile.Path
+		if !path.IsAbs(configfile.Path) {
+			fullpath = path.Clean(path.Join(cwd, configfile.Path))
+		}
+		dir, filename := path.Split(fullpath)
+		dir = path.Clean(dir)
+		if dir == "" || dir == "." {
+			return fmt.Errorf("invalid config file mount path %s", fullpath)
+		}
+		if data, ok := configMapFiles[dir]; ok {
+			data[filename] = configfile.Value
+			configMapFiles[dir] = data
+		} else {
+			configMapFiles[dir] = map[string]string{filename: configfile.Value}
+		}
+	}
+
+	for mountpath, data := range configMapFiles {
+		mountpathb64 := strings.ToLower(base64.StdEncoding.EncodeToString([]byte(mountpath))[:4])
+		cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{
+			Name:      EncodeToK8sName(fmt.Sprintf("%s-%s-%s", job.Name, role.Name, mountpathb64)),
+			Namespace: job.Namespace,
+		}}
+		if _, err := controllerutil.CreateOrUpdate(ctx, r.Client, cm, func() error {
+			controllerutil.SetControllerReference(cm, job, r.Client.Scheme())
+			cm.Data = data
+			return nil
+		}); err != nil {
+			return err
+		}
+		mountName := fmt.Sprintf("config-%s", mountpathb64)
+		for filename := range data {
+			c.VolumeMounts = append(c.VolumeMounts, v1.VolumeMount{
+				Name:      mountName,
+				MountPath: path.Join(mountpath, filename),
+				SubPath:   filename,
+			})
+		}
+		task.Template.Spec.Volumes = append(task.Template.Spec.Volumes, v1.Volume{
+			Name: mountName,
+			VolumeSource: v1.VolumeSource{
+				ConfigMap: &v1.ConfigMapVolumeSource{
+					LocalObjectReference: v1.LocalObjectReference{Name: cm.Name},
+				},
+			},
+		})
+	}
+	return nil
+}
+
+// CommonPrefix returns the longest common prefix of a and b.
+func CommonPrefix(a, b string) string {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if a[i] != b[i] {
+			return a[:i]
+		}
+	}
+	return a
 }
 
 func getOrCreateContainer(task *batchv1alpha1.TaskSpec, name string) *v1.Container {

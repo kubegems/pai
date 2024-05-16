@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"k8s.io/apimachinery/pkg/labels"
 	route "kubegems.io/library/rest/api"
@@ -144,9 +145,8 @@ func (a *API) onStorageSet(resp http.ResponseWriter, req *http.Request,
 		request.Path(req, "tenant", AdminTenantName), request.Path(req, "name", "")
 
 	// if name contains a '/' , front pass it in base64 encoding
-	namebytes, _ := base64.StdEncoding.DecodeString(name)
-	if len(namebytes) != 0 {
-		name = string(namebytes)
+	if b64dec, err := base64.StdEncoding.DecodeString(name); err == nil && utf8.Valid(b64dec) {
+		name = string(b64dec)
 	}
 
 	ss := &service.StorageSet{}

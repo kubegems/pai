@@ -36,38 +36,44 @@ type (
 
 func (a *API) ListJobs(resp http.ResponseWriter, req *http.Request) {
 	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, _ string, kind JobKind) (any, error) {
-		phase, creator := request.Query(req, "phase", ""), request.Query(req, "creator", "")
 		labelssel, err := labels.Parse(request.Query(req, "label-selector", labels.Everything().String()))
 		if err != nil {
 			return nil, err
 		}
-		list, err := a.service.ListJobs(ctx, region, tenant, service.ListJobOptions{
-			WithSKUDetails: true,
-			Kind:           kind,
-			LabelSelector:  labelssel,
-		})
-		if err != nil {
-			return nil, err
-		}
-		options := request.GetListOptions(req)
-		if options.Sort == "" {
-			options.Sort = DefaultSort
-		}
-		pickfunc := func(t Job) bool {
-			if phase != "" && string(t.Status.State.Phase) != phase {
-				return false
-			}
-			if creator != "" && t.Creator != creator {
-				return false
-			}
-			return options.Search == "" || strings.Contains(t.GetName(), options.Search)
-		}
-		namefunc := func(t Job) string { return t.GetName() }
-		timefunc := func(t Job) time.Time { return t.GetCreatedAt() }
-		paged := response.PageFrom(list, options.Page, options.Size, pickfunc,
-			response.SortByFunc(options.Sort, namefunc, timefunc))
-		return paged, nil
+		return a.listJobs(ctx, req, region, tenant, kind, labelssel)
 	})
+}
+
+func (a *API) listJobs(ctx context.Context, req *http.Request,
+	region, tenant, kind string, labelssel labels.Selector,
+) (*response.Page[Job], error) {
+	phase, creator := request.Query(req, "phase", ""), request.Query(req, "creator", "")
+	list, err := a.service.ListJobs(ctx, region, tenant, service.ListJobOptions{
+		WithSKUDetails: true,
+		Kind:           kind,
+		LabelSelector:  labelssel,
+	})
+	if err != nil {
+		return nil, err
+	}
+	options := request.GetListOptions(req)
+	if options.Sort == "" {
+		options.Sort = DefaultSort
+	}
+	pickfunc := func(t Job) bool {
+		if phase != "" && string(t.Status.State.Phase) != phase {
+			return false
+		}
+		if creator != "" && t.Creator != creator {
+			return false
+		}
+		return options.Search == "" || strings.Contains(t.GetName(), options.Search)
+	}
+	namefunc := func(t Job) string { return t.GetName() }
+	timefunc := func(t Job) time.Time { return t.GetCreatedAt() }
+	paged := response.PageFrom(list, options.Page, options.Size, pickfunc,
+		response.SortByFunc(options.Sort, namefunc, timefunc))
+	return &paged, nil
 }
 
 func (a *API) CreateJob(resp http.ResponseWriter, req *http.Request) {
@@ -77,7 +83,7 @@ func (a *API) CreateJob(resp http.ResponseWriter, req *http.Request) {
 			return nil, err
 		}
 		SetCreatorFromContext(ctx, job)
-		if err := a.service.ApplyJob(ctx, region, tenant, job, false); err != nil {
+		if err := a.service.CreateJob(ctx, region, tenant, job, service.CreateJobOptions{CreateOutPut: true}); err != nil {
 			return nil, err
 		}
 		return job, nil
@@ -92,7 +98,7 @@ func (a *API) UpdateJob(resp http.ResponseWriter, req *http.Request) {
 		}
 		job.Name = name
 		SetCreatorFromContext(ctx, job)
-		if err := a.service.ApplyJob(ctx, region, tenant, job, true); err != nil {
+		if err := a.service.CreateJob(ctx, region, tenant, job, service.CreateJobOptions{Upsert: true, CreateOutPut: true}); err != nil {
 			return nil, err
 		}
 		return job, nil
@@ -142,11 +148,7 @@ func (a *API) JobFunc(resp http.ResponseWriter, req *http.Request, fun JobProces
 	obj, err := fun(req.Context(), region, tenant, name, JobKind(kind))
 	if err != nil {
 		response.Error(resp, err)
-		return
-	}
-	if obj == nil {
-		response.OK(resp, "ok")
-	} else {
+	} else if obj != nil {
 		response.OK(resp, obj)
 	}
 }
