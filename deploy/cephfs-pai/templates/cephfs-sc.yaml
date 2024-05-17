@@ -3,17 +3,17 @@
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
-  name: pai-cephfs-sc
+  name: cephfs-pai-sc
 provisioner: cephfs.csi.ceph.com
 parameters:
   clusterID: {{ .Values.storageclass.clusterID }}
   fsName: {{ .Values.storageclass.fsName }}
   pool: {{ .Values.storageclass.pool }}
-  csi.storage.k8s.io/provisioner-secret-name: csi-cephfs-secret
+  csi.storage.k8s.io/provisioner-secret-name: cephfs-sc-secret
   csi.storage.k8s.io/provisioner-secret-namespace: {{ .Values.global.namespace }}
-  csi.storage.k8s.io/controller-expand-secret-name: csi-cephfs-secret
+  csi.storage.k8s.io/controller-expand-secret-name: cephfs-sc-secret
   csi.storage.k8s.io/controller-expand-secret-namespace: {{ .Values.global.namespace }}
-  csi.storage.k8s.io/node-stage-secret-name: csi-cephfs-secret
+  csi.storage.k8s.io/node-stage-secret-name: cephfs-sc-secret
   csi.storage.k8s.io/node-stage-secret-namespace: {{ .Values.global.namespace }}
   # (optional) Prefix to use for naming subvolumes.
   # If omitted, defaults to "csi-vol-".
@@ -28,7 +28,7 @@ mountOptions:
 apiVersion: v1
 kind: Secret
 metadata:
-  name: csi-cephfs-secret
+  name: cephfs-sc-secret
   namespace: {{ .Values.global.namespace }}
 stringData:
   # Required for statically provisioned volumes

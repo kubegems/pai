@@ -18,7 +18,7 @@ import (
 
 const (
 	StorageCephFSNamespace        = "cephfs-system"
-	StorageCephFSStorageClassName = "pai-cephfs-sc"
+	StorageCephFSStorageClassName = "cephfs-pai-sc"
 	StorageCephFSS3AccessKey      = "minioadmin"
 	StorageCephFSS3SecretKey      = "minioadmin"
 	StorageCephFSPluginName       = "cephfs-pai"

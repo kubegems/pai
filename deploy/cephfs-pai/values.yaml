@@ -8,7 +8,7 @@ global:
   namespace: cephfs-system
 
 storageclass:
-  create: false
+  create: true
   userID: "admin"
   userKey: "AQCJDBZmJiS+JBAAX95ldCYhGMCMEfz2LejqNw=="
   adminID: "admin"
@@ -22,7 +22,6 @@ cephfs:
   key: QVFCK2RYeGZobWg0TFJBQU0zT3crWmRQNjRQeTFONVp2QmdLaUE9PQ==  # ceph auth get-key client.admin | base64
   path: "/volumes/csi/"
   user: "admin"
-  secretRef: "cephfs-secret"
 
 gateway:
   replicas: 1

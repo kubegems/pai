@@ -63,9 +63,12 @@ image: ## Build local container image.
 
 .PHONY: helm
 JUICE_TENANT_VERSION=1.0.1
+CEPHFS_VERSION=1.0.0
 helm: ## Package helm chart.
 	helm package -u -d ${BIN_DIR} --version ${VERSION} --app-version ${VERSION} deploy/kubegems-pai
 	helm package -u -d ${BIN_DIR} --version ${JUICE_TENANT_VERSION} --app-version ${JUICE_TENANT_VERSION} deploy/juicefs-tenant
+	helm package -u -d ${BIN_DIR} --version ${VERSION} --app-version ${VERSION} deploy/cephfs-csi
+	helm package -u -d ${BIN_DIR} --version ${CEPHFS_VERSION} --app-version ${CEPHFS_VERSION} deploy/cephfs-pai
 
 clean: ## Clean up all generated and build files.
 	- rm -rf ${BIN_DIR}
@@ -84,6 +87,8 @@ CHARTMUSEUM_ADDR?=https://${HELM_REPO_USERNAME}:${HELM_REPO_PASSWORD}@charts.kub
 release-helm: helm ## Release helm chart.
 	curl -f --data-binary "@${BIN_DIR}/kubegems-pai-${VERSION}.tgz" ${CHARTMUSEUM_ADDR}/kubegems/api/charts
 	curl -f --data-binary "@${BIN_DIR}/juicefs-tenant-${JUICE_TENANT_VERSION}.tgz" ${CHARTMUSEUM_ADDR}/kubegems/api/charts
+	curl -f --data-binary "@${BIN_DIR}/cephfs-csi-${VERSION}.tgz" ${CHARTMUSEUM_ADDR}/kubegems/api/charts
+	curl -f --data-binary "@${BIN_DIR}/cephfs-pai-${CEPHFS_VERSION}.tgz" ${CHARTMUSEUM_ADDR}/kubegems/api/charts
 
 ##@ Tools
 CONTROLLER_GEN = ${BIN_DIR}/controller-gen

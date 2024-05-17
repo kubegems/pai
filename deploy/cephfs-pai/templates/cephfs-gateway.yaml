@@ -74,7 +74,7 @@ data:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "cephfs-pai.name" . }}-service
+  name: cephfs-pai-service
   namespace: {{ .Values.global.namespace }}
   labels:
     {{- include "cephfs-pai.labels" . | nindent 4 }}
