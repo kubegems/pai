@@ -233,6 +233,22 @@ func (a *API) GetTemplateJobEvaluation(kind string) http.HandlerFunc {
 	}
 }
 
+func (a *API) DeleteTemplateJobEvaluation(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		a.onTenantRegion(w, r, func(ctx context.Context, tenant, region string) (any, error) {
+			name := request.Path(r, "name", "")
+			job, err := a.service.GetJob(ctx, region, tenant, name)
+			if err != nil {
+				return nil, err
+			}
+			if err := a.service.DeleteTemplateJobEvaluation(ctx, region, job); err != nil {
+				return map[string]any{}, nil
+			}
+			return "ok", nil
+		})
+	}
+}
+
 type TemplateJob = service.TemplateJob
 
 func (a *API) routeTenantRegionTemplateJobGroups() []*route.Group {
@@ -268,5 +284,7 @@ func (a *API) routeTemplateJob(routeKind string, kind string) *route.Group {
 			route.GET("/{name}/evaluation").Doc("Get JobTemplate evaluation").
 				To(a.GetTemplateJobEvaluation(kind)).
 				Response(TemplateJob{}),
+			route.DELETE("/{name}/evaluation").Doc("Delete JobTemplate evaluation").
+				To(a.DeleteTemplateJobEvaluation(kind)),
 		)
 }

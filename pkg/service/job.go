@@ -18,6 +18,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -470,40 +471,48 @@ func applyJobAffinityPreferLabel(job *Job, labelName string) {
 func (m *CoreService) applyJobOutPut(
 	ctx context.Context, cli client.Client, region string, tenant string, job *Job,
 ) error {
-	ss := &StorageSet{
-		Base:   Base{Name: job.Name},
-		Kind:   StorageSetKindOutput,
-		Region: region,
-		Tenant: tenant,
-	}
-	// append mount
+	// append out put if not exists
 	for i := range job.Config.Roles {
-		hasoutput := false
-		for _, mount := range job.Config.Roles[i].VolumeMountSets {
-			if mount.Kind == StorageSetKindOutput || mount.TargetPath == MountOutPutPath {
-				hasoutput = true
-				break
-			}
-		}
+		hasoutput := slices.ContainsFunc(job.Config.Roles[i].VolumeMountSets, func(mount VolumeMountSet) bool {
+			return mount.Kind == StorageSetKindOutput
+		})
 		if !hasoutput {
 			job.Config.Roles[i].VolumeMountSets = append(job.Config.Roles[i].VolumeMountSets, VolumeMountSet{
-				Kind:       ss.Kind,
-				Name:       ss.Name,
-				TargetPath: MountOutPutPath,
+				Kind: StorageSetKindOutput, Name: job.Name, TargetPath: MountOutPutPath,
 			})
 		}
 	}
-	paiss := &paiv1beta1.StorageSet{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      ss.ObjectName(),
-			Namespace: m.options.Namespace,
-		},
+	// create storage set if not exists
+	tocreate := []*StorageSet{}
+	for _, role := range job.Config.Roles {
+		for _, mount := range role.VolumeMountSets {
+			if mount.Kind != StorageSetKindOutput {
+				continue
+			}
+			// check exists
+			mountss := &StorageSet{
+				Base:   Base{Name: mount.Name},
+				Tenant: tenant, Kind: mount.Kind, Region: region,
+				Config: StorageSetConfig{},
+			}
+			ok, err := m.ExistsStorageSet(ctx, mountss)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				tocreate = append(tocreate, mountss)
+			}
+		}
 	}
-	if _, err := controllerutil.CreateOrPatch(ctx, cli, paiss, func() error {
-		ss.To(paiss, m.options.Namespace)
-		return nil
-	}); err != nil {
-		return err
+	for _, create := range tocreate {
+		paiss := &paiv1beta1.StorageSet{}
+		create.To(paiss, m.options.Namespace)
+		if _, err := controllerutil.CreateOrPatch(ctx, cli, paiss, func() error {
+			create.To(paiss, m.options.Namespace)
+			return nil
+		}); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -511,15 +520,24 @@ func (m *CoreService) applyJobOutPut(
 func (m *CoreService) removeJobOutPut(
 	ctx context.Context, cli client.Client, region string, tenant string, job *Job,
 ) error {
-	ss := &StorageSet{
-		Base:   Base{Name: job.Name},
-		Kind:   StorageSetKindOutput,
-		Region: region,
-		Tenant: tenant,
+	for _, role := range job.Config.Roles {
+		for _, mount := range role.VolumeMountSets {
+			if mount.Kind != StorageSetKindOutput {
+				continue
+			}
+			paiss := &paiv1beta1.StorageSet{}
+			outss := &StorageSet{
+				Base:   Base{Name: mount.Name},
+				Kind:   StorageSetKindOutput,
+				Region: region, Tenant: tenant,
+			}
+			outss.To(paiss, m.options.Namespace)
+			if err := client.IgnoreNotFound(cli.Delete(ctx, paiss)); err != nil {
+				return err
+			}
+		}
 	}
-	paiss := &paiv1beta1.StorageSet{}
-	ss.To(paiss, m.options.Namespace)
-	return client.IgnoreNotFound(cli.Delete(ctx, paiss))
+	return nil
 }
 
 type JobMounts struct {
@@ -609,7 +627,11 @@ func (m *CoreService) GetJob(ctx context.Context, region string, tenant string, 
 	return job, nil
 }
 
-func (m *CoreService) DeleteJob(ctx context.Context, region string, tenant string, name string) error {
+type DeleteJobOptions struct {
+	DeletOutPut bool
+}
+
+func (m *CoreService) DeleteJob(ctx context.Context, region string, tenant string, name string, opt DeleteJobOptions) error {
 	cli, err := m.c.ClientOf(region)
 	if err != nil {
 		return err
@@ -618,9 +640,14 @@ func (m *CoreService) DeleteJob(ctx context.Context, region string, tenant strin
 	if err := m.s.Get(ctx, region, regionInstance); err != nil {
 		return err
 	}
-	job := &Job{Base: Base{Name: name}, Region: region, Tenant: tenant}
-	if err := m.removeJobOutPut(ctx, cli, region, tenant, job); err != nil {
+	job, err := m.GetJob(ctx, region, tenant, name)
+	if err != nil {
 		return err
+	}
+	if opt.DeletOutPut {
+		if err := m.removeJobOutPut(ctx, cli, region, tenant, job); err != nil {
+			return err
+		}
 	}
 	paijob := &paiv1beta1.Job{}
 	job.To(paijob, m.options.Namespace, regionInstance)

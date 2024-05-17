@@ -68,6 +68,7 @@ type TemplateJobValues struct {
 	Release  TemplateRelease
 	Template JobTemplate
 	Values   map[string]any
+	From     *Job
 }
 
 type TemplateRelease struct {
@@ -82,7 +83,7 @@ func (m *CoreService) CreateTemplateJob(ctx context.Context, region string, obj 
 	if err != nil {
 		return err
 	}
-	return m.CreateJob(ctx, region, obj.Tenant, job, CreateJobOptions{})
+	return m.CreateJob(ctx, region, obj.Tenant, job, CreateJobOptions{CreateOutPut: true})
 }
 
 func (m *CoreService) UpdateTemplateJob(ctx context.Context, region string, obj *TemplateJob) error {
@@ -90,7 +91,7 @@ func (m *CoreService) UpdateTemplateJob(ctx context.Context, region string, obj 
 	if err != nil {
 		return err
 	}
-	return m.CreateJob(ctx, region, obj.Tenant, job, CreateJobOptions{Upsert: true})
+	return m.CreateJob(ctx, region, obj.Tenant, job, CreateJobOptions{CreateOutPut: true, Upsert: true})
 }
 
 func (m *CoreService) GetTemplateJob(ctx context.Context,
@@ -215,6 +216,7 @@ func (m *CoreService) CreateTemplateJobEvaluation(ctx context.Context, region st
 		Values:   tpljob.Values,
 		Release:  TemplateRelease{Name: evaluationName, Tenant: tpljob.Tenant, Kind: tpljob.Kind, Region: region},
 		Template: *template,
+		From:     job,
 	}
 	evaljob, err := TemplateJobValuesToJob(ctx, template.Config.EvaluationTemplate, values)
 	if err != nil {
@@ -235,6 +237,11 @@ func (m *CoreService) CreateTemplateJobEvaluation(ctx context.Context, region st
 func (m *CoreService) GetTemplateJobEvaluation(ctx context.Context, region string, obj *Job) (*Job, error) {
 	evaluationName := evaluationNameOfJob(obj)
 	return m.GetJob(ctx, region, obj.Tenant, evaluationName)
+}
+
+func (m *CoreService) DeleteTemplateJobEvaluation(ctx context.Context, region string, obj *Job) error {
+	evaluationName := evaluationNameOfJob(obj)
+	return m.DeleteJob(ctx, region, obj.Tenant, evaluationName, DeleteJobOptions{})
 }
 
 func ValidateSchema(ctx context.Context, schema *spec.Schema, values any) error {

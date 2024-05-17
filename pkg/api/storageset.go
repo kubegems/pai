@@ -99,7 +99,7 @@ func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request, tenant
 		if creator != "" && item.Creator != creator {
 			return false
 		}
-		return listopts.Search == "" || strings.Contains(item.Name, listopts.Search)
+		return listopts.Search == "" || strings.Contains(strings.ToLower(item.Name), strings.ToLower(listopts.Search))
 	}
 	paged := response.PageFrom(list, listopts.Page, listopts.Size,
 		pickfunc,

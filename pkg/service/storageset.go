@@ -24,6 +24,7 @@ import (
 
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
@@ -158,10 +159,10 @@ type StorageSetStatus struct {
 }
 
 type StorageSetClient struct {
-	Client       string `json:"client"`       //关联的客户端
-	ReferenceJob string `json:"referenceJob"` //关联的job
-	Type         string `json:"type"`         //类型
-	RunningTime  string `json:"runningTime"`  //运行时间
+	Client       string `json:"client"`       // 关联的客户端
+	ReferenceJob string `json:"referenceJob"` // 关联的job
+	Type         string `json:"type"`         // 类型
+	RunningTime  string `json:"runningTime"`  // 运行时间
 	Namespace    string `json:"namespace"`
 }
 
@@ -262,6 +263,26 @@ type GetStorageSetOptions struct {
 	WithS3Credential bool
 }
 
+func (m *CoreService) ExistsStorageSet(ctx context.Context, ss *StorageSet) (bool, error) {
+	cli, err := m.c.ClientOf(ss.Region)
+	if err != nil {
+		return false, err
+	}
+	storageset := &paiv1beta1.StorageSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      ss.ObjectName(),
+			Namespace: m.options.Namespace,
+		},
+	}
+	if err := cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset); err != nil {
+		if errors.IsNotFound(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
 func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet, options GetStorageSetOptions) error {
 	if err := staticCheckStorageSet(ss); err != nil {
 		return err
@@ -286,7 +307,7 @@ func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet, options
 	if currentUser := UsernameFromContext(ctx); currentUser != ss.Creator {
 		ss.Status.ReadWriteUserName, ss.Status.ReadWritePassword = "", ""
 	}
-	//排除codeset
+	// 排除codeset
 	if ss.Labels[pai.LabelStorageSetKind] == pai.LabelStorageSetKindCodeSet {
 		return nil
 	}
@@ -311,7 +332,7 @@ func getStoragesetClientInfo(ctx context.Context, cli client.Client, storasetNam
 		return nil, err
 	}
 	pvName := pvc.Spec.VolumeName
-	//2.通过pv找到mountpod
+	// 2.通过pv找到mountpod
 	labelSelector := labels.NewSelector()
 	r, _ := labels.NewRequirement("app.kubernetes.io/name", selection.Equals, []string{"juicefs-mount"})
 	labelSelector = labelSelector.Add(*r)
@@ -427,9 +448,9 @@ func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet, act
 
 	switch action {
 	case http.MethodPost:
-		//新建
+		// 新建
 		if err := cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset); err == nil {
-			//存在
+			// 存在
 			return fmt.Errorf("%s %s already exists", storageset.Kind, storageset.Name)
 		}
 	}

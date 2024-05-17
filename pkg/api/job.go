@@ -67,7 +67,7 @@ func (a *API) listJobs(ctx context.Context, req *http.Request,
 		if creator != "" && t.Creator != creator {
 			return false
 		}
-		return options.Search == "" || strings.Contains(t.GetName(), options.Search)
+		return options.Search == "" || strings.Contains(strings.ToLower(t.GetName()), strings.ToLower(options.Search))
 	}
 	namefunc := func(t Job) string { return t.GetName() }
 	timefunc := func(t Job) time.Time { return t.GetCreatedAt() }
@@ -113,7 +113,7 @@ func (a *API) GetJob(resp http.ResponseWriter, req *http.Request) {
 
 func (a *API) DeleteJob(resp http.ResponseWriter, req *http.Request) {
 	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, name string, kind JobKind) (any, error) {
-		return nil, a.service.DeleteJob(ctx, region, tenant, name)
+		return nil, a.service.DeleteJob(ctx, region, tenant, name, service.DeleteJobOptions{DeletOutPut: true})
 	})
 }
 
