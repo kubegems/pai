@@ -39,6 +39,11 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+          ports:
+            - name: http
+              containerPort: {{ .Values.gateway.ports.http }}
+            - name: metrics
+              containerPort: {{ .Values.gateway.ports.metrics }}
       volumes:
         - name: data
           cephfs:
