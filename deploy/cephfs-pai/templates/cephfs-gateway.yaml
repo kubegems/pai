@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "cephfs-pai.name" . }}-gateway
-  namespace: {{ .Release.Namespace | quote }}
+  namespace: {{ .Values.global.namespace }}
 spec:
   replicas: {{ .Values.gateway.replicas }}
   selector:
@@ -19,7 +19,7 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      serviceAccountName: {{ .Values.gateway.serviceAccountName }}
+      serviceAccountName: cephfs-pai-sa
       containers:
         - name: gateway
           image: "{{ .Values.gateway.image.repository }}:{{ .Values.gateway.image.tag }}"
@@ -42,7 +42,10 @@ spec:
       volumes:
         - name: data
           cephfs:
-            monitors: {{ .Values.cephfs.monitor }}
+            monitors: 
+            {{- range .Values.cephfs.monitors }}
+              - {{ . }}
+            {{- end }}
             path: {{ .Values.cephfs.path }}
             user: {{ .Values.cephfs.user }}
             secretRef:
@@ -63,16 +66,16 @@ apiVersion: v1
 kind: Secret
 metadata:
   name: {{ include "cephfs-pai.name" . }}-secret
-  namespace: {{ .Release.Namespace | quote }}
+  namespace: {{ .Values.global.namespace }}
 data:
-  key: QVFCK2RYeGZobWg0TFJBQU0zT3crWmRQNjRQeTFONVp2QmdLaUE9PQ==
+  key: {{ .Values.cephfs.key }}
 
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: {{ include "cephfs-pai.name" . }}-service
-  namespace: {{ .Release.Namespace | quote }}
+  namespace: {{ .Values.global.namespace }}
   labels:
     {{- include "cephfs-pai.labels" . | nindent 4 }}
     app.kubernetes.io/component: gateway

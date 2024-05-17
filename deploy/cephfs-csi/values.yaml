@@ -1,15 +1,11 @@
 
 global:
-  namespace: cephfs-csi-1
+  namespace: cephfs-system
 
 controller:
   replicas: 1
 
 ceph:
-  userID: "admin"
-  userKey: "AQCJDBZmJiS+JBAAX95ldCYhGMCMEfz2LejqNw=="
-  adminID: "admin"
-  adminKey: "AQCJDBZmJiS+JBAAX95ldCYhGMCMEfz2LejqNw=="
   config: |-
     [
       {
@@ -19,7 +15,4 @@ ceph:
         ]
       }
     ]
-  clusterID: "c12bb647-66fb-4237-b19f-d91c79158a4a"
-  fsName: "cephfs"
-  pool: "cephfs-data"
 

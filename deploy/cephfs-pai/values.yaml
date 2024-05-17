@@ -5,9 +5,10 @@ affinity: {}
 
 global:
   nodeSelector: {}
-
+  namespace: cephfs-system
 
 storageclass:
+  create: false
   userID: "admin"
   userKey: "AQCJDBZmJiS+JBAAX95ldCYhGMCMEfz2LejqNw=="
   adminID: "admin"
@@ -17,7 +18,8 @@ storageclass:
   pool: "cephfs-data"
 
 cephfs:
-  monitors: ["127.0.0.1:6789"]
+  monitors: ["192.168.240.97:6789"]
+  key: QVFCK2RYeGZobWg0TFJBQU0zT3crWmRQNjRQeTFONVp2QmdLaUE9PQ==  # ceph auth get-key client.admin | base64
   path: "/volumes/csi/"
   user: "admin"
   secretRef: "cephfs-secret"
@@ -26,11 +28,10 @@ gateway:
   replicas: 1
   accessKey: "minioadmin"
   secretKey: "minioadmin"
-  serviceAccountName: "kubegems-pai-controller"
   image:
-    repository: "kubegems/cephfs-gateway"
+    repository: "registry.cn-beijing.aliyuncs.com/kubegems/s3-gateway"
     pullPolicy: Always
-    tag: v0.0.5
+    tag: v0.0.1
   service:
     type: ClusterIP
   ports:
