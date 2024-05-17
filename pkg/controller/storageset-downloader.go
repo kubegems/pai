@@ -247,6 +247,13 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		if err := completeHFContainer(&c, r.images.HuggingFace, downloader.Config); err != nil {
 			return err
 		}
+	case paiv1beta1.StorageDownloaderKindMoha:
+		//来自魔哈
+		c.ImagePullPolicy = corev1.PullAlways
+		if err := completeMohaContainer(&c, r.images.HuggingFace, downloader.Config); err != nil {
+			return err
+		}
+
 	case paiv1beta1.StorageDownloaderKindModelx:
 		modelxurl := tryKeys(downloader.Config, "name", "url")
 		// add https:// prefix if no scheme provided
@@ -455,7 +462,6 @@ func completedGitContainer(c *corev1.Container, config map[string]string, gitima
 }
 
 func completeHFContainer(c *corev1.Container, hfimage string, config map[string]string) error {
-	c.Image = tryKeysDef(hfimage, config, "image", "docker")
 	giturl := tryKeysDef("https://huggingface.co", config, "url", "addr")
 	typ := tryKeysDef("model", config, "type", "repo-type")
 	switch typ {
@@ -468,6 +474,37 @@ func completeHFContainer(c *corev1.Container, hfimage string, config map[string]
 		return fmt.Errorf("invalid git url: %s", err)
 	}
 	gitu.User = url.UserPassword(tryKeys(config, "username", "user"), tryKeys(config, "password", "token"))
+	c.Image = tryKeysDef(hfimage, config, "image", "docker")
+	c.Args = []string{gitu.String()}
+	return nil
+}
+
+func completeMohaContainer(c *corev1.Container, haimage string, config map[string]string) error {
+	giturl := tryKeysDef("https://moha.xiaoshiai.cn", config, "url", "addr")
+	var mohaType string
+	typ := tryKeysDef("model", config, "type", "repo-type")
+	switch typ {
+	case pai.LabelStorageSetKindModelSet:
+		mohaType = "/models"
+	case pai.LabelStorageSetKindDataSet:
+		mohaType = "/datasets"
+	}
+	names := strings.SplitN(tryKeys(config, "name", "repo"), "/", 2)
+	if len(names) < 2 {
+		return fmt.Errorf("invalid model/dataset name %s", tryKeys(config, "name", "repo"))
+	}
+	repoOri, repoName := names[0], names[1]
+	repoName += ".git"
+	realUrl, err := url.JoinPath(giturl, repoOri, mohaType, repoName)
+	if err != nil {
+		return err
+	}
+	gitu, err := url.Parse(realUrl)
+	if err != nil {
+		return fmt.Errorf("invalid git url: %s", err)
+	}
+	//gitu.User = url.UserPassword(tryKeys(config, "username", "user"), tryKeys(config, "password", "token"))
+	c.Image = tryKeysDef(haimage, config, "image", "docker")
 	c.Args = []string{gitu.String()}
 	return nil
 }
