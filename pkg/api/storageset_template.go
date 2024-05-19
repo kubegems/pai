@@ -2,8 +2,11 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
+	"unicode/utf8"
 
 	"k8s.io/apimachinery/pkg/labels"
 	route "kubegems.io/library/rest/api"
@@ -91,17 +94,13 @@ func (a *API) CreateStorageSetTemplate(kind service.StorageSetKind) http.Handler
 
 func (a *API) UpdateStorageSetTemplate(kind service.StorageSetKind) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		a.on(w, r, func(ctx context.Context) (any, error) {
-			name := request.Path(r, "name", "")
-			if name == "" {
-				return nil, errors.New("name is required")
-			}
+		a.onb64name(w, r, func(ctx context.Context, name string) (any, error) {
 			obj := &StorageSetTemplate{}
 			if err := request.Body(r, obj); err != nil {
 				return nil, err
 			}
 			if name != obj.GetName() {
-				return nil, errors.New("name in path and body not match")
+				return nil, fmt.Errorf("name in body [%s] not match in path [%s]", obj.GetName(), name)
 			}
 			if err := a.service.Storage().
 				On(service.CondEqual("kind", kind)).
@@ -115,8 +114,7 @@ func (a *API) UpdateStorageSetTemplate(kind service.StorageSetKind) http.Handler
 
 func (a *API) GetStorageSetTemplate(kind service.StorageSetKind) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		a.on(w, r, func(ctx context.Context) (any, error) {
-			name := request.Path(r, "name", "")
+		a.onb64name(w, r, func(ctx context.Context, name string) (any, error) {
 			obj := &StorageSetTemplate{}
 			if err := a.service.Storage().
 				On(service.CondEqual("kind", kind)).
@@ -130,12 +128,8 @@ func (a *API) GetStorageSetTemplate(kind service.StorageSetKind) http.HandlerFun
 
 func (a *API) DeleteStorageSetTemplate(kind service.StorageSetKind) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		a.on(w, r, func(ctx context.Context) (any, error) {
+		a.onb64name(w, r, func(ctx context.Context, name string) (any, error) {
 			obj := &StorageSetTemplate{}
-			name := request.Path(r, "name", "")
-			if name == "" {
-				return nil, errors.New("name is required")
-			}
 			obj.SetName(name)
 			if err := a.service.Storage().
 				On(service.CondEqual("kind", kind)).
@@ -145,6 +139,22 @@ func (a *API) DeleteStorageSetTemplate(kind service.StorageSetKind) http.Handler
 			return obj, nil
 		})
 	}
+}
+
+func (a *API) onb64name(w http.ResponseWriter, r *http.Request,
+	fun func(ctx context.Context, name string) (any, error),
+) {
+	a.on(w, r, func(ctx context.Context) (any, error) {
+		name := request.Path(r, "name", "")
+		if name == "" {
+			return nil, errors.New("name is required")
+		}
+		// if name contains a '/' , front pass it in base64 encoding
+		if b64dec, err := base64.StdEncoding.DecodeString(name); err == nil && utf8.Valid(b64dec) {
+			name = string(b64dec)
+		}
+		return fun(ctx, name)
+	})
 }
 
 func (a *API) fillStorageSetTemplateStatus(
