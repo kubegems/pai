@@ -63,7 +63,9 @@ func (a *API) PreviewStorageSetObject(resp http.ResponseWriter, req *http.Reques
 		resp.Header().Set("Content-Type", "application/json")
 		resp.WriteHeader(http.StatusOK)
 		resp.Write([]byte(`{"data":"`))
-		io.Copy(base64.NewEncoder(base64.StdEncoding, resp), data)
+		b64enc := base64.NewEncoder(base64.StdEncoding, resp)
+		io.Copy(b64enc, data)
+		b64enc.Close()
 		resp.Write([]byte(`"}`))
 		return nil, nil
 	})
