@@ -508,7 +508,7 @@ func (m *CoreService) getS3Credentials(ctx context.Context, ss *StorageSet) (str
 		return "", "", "", "", err
 	}
 	ak, sk := ss.Status.ReadWriteUserName, ss.Status.ReadWritePassword
-	if ss.Public {
+	if ss.Public || ak == "" || sk == "" {
 		ak, sk = ss.Status.ReadOnlyUserName, ss.Status.ReadOnlyPassword
 	}
 	return ss.ObjectName(), ak, sk, controller.StorageSetInnerEndpoint(ss.Tenant), nil

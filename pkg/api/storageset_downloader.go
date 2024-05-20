@@ -88,7 +88,7 @@ func (a *API) ApplyStorageSetDownloader(resp http.ResponseWriter, req *http.Requ
 			newdownloader.Name = d.Name
 		}
 		newdownloader.Region, newdownloader.Tenant = d.Region, d.Tenant
-		if err := a.service.ApplyStorageSetDownloader(ctx, d.Region, d.Tenant, d); err != nil {
+		if err := a.service.ApplyStorageSetDownloader(ctx, d.Region, d.Tenant, *newdownloader); err != nil {
 			return nil, err
 		}
 		return "ok", nil

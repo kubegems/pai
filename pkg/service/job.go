@@ -508,6 +508,7 @@ func (m *CoreService) applyJobOutPut(
 		paiss := &paiv1beta1.StorageSet{}
 		create.To(paiss, m.options.Namespace)
 		if _, err := controllerutil.CreateOrPatch(ctx, cli, paiss, func() error {
+			create.Creator = job.Creator
 			create.To(paiss, m.options.Namespace)
 			return nil
 		}); err != nil {
