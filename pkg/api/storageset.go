@@ -110,15 +110,15 @@ func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request, tenant
 
 func (a *API) ApplyStorageSet(resp http.ResponseWriter, req *http.Request) {
 	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
-		SetCreatorFromContext(req.Context(), ss)
 		newss := &service.StorageSet{}
 		if err := ReadEntityWithValidateCtx(req, newss); err != nil {
 			return nil, err
 		}
+		SetCreatorFromContext(req.Context(), ss)
 		if ss.Name != "" && ss.Name != newss.Name {
 			return nil, fmt.Errorf("name in path [%s] and body [%s] not match", ss.Name, newss.Name)
 		}
-		if err := a.service.ApplyStorageSet(ctx, ss, req.Method); err != nil {
+		if err := a.service.ApplyStorageSet(ctx, newss, req.Method); err != nil {
 			return nil, err
 		}
 		return ss, nil
