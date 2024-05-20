@@ -56,7 +56,7 @@ const (
 	StorageSetStatusKeyReadWriteSecretKey = "readwrite.secretKey"
 )
 
-var DefaultStorageCapacity = resource.MustParse("10Gi")
+var DefaultStorageCapacity = resource.MustParse("50Gi")
 
 const (
 	StorageJuiceFSNamespace = "juicefs-system"

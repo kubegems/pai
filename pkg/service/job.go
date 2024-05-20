@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	v1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -552,6 +553,7 @@ type RoleMounts struct {
 
 type StorageSetWithMount struct {
 	StorageSet `json:",inline"`
+	Exists     bool   `json:"exists"`
 	TargetPath string `json:"targetPath"`
 }
 
@@ -571,31 +573,33 @@ func (m *CoreService) GetJobStorageSets(ctx context.Context,
 	if err := cli.Get(ctx, client.ObjectKeyFromObject(paijob), paijob); err != nil {
 		return nil, err
 	}
-	storagesetcache := map[string]*paiv1beta1.StorageSet{}
 	jobmounts := &JobMounts{}
 	for _, role := range paijob.Spec.Roles {
 		rolemounts := RoleMounts{Name: role.Name}
 		for _, mount := range role.Mounts {
-			cache, ok := storagesetcache[mount.Name]
-			if !ok {
-				ss := &paiv1beta1.StorageSet{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      mount.Name,
-						Namespace: m.options.Namespace,
-					},
-				}
-				if err := cli.Get(ctx, client.ObjectKeyFromObject(ss), ss); err != nil {
+			paiss := &paiv1beta1.StorageSet{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      mount.Name,
+					Namespace: m.options.Namespace,
+				},
+			}
+			ssm := StorageSetWithMount{
+				StorageSet: StorageSet{Region: region, Tenant: tenant},
+				TargetPath: mount.Path,
+				Exists:     true,
+			}
+			if err := cli.Get(ctx, client.ObjectKeyFromObject(paiss), paiss); err != nil {
+				if !errors.IsNotFound(err) {
 					return nil, err
 				}
-				storagesetcache[mount.Name] = ss
-				cache = ss
+				ssm.Exists = false
+				if annotations := mount.Annotations; annotations != nil {
+					ssm.Name = annotations[pai.AnnotationOriginalName]
+					ssm.Kind = StorageSetKind(annotations[pai.LabelStorageSetKind])
+				}
 			}
-			ss := &StorageSet{Region: region, Tenant: tenant}
-			ss.From(cache)
-			rolemounts.Mounts = append(rolemounts.Mounts, StorageSetWithMount{
-				StorageSet: *ss,
-				TargetPath: mount.Path,
-			})
+			(&ssm.StorageSet).From(paiss)
+			rolemounts.Mounts = append(rolemounts.Mounts, ssm)
 		}
 		jobmounts.Roles = append(jobmounts.Roles, rolemounts)
 	}

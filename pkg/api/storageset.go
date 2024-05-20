@@ -114,14 +114,14 @@ func (a *API) ApplyStorageSet(resp http.ResponseWriter, req *http.Request) {
 		if err := ReadEntityWithValidateCtx(req, newss); err != nil {
 			return nil, err
 		}
-		SetCreatorFromContext(req.Context(), ss)
+		SetCreatorFromContext(req.Context(), newss)
 		if ss.Name != "" && ss.Name != newss.Name {
 			return nil, fmt.Errorf("name in path [%s] and body [%s] not match", ss.Name, newss.Name)
 		}
 		if err := a.service.ApplyStorageSet(ctx, newss, req.Method); err != nil {
 			return nil, err
 		}
-		return ss, nil
+		return newss, nil
 	})
 }
 
