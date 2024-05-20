@@ -111,6 +111,13 @@ func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request, tenant
 func (a *API) ApplyStorageSet(resp http.ResponseWriter, req *http.Request) {
 	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
 		SetCreatorFromContext(req.Context(), ss)
+		newss := &service.StorageSet{}
+		if err := ReadEntityWithValidateCtx(req, newss); err != nil {
+			return nil, err
+		}
+		if ss.Name != "" && ss.Name != newss.Name {
+			return nil, fmt.Errorf("name in path [%s] and body [%s] not match", ss.Name, newss.Name)
+		}
 		if err := a.service.ApplyStorageSet(ctx, ss, req.Method); err != nil {
 			return nil, err
 		}
@@ -148,22 +155,8 @@ func (a *API) onStorageSet(resp http.ResponseWriter, req *http.Request,
 	if b64dec, err := base64.StdEncoding.DecodeString(name); err == nil && utf8.Valid(b64dec) {
 		name = string(b64dec)
 	}
-
 	ss := &service.StorageSet{}
-	if req.Method == http.MethodPost || req.Method == http.MethodPut {
-		if err := ReadEntityWithValidateCtx(req, ss); err != nil {
-			response.Error(resp, err)
-			return
-		}
-		if name != "" && name != ss.Name {
-			response.BadRequest(resp, fmt.Sprintf("name in path [%s] and body [%s] not match", name, ss.Name))
-			return
-		}
-	}
-	if name != "" {
-		ss.Name = name
-	}
-	ss.Region, ss.Tenant, ss.Kind = region, tenant, kind
+	ss.Name, ss.Region, ss.Tenant, ss.Kind = name, region, tenant, kind
 	data, err := callback(req.Context(), ss)
 	if err != nil {
 		response.Error(resp, err)
