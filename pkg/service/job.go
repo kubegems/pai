@@ -388,6 +388,7 @@ func (m *CoreService) CreateJob(ctx context.Context,
 		job.Config.Queue = tenant // tenant queue
 		job.Config.Priority = controller.LowPriorityClassName
 		applyJobAffinityPreferLabel(job, pai.LabelNodeRoleCompute)
+		applyJobWorkingDir(job)
 	// only training job need output now
 	case pai.JobKindTraining:
 		if options.CreateOutPut {
@@ -437,6 +438,32 @@ func (m *CoreService) CreateJob(ctx context.Context,
 		return err
 	}
 	return nil
+}
+
+var mountsWight = map[StorageSetKind]int{
+	StorageSetKindCodeset:   10,
+	StorageSetKindWorkspace: 8,
+	StorageSetKindModelset:  4,
+	StorageSetKindDataset:   1,
+}
+
+func applyJobWorkingDir(job *Job) {
+	for i := range job.Config.Roles {
+		role := &job.Config.Roles[i]
+		if role.WorkingDir != "" || len(role.VolumeMountSets) == 0 {
+			continue
+		}
+		slices.SortFunc(role.VolumeMountSets, func(i, j VolumeMountSet) int {
+			if mountsWight[i.Kind] < mountsWight[j.Kind] {
+				return 1
+			}
+			if mountsWight[i.Kind] > mountsWight[j.Kind] {
+				return -1
+			}
+			return strings.Compare(i.Name, j.Name)
+		})
+		role.WorkingDir = role.VolumeMountSets[0].TargetPath
+	}
 }
 
 func applyJobAffinityPreferLabel(job *Job, labelName string) {
