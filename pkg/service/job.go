@@ -554,6 +554,9 @@ func (m *CoreService) removeJobOutPut(
 			if mount.Kind != StorageSetKindOutput {
 				continue
 			}
+			if mount.Name != job.Name {
+				continue
+			}
 			paiss := &paiv1beta1.StorageSet{}
 			outss := &StorageSet{
 				Base:   Base{Name: mount.Name},
