@@ -38,8 +38,8 @@ const (
 
 const (
 	NvdiaGPUResourceName     = corev1.ResourceName("nvidia.com/gpu")
-	HuaweiNPUResourceName910 = corev1.ResourceName("huawei.com/huawei-Ascend910")
-	HuaweiNPUResourceName310 = corev1.ResourceName("huawei.com/huawei-Ascend310")
+	HuaweiNPUResourceName910 = corev1.ResourceName("huawei.com/Ascend910")
+	HuaweiNPUResourceName310 = corev1.ResourceName("huawei.com/Ascend310")
 )
 
 const (

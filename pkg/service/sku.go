@@ -183,11 +183,11 @@ func (m *CoreService) RegionSKUItems(ctx context.Context,
 
 		// huawei ascend 910 npu
 		huawei910npu := GetSKUResources(node, LabelHuaweiNPUProductName, "", "", HuaweiNPUResourceName910)
-		reducefun(ret, "ascend-910", huawei910npu)
+		reducefun(ret, "npu", huawei910npu)
 
 		// huawei ascend 310 npu
 		huawei310npu := GetSKUResources(node, LabelHuaweiNPUProductName, "", "", HuaweiNPUResourceName310)
-		reducefun(ret, "ascend-310", huawei310npu)
+		reducefun(ret, "npu", huawei310npu)
 
 		// sgpu
 		sgpudevs := GetSGPUMemoryResources(node)
