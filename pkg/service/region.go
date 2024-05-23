@@ -31,11 +31,16 @@ import (
 )
 
 const (
-	LabelNvdiaGPUProductName = "nvidia.com/gpu.product"
-	LabelCPUModelName        = pai.LabelFeatureCPUModelName
+	LabelHuaweiNPUProductName = "feature.node.kubernetes.io/ascend-accelerator"
+	LabelNvdiaGPUProductName  = "nvidia.com/gpu.product"
+	LabelCPUModelName         = pai.LabelFeatureCPUModelName
 )
 
-const NvdiaGPUResourceName = corev1.ResourceName("nvidia.com/gpu")
+const (
+	NvdiaGPUResourceName     = corev1.ResourceName("nvidia.com/gpu")
+	HuaweiNPUResourceName910 = corev1.ResourceName("huawei.com/huawei-Ascend910")
+	HuaweiNPUResourceName310 = corev1.ResourceName("huawei.com/huawei-Ascend310")
+)
 
 const (
 	VolcanoVGPUNumberResourceName = corev1.ResourceName("volcano.sh/vgpu-number")
