@@ -62,7 +62,7 @@ type Options struct {
 	WebhookAddr       string          `json:"webhookAddr,omitempty" description:"The address the webhook endpoint binds to."`
 	EnebleWebhook     bool            `json:"enableWebhook,omitempty" description:"Enable webhook"`
 	RequestPercentage int             `json:"requestPercentage,omitempty" description:"The percentage of requests to be intercepted by the webhook"`
-	StorageType       string          `json:"storageType,omitempty" description:"The storage type to use"` //default is juicefs
+	StorageType       string          `json:"storageType,omitempty" description:"The storage type to use"` // default is juicefs
 }
 
 type ImagesOptions struct {
@@ -95,15 +95,15 @@ func NewDefaultOptions() *Options {
 		Images: &ImagesOptions{
 			Base:                    "library/busybox:latest",
 			HuggingFace:             "registry.cn-beijing.aliyuncs.com/kubegems/huggingface-downloader:latest",
-			Modelx:                  "kubegems/modelx:latest",
-			Git:                     "kubegems/git-downloader:latest",
-			DistributionInitializer: "kubegems/distribution-initializer:latest",
+			Modelx:                  "registry.cn-beijing.aliyuncs.com/kubegems/modelx:latest",
+			Git:                     "registry.cn-beijing.aliyuncs.com/kubegems/git-downloader:latest",
+			DistributionInitializer: "registry.cn-beijing.aliyuncs.com/kubegems/distribution-initializer:latest",
 			CopyMc:                  "registry.cn-beijing.aliyuncs.com/kubegems/mc:v0.0.1",
 			Conda:                   "registry.cn-beijing.aliyuncs.com/kubegems/anaconda3:v0.0.3",
 			ModelPub:                "library/busybox:latest",
 			WarmUp:                  "registry.cn-beijing.aliyuncs.com/kubegems/juicefs-mount:ce-v1.1.0",
 			Clone:                   "registry.cn-beijing.aliyuncs.com/kubegems/clone:v0.0.3",
-			Ternsorboard:            "docker.io/tensorflow/tensorflow:2.12.0",
+			Ternsorboard:            "registry.cn-beijing.aliyuncs.com/kubegems/tensorboard:2.14.0",
 		},
 		WebhookAddr:       ":8443",
 		RequestPercentage: 80,
