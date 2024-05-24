@@ -220,6 +220,12 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 				if gpu := GetDeviceInstance(node, LabelNvdiaGPUProductName, "", NvdiaGPUResourceName); gpu != nil {
 					resources[gpu.Name.String()] = *gpu
 				}
+				if npu910 := GetDeviceInstance(node, LabelHuaweiNPUProductName, "", HuaweiNPUResourceName910); npu910 != nil {
+					resources[npu910.Name.String()] = *npu910
+				}
+				if npu310 := GetDeviceInstance(node, LabelHuaweiNPUProductName, "", HuaweiNPUResourceName910); npu310 != nil {
+					resources[npu310.Name.String()] = *npu310
+				}
 				if mem := GetDeviceInstance(node, "", "memory", corev1.ResourceMemory); mem != nil {
 					resources[mem.Name.String()] = *mem
 				}
