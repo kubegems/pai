@@ -202,6 +202,8 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 						return "Unknown"
 					}
 				}(),
+				"ascendNpuDriverVersion":   node.Status.Labels["feature.node.kubernetes.io/npu-driver-version"],
+				"ascendNpuFirmwareVersion": node.Status.Labels["feature.node.kubernetes.io/npu-firmware-version"],
 				"nvidiaDriverVersion": fmt.Sprintf("%s.%s.%s",
 					node.Status.Labels["nvidia.com/cuda.driver.major"],
 					node.Status.Labels["nvidia.com/cuda.driver.minor"],
