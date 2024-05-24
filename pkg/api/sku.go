@@ -33,10 +33,10 @@ type (
 
 func (a *API) ListRegionSKUResources(resp http.ResponseWriter, req *http.Request) {
 	region := request.Path(req, "region", "")
-	gpuNames, sgpuNames := request.Query(req, "gpu-name", ""), request.Query(req, "sgpu-name", "")
+	gpuNames, sgpuNames, npuNames := request.Query(req, "gpu-name", ""), request.Query(req, "sgpu-name", ""), request.Query(req, "npu-name", "")
 
 	resources, err := a.service.RegionSKUItems(req.Context(), region, service.RegionSKUItemsFilter{
-		GPUName: gpuNames, SGPUName: sgpuNames,
+		GPUName: gpuNames, SGPUName: sgpuNames, NPUName: npuNames,
 	})
 	if err != nil {
 		response.Error(resp, err)
@@ -199,6 +199,7 @@ func (a *API) routesSkus() []*route.Group {
 					Parameters(
 						route.QueryParameter("gpu-name", "filter by gpu name. e.g. gpu-name=A100").Optional(),
 						route.QueryParameter("sgpu-name", "filter by sgpu name.").Optional(),
+						route.QueryParameter("npu-name", "filter by npu name.").Optional(),
 					).
 					Response(SKUClusterResources{}),
 			),

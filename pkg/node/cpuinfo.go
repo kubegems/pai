@@ -97,6 +97,21 @@ type annotationAndLabels struct {
 	labels     map[string]string
 }
 
+func fillCPUModelNameWithPredefinedLabel(ctx context.Context, node *corev1.Node) {
+	log := logr.FromContextOrDiscard(ctx)
+	if v, exist := node.Labels[pai.LabelFeatureCPUModelName]; exist && v != "" {
+		log.Info("cpu model name already exists", "cpu model name", v)
+		return
+	}
+	pre, exist := node.Labels[pai.LabelFeatureCPUPreModelName]
+	if !exist || pre == "" {
+		log.Info("predefined cpu model name not exists", "predefined cpu model name", pre)
+		return
+	}
+	log.Info("fill cpu model name with predefined label", "predefined cpu model name", pre)
+	node.Labels[pai.LabelFeatureCPUModelName] = encodeCPUModelName(pre)
+}
+
 func action(ctx context.Context, cli client.Client, nodename string, annotation <-chan *annotationAndLabels) error {
 	log := logr.FromContextOrDiscard(ctx)
 	for an := range annotation {
@@ -106,6 +121,7 @@ func action(ctx context.Context, cli client.Client, nodename string, annotation 
 			return err
 		}
 		pai.MergeLabelsAnnotations(node, an.labels, an.annotation)
+		fillCPUModelNameWithPredefinedLabel(ctx, node)
 		if err := cli.Update(ctx, node); err != nil {
 			log.Info("update failed:", "err", err)
 			return err

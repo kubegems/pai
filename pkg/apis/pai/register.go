@@ -24,6 +24,9 @@ import (
 const GroupName = "pai.kubegems.io"
 
 const (
+	// 人为手段预先设置的cpu model name，再自动获取不到cpu型号的情况下，使用这个值
+	LabelFeatureCPUPreModelName = "feature.node.pai.kubegems.io/cpu-model.predefined-name"
+
 	LabelFeatureCPUModelName         = "feature.node.pai.kubegems.io/cpu-model.name"
 	AnnotationFeatureCPUModelNameRaw = "feature.node.pai.kubegems.io/cpu-model.raw-name"
 
