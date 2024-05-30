@@ -110,6 +110,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 					StockKeepingUnitName: EncodeToK8sName(r.SKU),
 					Image:                r.Image,
 					Command:              r.Command,
+					Args:                 r.Args,
 					NodeSelector:         r.NodeSelector,
 					WorkingDir: func() string {
 						if r.WorkingDir != "" {
@@ -192,6 +193,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 			Replicas:     r.Replicas,
 			SKU:          r.StockKeepingUnitName,
 			Command:      r.Command,
+			Args:         r.Args,
 			Env:          r.Env,
 			WorkingDir:   r.WorkingDir,
 			Affinity:     r.Affinity,
@@ -242,7 +244,8 @@ type JobRole struct {
 	SKU             string                   `json:"sku"  validate:"required"`
 	SKUDtails       *SKU                     `json:"skuDetails"` // 用于展示
 	Env             []v1.EnvVar              `json:"env"`
-	Command         []string                 `json:"command"  validate:"required"`
+	Command         []string                 `json:"command"`
+	Args            []string                 `json:"args"`
 	Configs         []paiv1beta1.ConfigFile  `json:"configs"`
 	NodeSelector    map[string]string        `json:"nodeSelector" `
 	VolumeMountSets []VolumeMountSet         `json:"volumeMountSets"`

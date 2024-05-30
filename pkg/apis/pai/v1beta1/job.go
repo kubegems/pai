@@ -64,6 +64,7 @@ type JobRole struct {
 	Affinity             *corev1.Affinity              `json:"affinity,omitempty"`
 	SHMSize              resource.Quantity             `json:"shmSize,omitempty"`
 	Command              []string                      `json:"command,omitempty"`
+	Args                 []string                      `json:"args,omitempty"`
 	Privileged           bool                          `json:"privileged,omitempty"`
 	WorkingDir           string                        `json:"workingDir,omitempty"`
 	Configs              []ConfigFile                  `json:"configs,omitempty"`

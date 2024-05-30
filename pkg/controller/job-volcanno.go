@@ -468,6 +468,9 @@ func (r *VolcanoJobProvider) applyBasic(_ context.Context,
 	if role.Command != nil {
 		c.Command = role.Command
 	}
+	if role.Args != nil {
+		c.Args = role.Args
+	}
 	if role.Env != nil {
 		c.Env = role.Env
 	}

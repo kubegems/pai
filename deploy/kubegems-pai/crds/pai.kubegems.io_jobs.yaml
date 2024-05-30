@@ -1066,6 +1066,10 @@ spec:
                       additionalProperties:
                         type: string
                       type: object
+                    args:
+                      items:
+                        type: string
+                      type: array
                     command:
                       items:
                         type: string
