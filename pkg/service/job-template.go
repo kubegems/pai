@@ -174,6 +174,8 @@ func TemplateJobValuesToJob(ctx context.Context, template string, values Templat
 	if template == "" {
 		return nil, errors.New("template is empty")
 	}
+	originalValues := deepCopyMap(values.Values)
+
 	// use online template
 	rendered, err := RunGoTemplate(ctx, template, values)
 	if err != nil {
@@ -194,7 +196,7 @@ func TemplateJobValuesToJob(ctx context.Context, template string, values Templat
 		renderdJob.Annotations = map[string]string{}
 	}
 	renderdJob.Annotations[pai.AnnotationJobTemplateValues] = func() string {
-		b, _ := json.Marshal(values.Values)
+		b, _ := json.Marshal(originalValues)
 		return string(b)
 	}()
 	return renderdJob, nil
@@ -294,4 +296,20 @@ func goTemplateFuncMap() template.FuncMap {
 		return m
 	}
 	return f
+}
+
+func deepCopyMap(m map[string]any) map[string]any {
+	if m == nil {
+		return nil
+	}
+	ret := map[string]any{}
+	for k, v := range m {
+		switch v := v.(type) {
+		case map[string]any:
+			ret[k] = deepCopyMap(v)
+		default:
+			ret[k] = v
+		}
+	}
+	return ret
 }
