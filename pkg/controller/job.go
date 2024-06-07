@@ -129,6 +129,11 @@ func (r *JobReconciler) Sync(ctx context.Context, job *paiv1beta1.Job) error {
 	if err != nil {
 		return err
 	}
+	networkStatus, err := r.NetworkProvider.SyncJobNetwork(ctx, job)
+	if err != nil {
+		return err
+	}
+	r.networkStatus(ctx, job, networkStatus)
 	// create a new job
 	if jobuid == "" {
 		log.Info("job not exists, start job", "job", job.Name)
