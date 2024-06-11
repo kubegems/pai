@@ -40,5 +40,26 @@ spec:
         # repository: quay.io/k8scsi/csi-provisioner
         {{ include "common.images.repository" ( dict "registry" "quay.io" "repository" "k8scsi/csi-provisioner" "context" .) }}
 
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  labels:
+    name: juicefs-mountpod
+  name: juicefs-mountpod-metrics
+  namespace: juicefs-system
+spec:
+  namespaceSelector:
+    matchNames:
+    - juicefs-system
+  podMetricsEndpoints:
+  - bearerTokenSecret:
+      key: ""
+    interval: 30s
+    path: /metrics
+    port: metrics
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: juicefs-mount
 {{- end -}}
 {{- end -}}
