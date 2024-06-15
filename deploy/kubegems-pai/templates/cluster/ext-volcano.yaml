@@ -25,6 +25,7 @@ spec:
           - name: gang
             enablePreemptable: false
           - name: conformance
+            enablePreemptable: false
         - plugins:
           - name: overcommit
             arguments:
