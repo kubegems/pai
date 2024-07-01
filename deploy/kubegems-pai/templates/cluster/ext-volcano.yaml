@@ -14,8 +14,16 @@ metadata:
   namespace: volcano-system
 spec:
   kind: helm
-  url: https://github.com/volcano-sh/volcano/archive/refs/tags/v{{ .Values.controller.volcano.version }}.tar.gz
-  path: volcano-{{ .Values.controller.volcano.version }}/installer/helm/chart/volcano
+  url: https://charts.kubegems.io/kubegems
+  version: {{ .Values.controller.volcano.version }}
+  values:
+    basic:
+      # controller_image_name: "volcanosh/vc-controller-manager"
+      {{ include "common.images.repository" ( dict "key" "controller_image_name" "registry" "docker.io"  "repository" "volcanosh/vc-controller-manager" "context" .) }}
+      # scheduler_image_name: "volcanosh/vc-scheduler"
+      {{ include "common.images.repository" ( dict "key" "scheduler_image_name" "registry" "docker.io"  "repository" "volcanosh/vc-scheduler" "context" .) }}
+      # admission_image_name: "volcanosh/vc-webhook-manager"
+      {{ include "common.images.repository" ( dict "key" "admission_image_name" "registry" "docker.io"  "repository" "volcanosh/vc-webhook-manager" "context" .) }}
   fileOverrides:
     - name: config/volcano-scheduler.conf
       content: |
