@@ -248,7 +248,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			return err
 		}
 	case paiv1beta1.StorageDownloaderKindMoha:
-		//来自魔哈
+		// 来自魔哈
 		c.ImagePullPolicy = corev1.PullAlways
 		if err := completeMohaContainer(&c, r.images.HuggingFace, downloader.Config); err != nil {
 			return err
@@ -281,7 +281,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		}
 		initContainer = &corev1.Container{
 			Name:            "init-downloader",
-			Image:           "library/busybox:latest",
+			Image:           r.images.Base,
 			Command:         []string{"/bin/sh", "-c"},
 			Args:            []string{initCommand},
 			WorkingDir:      workDir,
@@ -348,13 +348,13 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		tenantName := tryKeysDef(tenantname, downloader.Config, "tenant")
 		mountPodNamespace := tryKeysDef("juicefs-system", downloader.Config, "mountpod-namespace")
 		if storagesetProvider == "cephfs" {
-			//获取原始的pvc
+			// 获取原始的pvc
 			originPvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: originStorageName, Namespace: storageSet.Namespace}}
 			if err := r.Client.Get(ctx, client.ObjectKeyFromObject(originPvc), originPvc); err != nil {
 				return err
 			}
 			capacity := originPvc.Spec.Resources.Requests.Storage()
-			//cephfs的克隆就是创建pvc，如上的pvc
+			// cephfs的克隆就是创建pvc，如上的pvc
 			pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: currentStorageName, Namespace: storageSet.Namespace}}
 			_, err := controllerutil.CreateOrUpdate(ctx, r.Client, pvc, func() error {
 				// merge labels and annotations
@@ -503,29 +503,8 @@ func completeMohaContainer(c *corev1.Container, haimage string, config map[strin
 	if err != nil {
 		return fmt.Errorf("invalid git url: %s", err)
 	}
-	//gitu.User = url.UserPassword(tryKeys(config, "username", "user"), tryKeys(config, "password", "token"))
+	// gitu.User = url.UserPassword(tryKeys(config, "username", "user"), tryKeys(config, "password", "token"))
 	c.Image = tryKeysDef(haimage, config, "image", "docker")
 	c.Args = []string{gitu.String()}
 	return nil
 }
-
-/*
-#anaconda3 Dockerfile
-FROM ubuntu:20.04
-COPY conda.sh /conda.sh
-RUN chmod +x /conda.sh
-RUN apt-get update && \
-    apt-get install -y wget bzip2 gcc make&& \
-    rm -rf /var/lib/apt/lists/*
-RUN wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh -O /tmp/miniconda.sh && \
-    bash /tmp/miniconda.sh -bfp /usr/local && rm -rf /tmp/miniconda.sh
-ENV PATH=/usr/local/miniconda3/bin:$PATH
-RUN conda config --add default_channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/main
-RUN conda config --add default_channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/free
-RUN conda config --add default_channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/r
-RUN conda config --set show_channel_urls yes
-CMD [/bin/bash]
-
-docker buildx build --platform linux/amd64 -t anaconda/anaconda3:latest . -f Dockerfile --load
-docker run -v /Users/kezheng/conda.sh:/conda.sh   -it anaconda/anaconda3:latest /bin/bash
-*/

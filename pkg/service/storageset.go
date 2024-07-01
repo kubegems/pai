@@ -431,7 +431,6 @@ func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet, act
 						Name: "default",
 						Kind: paiv1beta1.StorageDownloaderKindDefault,
 						Config: paiv1beta1.StorageDownloaderConfig{
-							"image":  "busybox:latest",
 							"script": "echo 'DO NOT DELETEME' > DONT_DELETE_ME.txt",
 						},
 					},
