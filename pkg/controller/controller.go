@@ -93,7 +93,7 @@ func NewDefaultOptions() *Options {
 			Modelx:                  "registry.cn-beijing.aliyuncs.com/kubegems/modelx:latest",
 			Git:                     "registry.cn-beijing.aliyuncs.com/kubegems/git-downloader:latest",
 			DistributionInitializer: "registry.cn-beijing.aliyuncs.com/kubegems/distribution-initializer:latest",
-			Ternsorboard:            "registry.cn-beijing.aliyuncs.com/kubegems/tensorboard:2.14.0",
+			Ternsorboard:            "registry.cn-beijing.aliyuncs.com/kubegems/tensorboard:2.16.2",
 		},
 		WebhookAddr:       ":8443",
 		RequestPercentage: 80,
