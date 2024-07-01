@@ -136,7 +136,6 @@ func (a *API) RegisterRoute(r *route.Group) {
 				AddSubGroup(a.routesSkus()...).
 				AddSubGroup(
 					a.routesRegionStoragesets(),
-					a.routeRegionNodes(),
 					a.routeQueue(),
 					a.routePriority(),
 					a.routeStoragesetJobs(),
