@@ -66,16 +66,11 @@ type Options struct {
 }
 
 type ImagesOptions struct {
+	Base                    string `json:"base,omitempty"`
 	HuggingFace             string `json:"huggingFace,omitempty"`
 	Modelx                  string `json:"modelx,omitempty"`
 	Git                     string `json:"git,omitempty"`
-	Base                    string `json:"base,omitempty"`
 	DistributionInitializer string `json:"distributionInitializer,omitempty"`
-	Conda                   string `json:"conda,omitempty"`
-	CopyMc                  string `json:"copymc,omitempty"`
-	ModelPub                string `json:"modelPub,omitempty"`
-	WarmUp                  string `json:"warmUp,omitempty"`
-	Clone                   string `json:"clone,omitempty"`
 	Ternsorboard            string `json:"tensorboard,omitempty"`
 }
 
@@ -93,16 +88,11 @@ func NewDefaultOptions() *Options {
 		Concurrent:  ControllerConcurrency,
 		Ingress:     &IngressOptions{},
 		Images: &ImagesOptions{
-			Base:                    "library/busybox:latest",
+			Base:                    "registry.cn-beijing.aliyuncs.com/kubegems/busybox:latest",
 			HuggingFace:             "registry.cn-beijing.aliyuncs.com/kubegems/huggingface-downloader:latest",
 			Modelx:                  "registry.cn-beijing.aliyuncs.com/kubegems/modelx:latest",
 			Git:                     "registry.cn-beijing.aliyuncs.com/kubegems/git-downloader:latest",
 			DistributionInitializer: "registry.cn-beijing.aliyuncs.com/kubegems/distribution-initializer:latest",
-			CopyMc:                  "registry.cn-beijing.aliyuncs.com/kubegems/mc:v0.0.1",
-			Conda:                   "registry.cn-beijing.aliyuncs.com/kubegems/anaconda3:v0.0.3",
-			ModelPub:                "library/busybox:latest",
-			WarmUp:                  "registry.cn-beijing.aliyuncs.com/kubegems/juicefs-mount:ce-v1.1.0",
-			Clone:                   "registry.cn-beijing.aliyuncs.com/kubegems/clone:v0.0.3",
 			Ternsorboard:            "registry.cn-beijing.aliyuncs.com/kubegems/tensorboard:2.14.0",
 		},
 		WebhookAddr:       ":8443",
