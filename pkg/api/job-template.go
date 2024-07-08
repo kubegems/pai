@@ -115,6 +115,7 @@ func (a *API) DeleteJobTemplate(kind string) http.HandlerFunc {
 }
 
 var AllowdTemplateJobKinds = map[string]string{
+	"modeling":  pai.JobKindModeling,
 	"inference": pai.JobKindInference,
 	"training":  pai.JobKindTraining,
 }
