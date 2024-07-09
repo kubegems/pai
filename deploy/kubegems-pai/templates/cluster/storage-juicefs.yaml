@@ -18,6 +18,8 @@ spec:
   version: {{ .Values.controller.juicefs.chart.version }}
   values:
     storageClasses: [] # optional, default is empty
+    dashboard:
+      enabled: false
     controller:
       provisioner: true
     image:
