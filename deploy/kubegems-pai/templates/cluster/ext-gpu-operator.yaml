@@ -30,6 +30,9 @@ spec:
         enabled: true
         honorLabels: true
         interval: 30s
+    driver:
+      usePrecompiled: true
+      version: 525
     devicePlugin:
       env:
         - name: DEVICE_LIST_STRATEGY
