@@ -346,7 +346,8 @@ func (o *ListSKUOptions) ApplyResourceName(name string) {
 		o.IncludeResources = append(o.IncludeResources, NvdiaGPUResourceName)
 	case "sgpu": // select contains vgpu but not gpu
 		o.IncludeResources = append(o.IncludeResources, VolcanoVGPUMemoryResourceName)
-		o.ExcludeResources = append(o.ExcludeResources, NvdiaGPUResourceName)
+	case "npu":
+		o.IncludeResources = append(o.IncludeResources, HuaweiNPUResourceName310, HuaweiNPUResourceName910)
 	}
 }
 
