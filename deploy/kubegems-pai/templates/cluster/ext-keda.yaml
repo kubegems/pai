@@ -18,6 +18,7 @@ spec:
   version: {{ .Values.controller.keda.version }}
   values: {{ .Values.controller.keda.values | toYaml | nindent 4 }}
     image:
+      pullPolicy: IfNotPresent
       keda:
         # repository: ghcr.io/kedacore/keda
         {{ include "common.images.repository" ( dict "registry" "ghcr.io" "repository" "kedacore/keda" "context" .) }}
