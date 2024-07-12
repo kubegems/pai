@@ -88,7 +88,7 @@ gateway:
       tag: "ce-v1.1.0"
   image:
     repository: kubegems/juicefs-gateway
-    pullPolicy: Always
+    pullPolicy: IfNotPresent
     tag: v0.0.5
   replicas: 1
   username: root
