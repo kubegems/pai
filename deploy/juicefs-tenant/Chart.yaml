@@ -15,6 +15,6 @@ dependencies:
   - name: redis
     repository: https://charts.kubegems.io/bitnami
     condition: redis.enabled
-    version: 16.9.x
+    version: 19.6.2
 annotations:
   plugins.kubegems.io/render-by: helm

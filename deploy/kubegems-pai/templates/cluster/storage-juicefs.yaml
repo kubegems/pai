@@ -41,6 +41,11 @@ spec:
       csiProvisionerImage:
         # repository: quay.io/k8scsi/csi-provisioner
         {{ include "common.images.repository" ( dict "registry" "quay.io" "repository" "k8scsi/csi-provisioner" "context" .) }}
+      csiResizerImage:
+        # repository: quay.io/k8scsi/csi-resizer
+        # repository: registry.k8s.io/sig-storage/csi-resizer
+        {{ include "common.images.repository" ( dict "registry" "registry.k8s.io" "repository" "sig-storage/csi-resizer" "context" .) }}
+        tag: "v1.2.0"
 
 ---
 apiVersion: monitoring.coreos.com/v1
