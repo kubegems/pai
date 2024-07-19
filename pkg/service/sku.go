@@ -341,10 +341,15 @@ type ListSKUOptions struct {
 func (o *ListSKUOptions) ApplyResourceName(name string) {
 	switch name {
 	case "cpu": // select not contains gpu
-		o.ExcludeResources = append(o.ExcludeResources, NvdiaGPUResourceName, VolcanoVGPUMemoryResourceName)
+		o.ExcludeResources = append(o.ExcludeResources,
+			NvdiaGPUResourceName,          // no gpu
+			VolcanoVGPUMemoryResourceName, // no vgpu
+			HuaweiNPUResourceName310,      // no npu
+			HuaweiNPUResourceName910,      // no npu
+		)
 	case "gpu": // select contains gpu
 		o.IncludeResources = append(o.IncludeResources, NvdiaGPUResourceName)
-	case "sgpu": // select contains vgpu but not gpu
+	case "sgpu": // select contains vgpu
 		o.IncludeResources = append(o.IncludeResources, VolcanoVGPUMemoryResourceName)
 	case "npu":
 		o.IncludeResources = append(o.IncludeResources, HuaweiNPUResourceName310, HuaweiNPUResourceName910)
@@ -400,7 +405,7 @@ func SkuFilter(list []SKUResource, names []string, includes, excludes []corev1.R
 	nameMatch := len(names) == 0 ||
 		slices.ContainsFunc(list, func(item SKUResource) bool { return slices.Contains(names, item.Name) })
 	keys := slicesMap(list, func(item SKUResource) corev1.ResourceName { return item.ResourceName })
-	includesMatch := len(includes) == 0 || containsAll(keys, includes)
+	includesMatch := len(includes) == 0 || containsAny(keys, includes)
 	excludesMatch := len(excludes) == 0 || !containsAny(keys, excludes)
 	return nameMatch && includesMatch && excludesMatch
 }
