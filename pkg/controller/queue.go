@@ -68,6 +68,9 @@ func (r *QueueReconciler) Sync(ctx context.Context, obj *paiv1beta1.Queue) error
 		if limitGPU > 0 {
 			volcanoQueue.Spec.Weight = int32(limitGPU)
 		}
+		if limitGPU == 0 {
+			volcanoQueue.Spec.Weight = 1
+		}
 		volcanoQueue.Spec.Reclaimable = pointer.Bool(obj.Spec.ReclaimPolicy == paiv1beta1.ReclaimPolicyAllow)
 		volcanoQueue.Spec.Capability = obj.Spec.Limit
 		return nil
