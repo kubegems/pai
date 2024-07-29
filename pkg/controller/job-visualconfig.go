@@ -697,10 +697,8 @@ func (r *VisualConfigReconciler) generateIngress(obj *paiv1beta1.VisualConfig, i
 		needUpdate   bool
 		ingressClass *string
 	)
-	baseHost, basePort, err := net.SplitHostPort(r.IngressOptions.BaseHost)
-	if err != nil {
-		return nil, needUpdate, errors.New("invalid ingress basehost")
-	}
+	basesetting := GetBaseIngressSetting(r.IngressOptions)
+	baseHost, basePort := basesetting.BaseHost, basesetting.BasePort
 	if obj.Annotations == nil {
 		obj.Annotations = make(map[string]string)
 	}
