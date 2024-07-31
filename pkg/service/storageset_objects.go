@@ -482,7 +482,7 @@ func deleteMultiObjects(ctx context.Context, client *mc.S3Client, path string, r
 		}
 	}()
 
-	for result := range client.Remove(ctx, false, false, false, contentCh) {
+	for result := range client.Remove(ctx, false, false, false, false, contentCh) {
 		if result.Err != nil {
 			return result.Err.Cause
 		}
