@@ -35,6 +35,13 @@ redis:
       enabled: false
     startupProbe:
       enabled: false
+    resources: 
+      limits:
+        cpu: "2"
+        memory: 4Gi
+      requests:
+        cpu: "100m"
+        memory: 128Mi
   replica:
     nodeSelector: '{{ include "juicefs-tenant.node-selector" . }}'
     livenessProbe:
