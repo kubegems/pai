@@ -56,17 +56,7 @@ func parseStorageSetDownloaders(ss *paiv1beta1.StorageSet, sset *StorageSet) []D
 		down := d.StorageDownloader
 		d.StorageDownloaderState = *s.DeepCopy()
 		d.StorageDownloader = down
-
-		if d.CompletionTimestamp != nil {
-			d.Phase = DownloaderPhaseSucceeded
-			if d.Message == "paused" {
-				d.Phase = DownloaderPhaseStopped
-			}
-		} else if d.StartTimestamp != nil {
-			d.Phase = DownloaderPhaseRunning
-		} else {
-			d.Phase = DownloaderPhasePending
-		}
+		d.Phase = s.PodStatus
 		downloaders[s.Name] = d
 	}
 	return maps.Values(downloaders)
@@ -80,13 +70,6 @@ type ListDownloaderOptions struct {
 	Region          string
 }
 
-const (
-	DownloaderPhasePending   = "Pending"
-	DownloaderPhaseRunning   = "Running"
-	DownloaderPhaseSucceeded = "Succeeded"
-	DownloaderPhaseStopped   = "Stopped"
-)
-
 type Downloader struct {
 	paiv1beta1.StorageDownloaderState `json:",inline"`
 	StorageSetName                    string         `json:"storageSetName"`
@@ -96,7 +79,7 @@ type Downloader struct {
 	Region                            string         `json:"region"`
 	Creator                           string         `json:"creator"`
 	CreateTimestamp                   metav1.Time    `json:"createTimestamp,omitempty"`
-	Phase                             string         `json:"phase,omitempty"`
+	Phase                             string         `json:"phase"`
 }
 
 func (m *CoreService) ListStorageSetDownloaders(ctx context.Context, region string,

@@ -78,6 +78,9 @@ spec:
                       type: string
                     podStatus:
                       type: string
+                    restartCount:
+                      format: int32
+                      type: integer
                     startTimestamp:
                       format: date-time
                       type: string

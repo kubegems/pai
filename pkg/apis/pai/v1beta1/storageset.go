@@ -92,6 +92,10 @@ type StorageDownloaderConfig map[string]string
 
 const StorageDownloaderConfigPaused = "paused"
 
+const StorageDownloaderConfigMaxRetry = "max-retry"
+
+const DownloaderPhaseStopped = "Stopped"
+
 type StorageDownloaderState struct {
 	StorageDownloader   `json:",inline"`
 	Message             string       `json:"message,omitempty"`
@@ -99,6 +103,7 @@ type StorageDownloaderState struct {
 	StartTimestamp      *metav1.Time `json:"startTimestamp,omitempty"`
 	CompletionTimestamp *metav1.Time `json:"completionTimestamp,omitempty"`
 	PodStatus           string       `json:"podStatus,omitempty"`
+	RestartCount        int32        `json:"restartCount,omitempty"`
 }
 
 // +kubebuilder:object:root=true

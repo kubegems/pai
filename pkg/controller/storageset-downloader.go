@@ -20,13 +20,16 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/go-logr/logr"
 	"golang.org/x/exp/maps"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/pointer"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -58,7 +61,21 @@ func (r *StorageSetReconciler) UpdateByJobPodStatucChanges() predicate.Predicate
 			if !ok {
 				return false
 			}
-			return old.Status.Phase != pod.Status.Phase
+			if old.Status.Phase != pod.Status.Phase {
+				return true
+			}
+			//  is pod restart count changed
+			countold, countnew := 0, 0
+			for _, status := range old.Status.ContainerStatuses {
+				countold += int(status.RestartCount)
+			}
+			for _, status := range pod.Status.ContainerStatuses {
+				countnew += int(status.RestartCount)
+			}
+			if countold != countnew {
+				return true
+			}
+			return false
 		},
 	}
 }
@@ -72,6 +89,7 @@ func (r *StorageSetReconciler) SyncDownloaders(ctx context.Context, storageSet *
 
 		if err := r.SyncDownloader(ctx, storageSet, downloader, state); err != nil {
 			state.Message = err.Error()
+			state.PodStatus = string(corev1.PodFailed)
 			return err
 		}
 	}
@@ -122,18 +140,11 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 	// skip if paused or downloader removed
 	if tryKeys(downloader.Config, paiv1beta1.StorageDownloaderConfigPaused) == "true" {
 		state.Message = "paused"
-		state.PodStatus = string(corev1.PodSucceeded)
-		now := metav1.Now()
-		if state.StartTimestamp.IsZero() {
-			state.StartTimestamp = &now
-		}
+		state.PodStatus = paiv1beta1.DownloaderPhaseStopped
 		// remove pod if exists
 		if err := client.IgnoreNotFound(r.Client.Delete(ctx, pod)); err != nil {
 			state.PodStatus = string(corev1.PodUnknown)
 			return err
-		}
-		if state.CompletionTimestamp == nil {
-			state.CompletionTimestamp = &now
 		}
 		return nil
 	}
@@ -152,6 +163,7 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 			}
 			return client.IgnoreNotFound(r.Client.Delete(ctx, pod))
 		}
+		state.PodStatus = string(corev1.PodPending)
 		return r.CreateDownloaderPod(ctx, storageSet, downloader, pod, state)
 	}
 	// update state
@@ -161,24 +173,57 @@ func (r *StorageSetReconciler) SyncDownloader(ctx context.Context,
 		}
 		// job removed by other controller, recreate
 		if state.CompletionTimestamp == nil {
+			state.PodStatus = string(corev1.PodPending)
 			return r.CreateDownloaderPod(ctx, storageSet, downloader, pod, state)
 		}
 		// job not found, job already completed and cleaned up
+		state.PodStatus = string(corev1.PodSucceeded)
 		return nil
 	}
+
+	// check pod restart count
+	restartCount := 0
+	for _, status := range pod.Status.ContainerStatuses {
+		restartCount += int(status.RestartCount)
+	}
+	state.RestartCount = int32(restartCount)
+	// check restart count
+	maxRetryCount, _ := strconv.ParseUint(tryKeysDef("3", downloader.Config, paiv1beta1.StorageDownloaderConfigMaxRetry), 10, 64)
+	if maxRetryCount > 0 {
+		if uint64(restartCount) >= maxRetryCount {
+			state.PodStatus = string(corev1.PodFailed)
+			state.Message = fmt.Sprintf("exceed max retry count: %d", maxRetryCount)
+			if pod.Spec.ActiveDeadlineSeconds == nil {
+				// set active deadline to 1 to stop pod
+				patch := client.RawPatch(types.StrategicMergePatchType, []byte(`{"spec":{"activeDeadlineSeconds":1}}`))
+				if err := r.Client.Patch(ctx, pod, patch); err != nil {
+					logr.FromContextOrDiscard(ctx).Error(err, "failed to patch pod restart policy")
+				}
+			}
+			return nil
+		}
+	}
+
 	state.PodStatus = string(pod.Status.Phase)
 	switch pod.Status.Phase {
 	case corev1.PodPending:
 		state.Message = "job is pending"
 	case corev1.PodRunning:
-		state.Message = "job is running"
+		if restartCount > 0 {
+			state.Message = fmt.Sprintf("error occurred, current restart count: %d", restartCount)
+		} else {
+			state.Message = "job is running"
+		}
 	case corev1.PodFailed:
 		state.Message = "job failed: " + pod.Status.Message
 	case corev1.PodSucceeded:
 		if err := client.IgnoreNotFound(r.Client.Delete(ctx, pod)); err != nil {
 			return err
 		}
-		state.CompletionTimestamp, state.Message = &metav1.Time{Time: time.Now()}, "completed"
+		if state.CompletionTimestamp == nil {
+			state.CompletionTimestamp = &metav1.Time{Time: time.Now()}
+		}
+		state.Message = "completed"
 	}
 	return nil
 }
