@@ -17,18 +17,93 @@ package node
 
 import (
 	"context"
-	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
 	"github.com/go-logr/logr"
 	"github.com/klauspost/cpuid/v2"
-	"github.com/shirou/gopsutil/v3/disk"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/client-go/tools/clientcmd"
 	"kubegems.io/pai/pkg/apis/pai"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+type CPUInfoAnnotator struct {
+	Client   client.Client
+	Nodename string
+}
+
+func NewCPUInfoAnnotator(client client.Client, nodename string) *CPUInfoAnnotator {
+	return &CPUInfoAnnotator{
+		Client:   client,
+		Nodename: nodename,
+	}
+}
+
+func (a *CPUInfoAnnotator) Process(ctx context.Context, changes chan<- AnnotationAndLabels) error {
+	tim := time.NewTimer(0)
+	prev := AnnotationAndLabels{}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tim.C:
+			newinfo := a.getCpuInfo(ctx)
+			// skip if no change
+			if !reflect.DeepEqual(prev, newinfo) {
+				changes <- newinfo
+			}
+			tim.Reset(30 * time.Minute)
+		}
+	}
+}
+
+func (a *CPUInfoAnnotator) getCpuInfo(ctx context.Context) AnnotationAndLabels {
+	log := logr.FromContextOrDiscard(ctx).WithName("cpuinfo")
+	brandname := cpuid.CPU.BrandName
+	log.Info("cpu brand name from cpuid", "brand name", brandname)
+	if brandname == "" {
+		brandname = a.getPredefinedCPUName(ctx)
+		log.Info("cpu brand name from predefined", "brand name", brandname)
+	}
+	if brandname == "" {
+		log.Info("cpu brand name not exists, fallback to vendor string", "vendor string", cpuid.CPU.VendorString)
+		brandname = cpuid.CPU.VendorString
+	}
+	if brandname == "" {
+		log.Info("cpu brand name not exists, fallback to generic")
+		brandname = "Generic"
+	}
+	return AnnotationAndLabels{
+		Annotation: map[string]string{
+			pai.AnnotationFeatureCPUModelNameRaw: brandname,
+		},
+		Labels: map[string]string{
+			pai.LabelFeatureCPUModelName: encodeCPUModelName(brandname),
+		},
+	}
+}
+
+func (a *CPUInfoAnnotator) getPredefinedCPUName(ctx context.Context) string {
+	log := logr.FromContextOrDiscard(ctx).WithName("cpuinfo")
+	node := &corev1.Node{}
+	if err := a.Client.Get(ctx, client.ObjectKey{Name: a.Nodename}, node); err != nil {
+		log.Error(err, "get node failed")
+		return ""
+	}
+	labels := node.GetLabels()
+	if len(labels) == 0 {
+		log.Info("node labels not exists")
+		return ""
+	}
+	predefined := labels[pai.LabelFeatureCPUPreModelName]
+	if predefined == "" {
+		log.Info("predefined cpu model name not exists")
+		return ""
+	}
+	log.Info("use predefined cpu model name", "name", predefined)
+	return predefined
+}
 
 func encodeCPUModelName(raw string) string {
 	var parts []string
@@ -54,104 +129,4 @@ func removeBettwenBrackets(s string) string {
 		",", "",
 	)
 	return r.Replace(s)
-}
-
-func RunNodeAnnotator(ctx context.Context, nodename string) error {
-	if nodename == "" {
-		return fmt.Errorf("nodename is empty")
-	}
-
-	annotationAndLabelsChan := make(chan *annotationAndLabels, 5)
-	go func() {
-		annotationAndLabelsChan <- &annotationAndLabels{
-			annotation: map[string]string{
-				pai.AnnotationFeatureCPUModelNameRaw: cpuid.CPU.BrandName,
-			},
-			labels: map[string]string{
-				pai.LabelFeatureCPUModelName: encodeCPUModelName(cpuid.CPU.BrandName),
-			},
-		}
-	}()
-	go func() {
-		ticker := time.NewTicker(10 * time.Second)
-		defer ticker.Stop()
-		defer close(annotationAndLabelsChan)
-		for range ticker.C {
-			annotationAndLabelsChan <- getCacheInfo(ctx)
-		}
-	}()
-	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		clientcmd.NewDefaultClientConfigLoadingRules(), nil).ClientConfig()
-	if err != nil {
-		return err
-	}
-	cli, err := client.New(cfg, client.Options{})
-	if err != nil {
-		return err
-	}
-	return action(ctx, cli, nodename, annotationAndLabelsChan)
-}
-
-type annotationAndLabels struct {
-	annotation map[string]string
-	labels     map[string]string
-}
-
-func fillCPUModelNameWithPredefinedLabel(ctx context.Context, node *corev1.Node) {
-	log := logr.FromContextOrDiscard(ctx)
-	if v, exist := node.Labels[pai.LabelFeatureCPUModelName]; exist && v != "" {
-		log.Info("cpu model name already exists", "cpu model name", v)
-		return
-	}
-	pre, exist := node.Labels[pai.LabelFeatureCPUPreModelName]
-	if !exist || pre == "" {
-		log.Info("predefined cpu model name not exists", "predefined cpu model name", pre)
-		return
-	}
-	log.Info("fill cpu model name with predefined label", "predefined cpu model name", pre)
-	node.Labels[pai.LabelFeatureCPUModelName] = encodeCPUModelName(pre)
-}
-
-func action(ctx context.Context, cli client.Client, nodename string, annotation <-chan *annotationAndLabels) error {
-	log := logr.FromContextOrDiscard(ctx)
-	for an := range annotation {
-		log.Info("get ", "labels", an.labels, "annotations", an.annotation)
-		node := &corev1.Node{}
-		if err := cli.Get(ctx, client.ObjectKey{Name: nodename}, node); err != nil {
-			return err
-		}
-		pai.MergeLabelsAnnotations(node, an.labels, an.annotation)
-		fillCPUModelNameWithPredefinedLabel(ctx, node)
-		if err := cli.Update(ctx, node); err != nil {
-			log.Info("update failed:", "err", err)
-			return err
-		}
-	}
-	return nil
-}
-
-func getCacheInfo(ctx context.Context) *annotationAndLabels {
-	an := &annotationAndLabels{
-		labels: map[string]string{
-			pai.LabelFeatureCacheMountStatus: "false",
-		},
-	}
-	diskPart, err := disk.PartitionsWithContext(ctx, true)
-	if err != nil {
-		return an
-	}
-
-	for _, part := range diskPart {
-		//ignore insensitivity
-		if strings.EqualFold(part.Mountpoint, "/var/jfsCache") {
-			diskUsed, err := disk.UsageWithContext(ctx, part.Mountpoint)
-			if err != nil {
-				return an
-			}
-			an.labels[pai.LabelFeatureCacheMountStatus] = "true"
-			an.labels[pai.LabelFeatureCacheMountSize] = fmt.Sprintf("%d", diskUsed.Total/1024/1024/1024)
-			break
-		}
-	}
-	return an
 }
