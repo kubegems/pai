@@ -34,12 +34,17 @@ const (
 	LabelHuaweiNPUProductName = "feature.node.kubernetes.io/ascend-accelerator"
 	LabelNvdiaGPUProductName  = "nvidia.com/gpu.product"
 	LabelCPUModelName         = pai.LabelFeatureCPUModelName
+
+	LabelHexaflakeGPUProductName = "hexaflake.com/aigpu.product"
 )
 
 const (
 	NvdiaGPUResourceName     = corev1.ResourceName("nvidia.com/gpu")
 	HuaweiNPUResourceName910 = corev1.ResourceName("huawei.com/Ascend910")
 	HuaweiNPUResourceName310 = corev1.ResourceName("huawei.com/Ascend310")
+
+	HexaflakeGPUResourceName    = corev1.ResourceName("hexaflake/gpu")
+	HexaflakeDevMemResourceName = corev1.ResourceName("hexaflake.host/dev_mem")
 )
 
 const (
@@ -211,6 +216,7 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 				"nvidiaCudaVersion": fmt.Sprintf("%s.%s",
 					node.Status.Labels["nvidia.com/cuda.runtime.major"],
 					node.Status.Labels["nvidia.com/cuda.runtime.minor"]),
+				"hexaflakeDriverVersion": node.Status.Labels["hexaflake.com/driver"],
 			},
 			Resources: func() map[string]ResourceStatus {
 				resources := map[string]ResourceStatus{}

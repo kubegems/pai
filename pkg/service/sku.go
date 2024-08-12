@@ -182,6 +182,10 @@ func (m *CoreService) RegionSKUItems(ctx context.Context,
 		gpudevs := GetSKUResources(node, LabelNvdiaGPUProductName, "", "", NvdiaGPUResourceName)
 		reducefun(ret, "gpu", gpudevs)
 
+		// hexaflake gpu
+		hexadevs := GetSKUResources(node, LabelHexaflakeGPUProductName, "", "", HexaflakeGPUResourceName)
+		reducefun(ret, "gpu", hexadevs)
+
 		// huawei ascend 910 npu
 		huawei910npu := GetSKUResources(node, LabelHuaweiNPUProductName, "", "", HuaweiNPUResourceName910)
 		reducefun(ret, "npu", huawei910npu)
@@ -199,6 +203,7 @@ func (m *CoreService) RegionSKUItems(ctx context.Context,
 		// filter by gpu or sgpu exists on same node
 		if filter.GPUName != "" || filter.SGPUName != "" || filter.NPUName != "" {
 			if hasDeviceNames(gpudevs, filter.GPUName) ||
+				hasDeviceNames(hexadevs, filter.GPUName) ||
 				hasDeviceNames(sgpudevs, filter.SGPUName) ||
 				hasDeviceNames(huawei310npu, filter.NPUName) ||
 				hasDeviceNames(huawei910npu, filter.NPUName) {
@@ -346,9 +351,10 @@ func (o *ListSKUOptions) ApplyResourceName(name string) {
 			VolcanoVGPUMemoryResourceName, // no vgpu
 			HuaweiNPUResourceName310,      // no npu
 			HuaweiNPUResourceName910,      // no npu
+			HexaflakeGPUResourceName,      // no hexaflake gpu
 		)
 	case "gpu": // select contains gpu
-		o.IncludeResources = append(o.IncludeResources, NvdiaGPUResourceName)
+		o.IncludeResources = append(o.IncludeResources, NvdiaGPUResourceName, HexaflakeGPUResourceName)
 	case "sgpu": // select contains vgpu
 		o.IncludeResources = append(o.IncludeResources, VolcanoVGPUMemoryResourceName)
 	case "npu":
