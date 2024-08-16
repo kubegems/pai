@@ -435,7 +435,9 @@ func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet, act
 						Name: "default",
 						Kind: paiv1beta1.StorageDownloaderKindDefault,
 						Config: paiv1beta1.StorageDownloaderConfig{
-							"script": "echo 'DO NOT DELETEME' > DONT_DELETE_ME.txt",
+							// we write an empty file to trigger juicefs to create a real "directory"
+							// incase of juicefs-gateway can't find corresponding directory and raise "bucket not found" error
+							"script": "touch .tmp && rm -f .tmp",
 						},
 					},
 				},
