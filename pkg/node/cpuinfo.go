@@ -20,6 +20,7 @@ import (
 	"reflect"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/go-logr/logr"
 	"github.com/klauspost/cpuid/v2"
@@ -113,6 +114,10 @@ func encodeCPUModelName(raw string) string {
 		if strings.Contains(part, "@") {
 			break
 		}
+		// allow A-z0-9 . _ - only
+		part = strings.TrimFunc(part, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsNumber(r) && r != '.' && r != '_' && r != '-'
+		})
 		if part != "" {
 			parts = append(parts, part)
 		}
