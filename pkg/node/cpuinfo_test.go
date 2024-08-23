@@ -38,6 +38,10 @@ func Test_encodeCPUModelName(t *testing.T) {
 			raw:  "Intel Xeon Processor (Skylake, IBRS)",
 			want: "Intel-Xeon-Processor-Skylake-IBRS",
 		},
+		{
+			raw:  "QEMU Virtual CPU version 2.5+",
+			want: "QEMU-Virtual-CPU-version-2.5",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.raw, func(t *testing.T) {

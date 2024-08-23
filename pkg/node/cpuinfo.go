@@ -132,6 +132,7 @@ func removeBettwenBrackets(s string) string {
 		"(", "",
 		")", "",
 		",", "",
+		"+", "",
 	)
 	return r.Replace(s)
 }
