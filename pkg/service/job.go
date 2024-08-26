@@ -391,7 +391,9 @@ func (m *CoreService) CreateJob(ctx context.Context,
 		job.Config.Queue = tenant // tenant queue
 		job.Config.Priority = controller.LowPriorityClassName
 		applyJobAffinityPreferLabel(job, pai.LabelNodeRoleCompute)
-		applyJobWorkingDir(job)
+		// do not specify working dir if empty
+		// some times user want to use default working dir of image
+		// applyJobWorkingDir(job)
 	// only training job need output now
 	case pai.JobKindTraining:
 		if options.CreateOutPut {
