@@ -243,6 +243,10 @@ func (a *API) routesStoragesets() *route.Group {
 				To(a.DownloadStorageSetObject).
 				Parameters(route.QueryParameter("readonly", "operation permission").In(true, false)),
 
+			route.POST("/{name}/object/move").Doc("move storageset object to another storageset").
+				To(a.MoveStorageSetObject).
+				Parameters(route.BodyParameter("body", service.MoveObjectInfo{})),
+
 			route.PUT("/{name}/object").Doc("put storageset object").
 				To(a.PutStorageSetObject).
 				Parameters(route.QueryParameter("readonly", "operation permission").In(true, false)),

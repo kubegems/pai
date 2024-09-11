@@ -268,6 +268,45 @@ func (m *CoreService) PreviewStorageSetObject(
 	return reader, nil
 }
 
+type MoveObjectInfo struct {
+	DestPath  string `json:"destPath"`
+	SrcObject string `json:"srcObject"`
+}
+
+func (m *CoreService) MoveStorageSetObject(
+	ctx context.Context, ss *StorageSet, info *MoveObjectInfo,
+) error {
+
+	cli, err := m.c.ClientOf(ss.Region)
+	if err != nil {
+		return err
+	}
+	tenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: ss.Tenant, Namespace: m.options.Namespace}}
+	if err := cli.Get(ctx, client.ObjectKeyFromObject(tenant), tenant); err != nil {
+		return err
+	}
+	adminAK := tenant.Status.State.Staus[controller.StorageSetStatusKeyS3AccessKey]
+	adminSK := tenant.Status.State.Staus[controller.StorageSetStatusKeyS3SecretKey]
+	innerEndpoint := tenant.Status.State.Staus[controller.StorageSetStatusKeyS3InnerEndpoint]
+
+	s3Cli, err := newS3Client(adminAK, adminSK, innerEndpoint)
+	if err != nil {
+		return err
+	}
+	realName := filepath.Base(info.SrcObject)
+	_, err = s3Cli.CopyObject(ctx, minio.CopyDestOptions{
+		Bucket: ss.ObjectName(),
+		Object: path.Join(info.DestPath, realName),
+	}, minio.CopySrcOptions{
+		Bucket: ss.ObjectName(),
+		Object: info.SrcObject,
+	})
+	if err != nil {
+		return err
+	}
+	return s3Cli.RemoveObject(ctx, ss.ObjectName(), info.SrcObject, minio.RemoveObjectOptions{})
+}
+
 // 下载对象
 // nolint: funlen
 func (m *CoreService) DownloadStorageSetObject(

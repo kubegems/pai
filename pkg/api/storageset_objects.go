@@ -71,6 +71,23 @@ func (a *API) PreviewStorageSetObject(resp http.ResponseWriter, req *http.Reques
 	})
 }
 
+// 移动对象
+
+func (a *API) MoveStorageSetObject(resp http.ResponseWriter, req *http.Request) {
+	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
+		mo := &service.MoveObjectInfo{}
+		if err := ReadEntityWithValidateCtx(req, mo); err != nil {
+			return nil, err
+		}
+
+		err := a.service.MoveStorageSetObject(ctx, ss, mo)
+		if err != nil {
+			return nil, err
+		}
+		return nil, nil
+	})
+}
+
 // 下载对象
 func (a *API) DownloadStorageSetObject(resp http.ResponseWriter, req *http.Request) {
 	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
