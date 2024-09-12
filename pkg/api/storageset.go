@@ -237,7 +237,17 @@ func (a *API) routesStoragesets() *route.Group {
 				Response([]service.StorageSetObject{}),
 			route.GET("/{name}/object/{object}*").Doc("preview storageset object").
 				To(a.PreviewStorageSetObject).
-				Parameters(route.QueryParameter("readonly", "operation permission").In(true, false)),
+				Parameters(
+					route.QueryParameter("readonly", "operation permission").In(true, false),
+					route.QueryParameter("start", "start").Optional(),
+					route.QueryParameter("offset", "offset").Optional(),
+				),
+
+			route.GET("/{name}/object-preview/{object}*").Doc("get part storageset object").
+				To(a.GetPartStorageSetObject).
+				Parameters(
+					route.QueryParameter("readonly", "operation permission").In(true, false),
+				),
 
 			route.GET("/{name}/download-object/{object}*").Doc("download storageset object").
 				To(a.DownloadStorageSetObject).

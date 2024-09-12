@@ -252,16 +252,27 @@ func (m *CoreService) ListStorageSetObjects(
 }
 
 // 预览数据集的对象
-const PreviewStorageSetObjectMaxSize = 1024 * 1024 * 10 // 10MB
-
 func (m *CoreService) PreviewStorageSetObject(
-	ctx context.Context, ss *StorageSet, object string,
+	ctx context.Context, ss *StorageSet, object, start, offset string,
 ) (io.ReadCloser, error) {
 	s3Cli, bucketName, err := m.generateS3Client(ctx, ss)
 	if err != nil {
 		return nil, err
 	}
-	reader, err := s3Cli.GetObject(ctx, bucketName, object, minio.GetObjectOptions{})
+	opt := minio.GetObjectOptions{}
+	startLimit, err := strconv.Atoi(start)
+	if err != nil {
+		return nil, err
+	}
+	offsetLimit, err := strconv.Atoi(offset)
+	if err != nil {
+		return nil, err
+	}
+	if err := opt.SetRange(int64(startLimit), int64(offsetLimit)); err != nil {
+		return nil, err
+	}
+
+	reader, err := s3Cli.GetObject(ctx, bucketName, object, opt)
 	if err != nil {
 		return nil, err
 	}

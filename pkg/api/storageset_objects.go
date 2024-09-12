@@ -3,8 +3,11 @@ package api
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
+	"strings"
 
 	"kubegems.io/library/rest/request"
 	"kubegems.io/pai/pkg/service"
@@ -50,11 +53,37 @@ func (a *API) ListStorageSetObjects(resp http.ResponseWriter, req *http.Request)
 	})
 }
 
+// 预览部分对象
+
+func (a *API) GetPartStorageSetObject(resp http.ResponseWriter, req *http.Request) {
+	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
+		object := request.Path(req, "object", "")
+		rangeList := strings.SplitN(strings.TrimPrefix(request.Header(req, "Range", ""), "bytes="), "-", 2)
+		if len(rangeList) != 2 {
+			return nil, errors.New("invalid range header")
+		}
+		data, err := a.service.PreviewStorageSetObject(req.Context(), ss, object, rangeList[0], rangeList[1])
+		if err != nil {
+			return nil, err
+		}
+		defer data.Close()
+		resp.WriteHeader(http.StatusPartialContent)
+		resp.Header().Set("Content-Disposition", "attachment; filename="+filepath.Base(object))
+		_, err = io.Copy(resp, data)
+		if err != nil {
+			return nil, err
+		}
+		return nil, nil
+	})
+}
+
 // 预览对象
 func (a *API) PreviewStorageSetObject(resp http.ResponseWriter, req *http.Request) {
 	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
 		object := request.Path(req, "object", "")
-		data, err := a.service.PreviewStorageSetObject(req.Context(), ss, object)
+		start := request.Query(req, "start", "0")
+		offset := request.Query(req, "offset", "0")
+		data, err := a.service.PreviewStorageSetObject(req.Context(), ss, object, start, offset)
 		if err != nil {
 			return nil, err
 		}
