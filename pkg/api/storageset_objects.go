@@ -62,7 +62,7 @@ func (a *API) GetPartStorageSetObject(resp http.ResponseWriter, req *http.Reques
 		if len(rangeList) != 2 {
 			return nil, errors.New("invalid range header")
 		}
-		data, err := a.service.PreviewStorageSetObject(req.Context(), ss, object, rangeList[0], rangeList[1])
+		data, err := a.service.PreviewStorageSetObject(req.Context(), ss, object, rangeList)
 		if err != nil {
 			return nil, err
 		}
@@ -81,9 +81,7 @@ func (a *API) GetPartStorageSetObject(resp http.ResponseWriter, req *http.Reques
 func (a *API) PreviewStorageSetObject(resp http.ResponseWriter, req *http.Request) {
 	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
 		object := request.Path(req, "object", "")
-		start := request.Query(req, "start", "0")
-		offset := request.Query(req, "offset", "0")
-		data, err := a.service.PreviewStorageSetObject(req.Context(), ss, object, start, offset)
+		data, err := a.service.PreviewStorageSetObject(req.Context(), ss, object, nil)
 		if err != nil {
 			return nil, err
 		}

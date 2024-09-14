@@ -239,8 +239,6 @@ func (a *API) routesStoragesets() *route.Group {
 				To(a.PreviewStorageSetObject).
 				Parameters(
 					route.QueryParameter("readonly", "operation permission").In(true, false),
-					route.QueryParameter("start", "start").Optional(),
-					route.QueryParameter("offset", "offset").Optional(),
 				),
 
 			route.GET("/{name}/object-preview/{object}*").Doc("get part storageset object").

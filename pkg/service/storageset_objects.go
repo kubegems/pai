@@ -253,23 +253,25 @@ func (m *CoreService) ListStorageSetObjects(
 
 // 预览数据集的对象
 func (m *CoreService) PreviewStorageSetObject(
-	ctx context.Context, ss *StorageSet, object, start, offset string,
+	ctx context.Context, ss *StorageSet, object string, offset []string,
 ) (io.ReadCloser, error) {
 	s3Cli, bucketName, err := m.generateS3Client(ctx, ss)
 	if err != nil {
 		return nil, err
 	}
 	opt := minio.GetObjectOptions{}
-	startLimit, err := strconv.Atoi(start)
-	if err != nil {
-		return nil, err
-	}
-	offsetLimit, err := strconv.Atoi(offset)
-	if err != nil {
-		return nil, err
-	}
-	if err := opt.SetRange(int64(startLimit), int64(offsetLimit)); err != nil {
-		return nil, err
+	if len(offset) == 2 {
+		startLimit, err := strconv.Atoi(offset[0])
+		if err != nil {
+			return nil, err
+		}
+		offsetLimit, err := strconv.Atoi(offset[1])
+		if err != nil {
+			return nil, err
+		}
+		if err := opt.SetRange(int64(startLimit), int64(offsetLimit)); err != nil {
+			return nil, err
+		}
 	}
 
 	reader, err := s3Cli.GetObject(ctx, bucketName, object, opt)
