@@ -470,62 +470,69 @@ type DeleteStorageSetObjects struct {
 func (m *CoreService) DeleteStorageSetObject(ctx context.Context,
 	ss *StorageSet, objects []DeleteStorageSetObjects,
 ) error {
-	bucketName, ak, sk, endpoint, err := m.getS3Credentials(ctx, ss)
+	s3, bucketName, err := m.generateS3Client(ctx, ss)
 	if err != nil {
 		return err
 	}
 	for i := 0; i < len(objects); i++ {
 		del := objects[i]
-		s3Config := &mc.Config{
-			AccessKey:  ak,
-			SecretKey:  sk,
-			Signature:  "S3v4",
-			HostURL:    getObjectUrl(endpoint, bucketName, del.Path),
-			AppName:    "pai",
-			AppVersion: "v0.0.1",
-			Insecure:   false,
-			Transport:  getHTTPTransport(),
+		objectCh := make(chan minio.ObjectInfo)
+		go func() {
+			defer close(objectCh)
+			if strings.HasSuffix(del.Path, "/") {
+				for lsObj := range s3.ListObjects(ctx, bucketName, minio.ListObjectsOptions{
+					Prefix:    del.Path,
+					Recursive: del.Recursive,
+					MaxKeys:   -1,
+				}) {
+					objectCh <- lsObj
+				}
+			}
+			for lsObj := range s3.ListObjects(ctx, bucketName, minio.ListObjectsOptions{
+				Prefix:    del.Path,
+				Recursive: !del.Recursive,
+				MaxKeys:   -1,
+			}) {
+				objectCh <- lsObj
+			}
+
+		}()
+		for del := range s3.RemoveObjects(ctx, bucketName, objectCh, minio.RemoveObjectsOptions{}) {
+			if del.Err != nil {
+				return del.Err
+			}
 		}
-		client, err := mc.S3New(s3Config)
-		if err != nil {
-			return err.Cause
-		}
-		s3Client, ok := client.(*mc.S3Client)
-		if !ok {
-			return fmt.Errorf("the provided url doesn't point to a S3 server")
-		}
-		if err := deleteMultiObjects(ctx, s3Client, del.Path, del.Recursive); err != nil {
-			return err
-		}
+
 	}
 	return nil
 }
 
+// Deprecated
 func deleteMultiObjects(ctx context.Context, client *mc.S3Client, path string, recursive bool) error {
 	opts := mc.ListOptions{
 		Recursive:         recursive,
 		Incomplete:        false,
-		ShowDir:           mc.DirNone,
-		WithOlderVersions: true,
+		ShowDir:           mc.DirLast,
+		WithOlderVersions: false,
 		WithDeleteMarkers: true,
 	}
 	lctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-
 	contentCh := make(chan *mc.ClientContent)
-
 	go func() {
 		defer close(contentCh)
-
+		fmt.Println("start")
 		for content := range client.List(lctx, opts) {
 			if content.Err != nil {
+				fmt.Println("err:", content.Err)
 				continue
 			}
-
-			if !strings.HasSuffix(filepath.FromSlash(content.URL.Path), path) && !strings.HasSuffix(path, "/") {
+			ctPath := content.URL.Path
+			fmt.Println("ctPath:", ctPath)
+			if !strings.HasSuffix(filepath.FromSlash(ctPath), path) && !strings.HasSuffix(path, "/") {
+				fmt.Println("continue")
 				continue
 			}
-
 			select {
 			case contentCh <- content:
 			case <-lctx.Done():
@@ -533,8 +540,7 @@ func deleteMultiObjects(ctx context.Context, client *mc.S3Client, path string, r
 			}
 		}
 	}()
-
-	for result := range client.Remove(ctx, false, false, false, false, contentCh) {
+	for result := range client.Remove(ctx, false, false, false, true, contentCh) {
 		if result.Err != nil {
 			return result.Err.Cause
 		}
