@@ -154,6 +154,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 						}
 						return mounts
 					}(),
+					Lifecycle: r.Lifecycle,
 				})
 			}
 			return roles
@@ -212,6 +213,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 				}
 				return sets
 			}(),
+			Lifecycle: r.Lifecycle,
 		}
 		if ano := r.Annotations; ano != nil {
 			if skuraw := r.Annotations[RawSKUName]; skuraw != "" {
@@ -253,6 +255,7 @@ type JobRole struct {
 	Ports           []paiv1beta1.JobSpecPort `json:"ports"`
 	WorkingDir      string                   `json:"workingDir"`
 	Affinity        *v1.Affinity             `json:"affinity"`
+	Lifecycle       *v1.Lifecycle            `json:"lifecycle"`
 }
 
 type VolumeMountSet struct {
