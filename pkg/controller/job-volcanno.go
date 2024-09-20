@@ -32,7 +32,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/wait"
-	"k8s.io/utils/pointer"
+	"k8s.io/utils/ptr"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -212,6 +212,10 @@ func (r *VolcanoJobProvider) statusFromFailedPod(ctx context.Context,
 		if pod.Status.Phase != v1.PodFailed {
 			continue
 		}
+		if pod.Status.Message != "" {
+			reasons[pod.Status.Message]++
+			continue
+		}
 		for _, container := range pod.Status.ContainerStatuses {
 			if terminated := container.State.Terminated; terminated != nil {
 				if terminated.Reason != "" {
@@ -285,7 +289,10 @@ func (r *VolcanoJobProvider) CheckJob(ctx context.Context, job *paiv1beta1.Job) 
 		}
 		return "", &JobProviderStatus{Phase: paiv1beta1.JobPhaseUnknown}, nil
 	}
-	status := &JobProviderStatus{}
+	status := &JobProviderStatus{
+		// recover from job status
+		StartTimestamp: job.Status.State.StartTimestamp,
+	}
 	if err := r.statusFrom(ctx, status, volcanoJob); err != nil {
 		return string(volcanoJob.UID), nil, err
 	}
@@ -374,6 +381,9 @@ func (r *VolcanoJobProvider) toVolcannoJob(
 		tasks = append(tasks, task)
 	}
 	vjob.Spec.Tasks = tasks
+	if err := r.applyTTL(ctx, vjob, job); err != nil {
+		return fmt.Errorf("invalid ttl: %w", err)
+	}
 	// plugins
 	if err := r.applyPlugins(ctx, vjob, job); err != nil {
 		return fmt.Errorf("invalid plugins: %w", err)
@@ -761,8 +771,19 @@ func (r *VolcanoJobProvider) applyPrivileged(
 			if task.Template.Spec.Containers[i].SecurityContext == nil {
 				task.Template.Spec.Containers[i].SecurityContext = &v1.SecurityContext{}
 			}
-			task.Template.Spec.Containers[i].SecurityContext.Privileged = pointer.Bool(true)
+			task.Template.Spec.Containers[i].SecurityContext.Privileged = ptr.To(true)
 		}
+	}
+	return nil
+}
+
+func (r *VolcanoJobProvider) applyTTL(_ context.Context, vjob *batchv1alpha1.Job, job *paiv1beta1.Job) error {
+	if job.Spec.TTL == nil || job.Spec.TTL.Duration == 0 {
+		return nil
+	}
+	ttl := ptr.To(int64(job.Spec.TTL.Duration.Seconds()))
+	for i := range vjob.Spec.Tasks {
+		vjob.Spec.Tasks[i].Template.Spec.ActiveDeadlineSeconds = ttl
 	}
 	return nil
 }

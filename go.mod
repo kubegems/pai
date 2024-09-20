@@ -35,7 +35,7 @@ require (
 	k8s.io/apimachinery v0.28.1
 	k8s.io/client-go v12.0.0+incompatible
 	k8s.io/component-helpers v0.23.6
-	k8s.io/utils v0.0.0-20230406110748-d93618cff8a2
+	k8s.io/utils v0.0.0-20240902221715-702e33fdd3c3
 	kubegems.io/kubegems v1.24.1
 	kubegems.io/library v0.0.0-20240510074216-88ce247bf7f6
 	sigs.k8s.io/controller-runtime v0.13.1
