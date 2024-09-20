@@ -71,6 +71,7 @@ type JobRole struct {
 	Mounts               []StorageSetMount             `json:"mounts,omitempty"`
 	Env                  []corev1.EnvVar               `json:"env,omitempty"`
 	Ports                []JobSpecPort                 `json:"ports,omitempty"`
+	Lifecycle            *corev1.Lifecycle             `json:"lifecycle,omitempty"`
 	PodSpec              *corev1.PodSpec               `json:"podSpec,omitempty"` // remove validation
 }
 

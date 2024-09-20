@@ -378,6 +378,9 @@ func (r *VolcanoJobProvider) toVolcannoJob(
 		if err := r.applyPrivileged(ctx, &role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid privileged: %w", role.Name, err)
 		}
+		if err := r.applyLifecycle(ctx, &role, &task); err != nil {
+			return fmt.Errorf("job role [%s] invalid lifecycle: %w", role.Name, err)
+		}
 		tasks = append(tasks, task)
 	}
 	vjob.Spec.Tasks = tasks
@@ -772,6 +775,17 @@ func (r *VolcanoJobProvider) applyPrivileged(
 				task.Template.Spec.Containers[i].SecurityContext = &v1.SecurityContext{}
 			}
 			task.Template.Spec.Containers[i].SecurityContext.Privileged = ptr.To(true)
+		}
+	}
+	return nil
+}
+
+func (r *VolcanoJobProvider) applyLifecycle(
+	_ context.Context, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
+) error {
+	if role.Lifecycle != nil {
+		for i := range task.Template.Spec.Containers {
+			task.Template.Spec.Containers[i].Lifecycle = role.Lifecycle
 		}
 	}
 	return nil
