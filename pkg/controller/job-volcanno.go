@@ -778,7 +778,7 @@ func (r *VolcanoJobProvider) applyPrivileged(
 }
 
 func (r *VolcanoJobProvider) applyTTL(_ context.Context, vjob *batchv1alpha1.Job, job *paiv1beta1.Job) error {
-	if job.Spec.TTL == nil {
+	if job.Spec.TTL == nil || job.Spec.TTL.Duration == 0 {
 		return nil
 	}
 	ttl := ptr.To(int64(job.Spec.TTL.Duration.Seconds()))
