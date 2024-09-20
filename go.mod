@@ -34,7 +34,7 @@ require (
 	k8s.io/apimachinery v0.28.1
 	k8s.io/client-go v12.0.0+incompatible
 	k8s.io/component-helpers v0.23.6
-	k8s.io/utils v0.0.0-20230406110748-d93618cff8a2
+	k8s.io/utils v0.0.0-20240902221715-702e33fdd3c3
 	kubegems.io/kubegems v1.24.1
 	kubegems.io/library v0.0.0-20240510074216-88ce247bf7f6
 	sigs.k8s.io/controller-runtime v0.13.1
@@ -233,4 +233,5 @@ replace (
 	k8s.io/api => k8s.io/api v0.25.0
 	k8s.io/apimachinery => k8s.io/apimachinery v0.25.0
 	k8s.io/client-go => k8s.io/client-go v0.25.0
+	maze.io/x/duration v0.0.0-20160924141736-faac084b6075 => github.com/wangyumu/duration v0.0.0-20220823032928-7de17be84cab
 )

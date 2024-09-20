@@ -154,7 +154,6 @@ const (
 	JobPhaseRunning   JobPhase = "Running"
 	JobPhaseFailed    JobPhase = "Failed"
 	JobPhaseCompleted JobPhase = "Completed"
-	JonPhaseOverdue   JobPhase = "Overdue" // job is not finished in ttl.
 	JobPhaseUnknown   JobPhase = "Unknown"
 )
 

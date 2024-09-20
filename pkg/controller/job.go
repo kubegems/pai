@@ -79,9 +79,7 @@ type JobReconciler struct {
 func (r *JobReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Job{}).
-		Watches(&source.Kind{Type: &corev1.Pod{}}, r.StartedEventHandler()).
 		Owns(&batchv1alpha1.Job{}, builder.WithPredicates(r.volcanoJobChanges())).
-
 		// we enqueue the volcano job name/namespace when the podgroup phase changes
 		// it is just ok when pai job name is same as volcano job name
 		Watches(&source.Kind{Type: &schedulingv1beta1.PodGroup{}},
@@ -99,7 +97,6 @@ func isFinalPhase(phase paiv1beta1.JobPhase) bool {
 	return phase == paiv1beta1.JobPhaseCompleted ||
 		phase == paiv1beta1.JobPhaseFailed ||
 		phase == paiv1beta1.JobPhasePaused ||
-		phase == paiv1beta1.JonPhaseOverdue ||
 		phase == paiv1beta1.JobPhaseUnknown
 }
 
@@ -152,10 +149,6 @@ func (r *JobReconciler) Sync(ctx context.Context, job *paiv1beta1.Job) error {
 			return nil
 		}
 		return r.finished(ctx, job, jobstatus)
-	}
-	// job is running
-	if err := r.checkTTL(ctx, job, jobstatus); err != nil {
-		return err
 	}
 	// update status
 	if err := r.jobStatus(ctx, job, jobstatus); err != nil {
