@@ -143,7 +143,7 @@ func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.
 	adminAK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
 	adminSK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
 	bucketName := ss.Name
-	cli, err := NewAdminClient(adminAK, adminSK, StorageSetInnerEndpoint(tenantname))
+	cli, err := NewAdminClient(adminAK, adminSK, StorageSetInnerEndpoint(tenantname), GlobalTransport)
 	if err != nil {
 		return err
 	}
@@ -494,9 +494,20 @@ func createS3User(ctx context.Context, cli *madmin.AdminClient, bucket string, r
 	return ak, sk, nil
 }
 
+var GlobalTransport = &http.Transport{
+	DialContext: (&net.Dialer{
+		Timeout:   10 * time.Second,
+		KeepAlive: 15 * time.Second,
+	}).DialContext,
+	MaxIdleConnsPerHost:   256,
+	IdleConnTimeout:       90 * time.Second,
+	TLSHandshakeTimeout:   10 * time.Second,
+	ExpectContinueTimeout: 10 * time.Second,
+	DisableCompression:    true,
+}
 var NewAdminClient = NewAdminFactory()
 
-func NewAdminFactory() func(ak, sk, endpoint string) (*madmin.AdminClient, error) {
+func NewAdminFactory() func(ak, sk, endpoint string, transport http.RoundTripper) (*madmin.AdminClient, error) {
 	getHash := func(a, b, c string) uint32 {
 		confHash := fnv.New32a()
 		confHash.Write([]byte(a + b + c))
@@ -505,7 +516,7 @@ func NewAdminFactory() func(ak, sk, endpoint string) (*madmin.AdminClient, error
 	}
 	clientCache := make(map[uint32]*madmin.AdminClient)
 	mutex := &sync.Mutex{}
-	return func(ak, sk, endpoint string) (*madmin.AdminClient, error) {
+	return func(ak, sk, endpoint string, transport http.RoundTripper) (*madmin.AdminClient, error) {
 		target, err := url.Parse(endpoint)
 		if err != nil {
 			return nil, err
@@ -523,22 +534,8 @@ func NewAdminFactory() func(ak, sk, endpoint string) (*madmin.AdminClient, error
 			if err != nil {
 				return nil, fmt.Errorf("unable to create admin client: %v", err)
 			}
-			transport := &http.Transport{
-				DialContext: (&net.Dialer{
-					Timeout:   10 * time.Second,
-					KeepAlive: 15 * time.Second,
-				}).DialContext,
-				MaxIdleConnsPerHost:   256,
-				IdleConnTimeout:       90 * time.Second,
-				TLSHandshakeTimeout:   10 * time.Second,
-				ExpectContinueTimeout: 10 * time.Second,
-				// Set this value so that the underlying transport round-tripper
-				// doesn't try to auto decode the body of objects with
-				// content-encoding set to `gzip`.
-				//
-				// Refer:
-				//    https://golang.org/src/net/http/transport.go?h=roundTrip#L1843
-				DisableCompression: true,
+			if transport == nil {
+				transport = GlobalTransport
 			}
 			newapi.SetCustomTransport(transport)
 			newapi.SetAppInfo("pai", "0.0.1")

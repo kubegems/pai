@@ -25,7 +25,7 @@ var (
 )
 
 func TestListStorageSetUsage(t *testing.T) {
-	adminCli, err := controller.NewAdminClient(ak, sk, endpoint)
+	adminCli, err := controller.NewAdminClient(ak, sk, endpoint, controller.GlobalTransport)
 	if err != nil {
 		return
 	}
