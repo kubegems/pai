@@ -153,7 +153,7 @@ type cacheUsageInfos struct {
 }
 
 func getUsageFactory() func(ctx context.Context,
-	cli client.Client, region, tenant, name, ns string,
+	cli client.Client, transport http.RoundTripper, region, tenant, name, ns string,
 ) (map[string]UsageInfo, error) {
 	cache := make(map[uint32]*cacheUsageInfos)
 	mutex := &sync.Mutex{}
@@ -162,7 +162,7 @@ func getUsageFactory() func(ctx context.Context,
 		confHash.Write([]byte(r + t))
 		return confHash.Sum32()
 	}
-	return func(ctx context.Context, cli client.Client, region, tenant, name, ns string) (map[string]UsageInfo, error) {
+	return func(ctx context.Context, cli client.Client, transport http.RoundTripper, region, tenant, name, ns string) (map[string]UsageInfo, error) {
 		hash := fnHash(region, tenant)
 		mutex.Lock()
 		defer mutex.Unlock()
@@ -180,7 +180,7 @@ func getUsageFactory() func(ctx context.Context,
 		}
 		adminAK := tenantObj.Status.State.Staus[controller.StorageSetStatusKeyS3AccessKey]
 		adminSK := tenantObj.Status.State.Staus[controller.StorageSetStatusKeyS3SecretKey]
-		adminCli, err := controller.NewAdminClient(adminAK, adminSK, controller.StorageSetInnerEndpoint(tenant))
+		adminCli, err := controller.NewAdminClient(adminAK, adminSK, controller.StorageSetInnerEndpoint(tenant), transport)
 		if err != nil {
 			return nil, err
 		}
@@ -213,7 +213,11 @@ func (m *CoreService) ListStorageSetUsage(ctx context.Context, ss *StorageSet) (
 	if err != nil {
 		return
 	}
-	usg, err := getCacheUsageFactory(ctx, cli, ss.Region, ss.Tenant, ss.ObjectName(), m.options.Namespace)
+	transport, err := m.c.Transport(ss.Region)
+	if err != nil {
+		return
+	}
+	usg, err := getCacheUsageFactory(ctx, cli, transport, ss.Region, ss.Tenant, ss.ObjectName(), m.options.Namespace)
 	if err != nil {
 		return
 	}

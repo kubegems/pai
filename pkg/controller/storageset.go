@@ -97,6 +97,7 @@ func (r *StorageSetReconciler) Sync(ctx context.Context, storageSet *paiv1beta1.
 		if err := r.applyS3Info(ctx, storageSet); err != nil {
 			return err
 		}
+
 	case paiv1beta1.StorageProviderKindGit:
 	default:
 		return fmt.Errorf("unknown storage provider kind %s", storageSet.Spec.Kind)

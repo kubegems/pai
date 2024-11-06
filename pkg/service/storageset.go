@@ -190,6 +190,10 @@ func (m *CoreService) ListStorageSet(
 	if err != nil {
 		return nil, err
 	}
+	transport, err := m.c.Transport(region)
+	if err != nil {
+		return nil, err
+	}
 	if kind == "" {
 		return nil, fmt.Errorf("storageSet kind is required")
 	}
@@ -225,7 +229,7 @@ func (m *CoreService) ListStorageSet(
 	}
 	var statistics map[string]UsageInfo
 	if options.WithStatistics {
-		tenantStatistics, err := getCacheUsageFactory(ctx, cli, region, options.Tenant, "", m.options.Namespace)
+		tenantStatistics, err := getCacheUsageFactory(ctx, cli, transport, region, options.Tenant, "", m.options.Namespace)
 		if err != nil {
 			// ignore statistics error
 			logr.FromContextOrDiscard(ctx).Error(err, "tenant statistics")
