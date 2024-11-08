@@ -68,7 +68,7 @@ func (c *CephFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.S
 	adminAK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
 	adminSK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
 	bucketName := ss.Name
-	cli, err := NewAdminClient(adminAK, adminSK, internalS3Address, GlobalTransport)
+	cli, err := NewAdminClient(adminAK, adminSK, internalS3Address, nil)
 	if err != nil {
 		return err
 	}

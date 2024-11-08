@@ -238,7 +238,11 @@ type StorageSetObject struct {
 func (m *CoreService) ListStorageSetObjects(
 	ctx context.Context, ss *StorageSet, prefix string,
 ) (sos []StorageSetObject, e error) {
-	s3Cli, bucketName, err := m.generateS3Client(ctx, ss)
+	transport, err := m.c.Transport(ss.Region)
+	if err != nil {
+		return
+	}
+	s3Cli, bucketName, err := m.generateS3Client(ctx, ss, transport)
 	if err != nil {
 		return
 	}
@@ -261,7 +265,11 @@ const PreviewStorageSetObjectMaxSize = 1024 * 1024 * 10 // 10MB
 func (m *CoreService) PreviewStorageSetObject(
 	ctx context.Context, ss *StorageSet, object string,
 ) (io.ReadCloser, error) {
-	s3Cli, bucketName, err := m.generateS3Client(ctx, ss)
+	transport, err := m.c.Transport(ss.Region)
+	if err != nil {
+		return nil, err
+	}
+	s3Cli, bucketName, err := m.generateS3Client(ctx, ss, transport)
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +285,11 @@ func (m *CoreService) PreviewStorageSetObject(
 func (m *CoreService) DownloadStorageSetObject(
 	ctx context.Context, ss *StorageSet, object string, w http.ResponseWriter,
 ) error {
-	s3Cli, bucketName, err := m.generateS3Client(ctx, ss)
+	transport, err := m.c.Transport(ss.Region)
+	if err != nil {
+		return err
+	}
+	s3Cli, bucketName, err := m.generateS3Client(ctx, ss, transport)
 	if err != nil {
 		return err
 	}
@@ -380,7 +392,11 @@ func listBucketObjects(cli *minio.Client, listOpts listObjectsOpts) ([]*bucketOb
 
 // 上传对象到数据集
 func (m *CoreService) UploadStorageSetObject(ctx context.Context, ss *StorageSet, req *http.Request) error {
-	s3Cli, bucketName, err := m.generateS3Client(ctx, ss)
+	transport, err := m.c.Transport(ss.Region)
+	if err != nil {
+		return err
+	}
+	s3Cli, bucketName, err := m.generateS3Client(ctx, ss, transport)
 	if err != nil {
 		return err
 	}
@@ -422,6 +438,12 @@ type DeleteStorageSetObjects struct {
 func (m *CoreService) DeleteStorageSetObject(ctx context.Context,
 	ss *StorageSet, objects []DeleteStorageSetObjects,
 ) error {
+
+	transport, err := m.c.Transport(ss.Region)
+	if err != nil {
+		return err
+	}
+
 	bucketName, ak, sk, endpoint, err := m.getS3Credentials(ctx, ss)
 	if err != nil {
 		return err
@@ -436,7 +458,7 @@ func (m *CoreService) DeleteStorageSetObject(ctx context.Context,
 			AppName:    "pai",
 			AppVersion: "v0.0.1",
 			Insecure:   false,
-			Transport:  getHTTPTransport(),
+			Transport:  transport.(*http.Transport),
 		}
 		client, err := mc.S3New(s3Config)
 		if err != nil {
@@ -495,12 +517,12 @@ func deleteMultiObjects(ctx context.Context, client *mc.S3Client, path string, r
 	return nil
 }
 
-func (m *CoreService) generateS3Client(ctx context.Context, ss *StorageSet) (*minio.Client, string, error) {
+func (m *CoreService) generateS3Client(ctx context.Context, ss *StorageSet, transport http.RoundTripper) (*minio.Client, string, error) {
 	bucket, ak, sk, endpoint, err := m.getS3Credentials(ctx, ss)
 	if err != nil {
 		return nil, "", err
 	}
-	s3Cli, err := newS3Client(ak, sk, endpoint)
+	s3Cli, err := newS3Client(ak, sk, endpoint, transport)
 	if err != nil {
 		return nil, "", err
 	}
@@ -527,10 +549,10 @@ func getClientHash(a, b, c string) uint32 {
 	return confSum
 }
 
-func newS3Factory() func(ak, sk, endpoint string) (*minio.Client, error) {
+func newS3Factory() func(ak, sk, endpoint string, transport http.RoundTripper) (*minio.Client, error) {
 	clientCache := make(map[uint32]*minio.Client)
 	mutex := &sync.Mutex{}
-	return func(ak, sk, endpoint string) (*minio.Client, error) {
+	return func(ak, sk, endpoint string, transport http.RoundTripper) (*minio.Client, error) {
 		target, err := url.Parse(endpoint)
 		if err != nil {
 			return nil, err
@@ -540,10 +562,13 @@ func newS3Factory() func(ak, sk, endpoint string) (*minio.Client, error) {
 		defer mutex.Unlock()
 		api, found := clientCache[hash]
 		if !found {
+			if transport == nil {
+				transport = getHTTPTransport()
+			}
 			newapi, err := minio.New(target.Host, &minio.Options{
 				Creds:     credentials.NewStaticV4(ak, sk, ""),
 				Secure:    target.Scheme == "https",
-				Transport: getHTTPTransport(),
+				Transport: transport,
 			})
 			if err != nil {
 				return nil, err
