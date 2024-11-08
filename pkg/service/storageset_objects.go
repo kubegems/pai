@@ -238,7 +238,11 @@ type StorageSetObject struct {
 func (m *CoreService) ListStorageSetObjects(
 	ctx context.Context, ss *StorageSet, prefix string,
 ) (sos []StorageSetObject, e error) {
-	s3Cli, bucketName, err := m.generateS3Client(ctx, ss)
+	transport, err := m.c.Transport(ss.Region)
+	if err != nil {
+		return
+	}
+	s3Cli, bucketName, err := m.generateS3Client(ctx, ss, transport)
 	if err != nil {
 		return
 	}
@@ -259,7 +263,11 @@ func (m *CoreService) ListStorageSetObjects(
 func (m *CoreService) PreviewStorageSetObject(
 	ctx context.Context, ss *StorageSet, object string, offset []string,
 ) (io.ReadCloser, error) {
-	s3Cli, bucketName, err := m.generateS3Client(ctx, ss)
+	transport, err := m.c.Transport(ss.Region)
+	if err != nil {
+		return nil, err
+	}
+	s3Cli, bucketName, err := m.generateS3Client(ctx, ss, transport)
 	if err != nil {
 		return nil, err
 	}
@@ -298,6 +306,10 @@ func (m *CoreService) MoveStorageSetObject(
 	if err != nil {
 		return err
 	}
+	transport, err := m.c.Transport(ss.Region)
+	if err != nil {
+		return err
+	}
 	tenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: ss.Tenant, Namespace: m.options.Namespace}}
 	if err := cli.Get(ctx, client.ObjectKeyFromObject(tenant), tenant); err != nil {
 		return err
@@ -306,7 +318,7 @@ func (m *CoreService) MoveStorageSetObject(
 	adminSK := tenant.Status.State.Staus[controller.StorageSetStatusKeyS3SecretKey]
 	innerEndpoint := tenant.Status.State.Staus[controller.StorageSetStatusKeyS3InnerEndpoint]
 
-	s3Cli, err := newS3Client(adminAK, adminSK, innerEndpoint)
+	s3Cli, err := newS3Client(adminAK, adminSK, innerEndpoint, transport)
 	if err != nil {
 		return err
 	}
@@ -329,7 +341,11 @@ func (m *CoreService) MoveStorageSetObject(
 func (m *CoreService) DownloadStorageSetObject(
 	ctx context.Context, ss *StorageSet, object string, w http.ResponseWriter,
 ) error {
-	s3Cli, bucketName, err := m.generateS3Client(ctx, ss)
+	transport, err := m.c.Transport(ss.Region)
+	if err != nil {
+		return err
+	}
+	s3Cli, bucketName, err := m.generateS3Client(ctx, ss, transport)
 	if err != nil {
 		return err
 	}
@@ -432,7 +448,11 @@ func listBucketObjects(cli *minio.Client, listOpts listObjectsOpts) ([]*bucketOb
 
 // 上传对象到数据集
 func (m *CoreService) UploadStorageSetObject(ctx context.Context, ss *StorageSet, req *http.Request) error {
-	s3Cli, bucketName, err := m.generateS3Client(ctx, ss)
+	transport, err := m.c.Transport(ss.Region)
+	if err != nil {
+		return err
+	}
+	s3Cli, bucketName, err := m.generateS3Client(ctx, ss, transport)
 	if err != nil {
 		return err
 	}
@@ -474,39 +494,39 @@ type DeleteStorageSetObjects struct {
 func (m *CoreService) DeleteStorageSetObject(ctx context.Context,
 	ss *StorageSet, objects []DeleteStorageSetObjects,
 ) error {
-	s3, bucketName, err := m.generateS3Client(ctx, ss)
+
+	transport, err := m.c.Transport(ss.Region)
+	if err != nil {
+		return err
+	}
+
+	bucketName, ak, sk, endpoint, err := m.getS3Credentials(ctx, ss)
 	if err != nil {
 		return err
 	}
 	for i := 0; i < len(objects); i++ {
 		del := objects[i]
-		objectCh := make(chan minio.ObjectInfo)
-		go func() {
-			defer close(objectCh)
-			if strings.HasSuffix(del.Path, "/") {
-				for lsObj := range s3.ListObjects(ctx, bucketName, minio.ListObjectsOptions{
-					Prefix:    del.Path,
-					Recursive: del.Recursive,
-					MaxKeys:   -1,
-				}) {
-					objectCh <- lsObj
-				}
-			}
-			for lsObj := range s3.ListObjects(ctx, bucketName, minio.ListObjectsOptions{
-				Prefix:    del.Path,
-				Recursive: !del.Recursive,
-				MaxKeys:   -1,
-			}) {
-				objectCh <- lsObj
-			}
-
-		}()
-		for del := range s3.RemoveObjects(ctx, bucketName, objectCh, minio.RemoveObjectsOptions{}) {
-			if del.Err != nil {
-				return del.Err
-			}
+		s3Config := &mc.Config{
+			AccessKey:  ak,
+			SecretKey:  sk,
+			Signature:  "S3v4",
+			HostURL:    getObjectUrl(endpoint, bucketName, del.Path),
+			AppName:    "pai",
+			AppVersion: "v0.0.1",
+			Insecure:   false,
+			Transport:  transport.(*http.Transport),
 		}
-
+		client, err := mc.S3New(s3Config)
+		if err != nil {
+			return err.Cause
+		}
+		s3Client, ok := client.(*mc.S3Client)
+		if !ok {
+			return fmt.Errorf("the provided url doesn't point to a S3 server")
+		}
+		if err := deleteMultiObjects(ctx, s3Client, del.Path, del.Recursive); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -553,12 +573,12 @@ func deleteMultiObjects(ctx context.Context, client *mc.S3Client, path string, r
 	return nil
 }
 
-func (m *CoreService) generateS3Client(ctx context.Context, ss *StorageSet) (*minio.Client, string, error) {
+func (m *CoreService) generateS3Client(ctx context.Context, ss *StorageSet, transport http.RoundTripper) (*minio.Client, string, error) {
 	bucket, ak, sk, endpoint, err := m.getS3Credentials(ctx, ss)
 	if err != nil {
 		return nil, "", err
 	}
-	s3Cli, err := newS3Client(ak, sk, endpoint)
+	s3Cli, err := newS3Client(ak, sk, endpoint, transport)
 	if err != nil {
 		return nil, "", err
 	}
@@ -585,10 +605,10 @@ func getClientHash(a, b, c string) uint32 {
 	return confSum
 }
 
-func newS3Factory() func(ak, sk, endpoint string) (*minio.Client, error) {
+func newS3Factory() func(ak, sk, endpoint string, transport http.RoundTripper) (*minio.Client, error) {
 	clientCache := make(map[uint32]*minio.Client)
 	mutex := &sync.Mutex{}
-	return func(ak, sk, endpoint string) (*minio.Client, error) {
+	return func(ak, sk, endpoint string, transport http.RoundTripper) (*minio.Client, error) {
 		target, err := url.Parse(endpoint)
 		if err != nil {
 			return nil, err
@@ -598,10 +618,13 @@ func newS3Factory() func(ak, sk, endpoint string) (*minio.Client, error) {
 		defer mutex.Unlock()
 		api, found := clientCache[hash]
 		if !found {
+			if transport == nil {
+				transport = getHTTPTransport()
+			}
 			newapi, err := minio.New(target.Host, &minio.Options{
 				Creds:     credentials.NewStaticV4(ak, sk, ""),
 				Secure:    target.Scheme == "https",
-				Transport: getHTTPTransport(),
+				Transport: transport,
 			})
 			if err != nil {
 				return nil, err

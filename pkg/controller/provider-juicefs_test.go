@@ -71,7 +71,7 @@ func Test_setKeyIfEmpty(t *testing.T) {
 }
 
 func TestGetAccountInfo(t *testing.T) {
-	cli, err := NewAdminClient("minioadmin", "minioadmin", "http://127.0.0.1:9000", GlobalTransport)
+	cli, err := NewAdminClient("minioadmin", "minioadmin", "http://127.0.0.1:9000", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestGetAccountInfo(t *testing.T) {
 }
 
 func TestCreatePolicy(t *testing.T) {
-	cli, err := NewAdminClient("minioadmin", "minioadmin", "http://127.0.0.1:9000", GlobalTransport)
+	cli, err := NewAdminClient("minioadmin", "minioadmin", "http://127.0.0.1:9000", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

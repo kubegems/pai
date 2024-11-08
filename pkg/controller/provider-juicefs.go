@@ -143,7 +143,7 @@ func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.
 	adminAK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
 	adminSK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
 	bucketName := ss.Name
-	cli, err := NewAdminClient(adminAK, adminSK, StorageSetInnerEndpoint(tenantname), GlobalTransport)
+	cli, err := NewAdminClient(adminAK, adminSK, StorageSetInnerEndpoint(tenantname), nil)
 	if err != nil {
 		return err
 	}
@@ -494,7 +494,7 @@ func createS3User(ctx context.Context, cli *madmin.AdminClient, bucket string, r
 	return ak, sk, nil
 }
 
-var GlobalTransport = &http.Transport{
+var globalTransport = &http.Transport{
 	DialContext: (&net.Dialer{
 		Timeout:   10 * time.Second,
 		KeepAlive: 15 * time.Second,
@@ -535,7 +535,7 @@ func NewAdminFactory() func(ak, sk, endpoint string, transport http.RoundTripper
 				return nil, fmt.Errorf("unable to create admin client: %v", err)
 			}
 			if transport == nil {
-				transport = GlobalTransport
+				transport = globalTransport
 			}
 			newapi.SetCustomTransport(transport)
 			newapi.SetAppInfo("pai", "0.0.1")

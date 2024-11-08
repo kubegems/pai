@@ -25,7 +25,7 @@ var (
 )
 
 func TestListStorageSetUsage(t *testing.T) {
-	adminCli, err := controller.NewAdminClient(ak, sk, endpoint, controller.GlobalTransport)
+	adminCli, err := controller.NewAdminClient(ak, sk, endpoint, nil)
 	if err != nil {
 		return
 	}
@@ -48,7 +48,7 @@ func TestListStorageSetUsage(t *testing.T) {
 }
 
 func TestListStorageSetObjects(t *testing.T) {
-	s3Cli, err := newS3Client(ak, sk, endpoint)
+	s3Cli, err := newS3Client(ak, sk, endpoint, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestListStorageSetObjects(t *testing.T) {
 }
 
 func TestPreviewStorageSetObject(t *testing.T) {
-	s3Cli, err := newS3Client(ak, sk, endpoint)
+	s3Cli, err := newS3Client(ak, sk, endpoint, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestPreviewStorageSetObject(t *testing.T) {
 }
 
 func TestUploadStorageSetObject(t *testing.T) {
-	s3Cli, err := newS3Client(ak, sk, endpoint)
+	s3Cli, err := newS3Client(ak, sk, endpoint, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
