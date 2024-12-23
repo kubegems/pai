@@ -351,11 +351,9 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		if err != nil {
 			return err
 		}
-		// TODO - 暂时不支持virtual host style方式，后续完善
+		destEndpoint, destBucket := parseVirtualHostStyleToPathStyle(tryKeys(downloader.Config, "endpoint"), tryKeys(downloader.Config, "bucket"))
 		destAccessKey := tryKeys(downloader.Config, "accessKey")
 		destSecretKey := tryKeys(downloader.Config, "secretKey")
-		destEndpoint := tryKeys(downloader.Config, "endpoint")
-		destBucket := tryKeys(downloader.Config, "bucket")
 		overwrite := tryKeys(downloader.Config, "overwrite")
 		destAlias, err := generateCopyObjectAlias(destAccessKey, destSecretKey, destEndpoint)
 		if err != nil {
@@ -552,4 +550,17 @@ func completeMohaContainer(c *corev1.Container, haimage string, config map[strin
 	c.Image = tryKeysDef(haimage, config, "image", "docker")
 	c.Args = []string{gitu.String()}
 	return nil
+}
+
+func parseVirtualHostStyleToPathStyle(endpoint, bucket string) (string, string) {
+	parsedURL, err := url.Parse(endpoint)
+	if err != nil {
+		return endpoint, bucket
+	}
+	hostParts := strings.Split(parsedURL.Host, ".")
+	if len(hostParts) > 2 && hostParts[0] == bucket {
+		// host style,need parse to path style
+		return fmt.Sprintf("%s://%s", parsedURL.Scheme, strings.Join(hostParts[1:], ".")), bucket
+	}
+	return endpoint, bucket
 }
