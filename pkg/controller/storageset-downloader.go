@@ -553,6 +553,9 @@ func completeMohaContainer(c *corev1.Container, haimage string, config map[strin
 }
 
 func parseVirtualHostStyleToPathStyle(endpoint, bucket string) (string, string) {
+	if !strings.HasPrefix(endpoint, "http") {
+		endpoint = "http://" + endpoint
+	}
 	parsedURL, err := url.Parse(endpoint)
 	if err != nil {
 		return endpoint, bucket
