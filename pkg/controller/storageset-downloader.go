@@ -314,6 +314,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		}
 		c.Args = []string{tryKeysDef("pull", downloader.Config, "action"), modelxurl, "."}
 	case paiv1beta1.StorageDownloaderKindPythonEnv: // init workspace python env job
+		c.Image = tryKeysDef(r.images.PythonEnv, downloader.Config, "image")
 		var reqCmd string
 		reqs := tryKeys(downloader.Config, "requir", "requires") // tensorflow==2.3.1;fastapi==0.63.0
 		for _, i := range strings.Split(reqs, ";") {
@@ -343,6 +344,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		command := fmt.Sprintf("/conda.sh %s %s %s requirements.txt", workDir, pythonVersion, pipServer)
 		c.Args = []string{command}
 	case paiv1beta1.StorageDownloaderKindCopyData: // copy data job
+		c.Image = tryKeysDef(r.images.CopyData, downloader.Config, "image")
 		srcAccessKey := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyReadWriteAccessKey)
 		srcSecretKey := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyReadWriteSecretKey)
 		srcEndpoint := tryKeys(storageSet.Status.State.Status, StorageSetStatusKeyS3Endpoint)
@@ -371,6 +373,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		c.Args = []string{command}
 
 	case paiv1beta1.StorageDownloaderKindModelPub: // model publish job
+		c.Image = tryKeysDef(r.images.Git, downloader.Config, "image", "docker")
 		c.Command = []string{"tail", "-f", "/dev/null"}
 
 	case paiv1beta1.StorageDownloaderKindWarmUp: // warm up data
