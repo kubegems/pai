@@ -72,6 +72,8 @@ type ImagesOptions struct {
 	Git                     string `json:"git,omitempty"`
 	DistributionInitializer string `json:"distributionInitializer,omitempty"`
 	Ternsorboard            string `json:"tensorboard,omitempty"`
+	PythonEnv               string `json:"pythonEnv,omitempty"`
+	CopyData                string `json:"copydata,omitempty"`
 }
 
 type IngressOptions struct {
@@ -94,6 +96,8 @@ func NewDefaultOptions() *Options {
 			Git:                     "registry.cn-beijing.aliyuncs.com/kubegems/git-downloader:latest",
 			DistributionInitializer: "registry.cn-beijing.aliyuncs.com/kubegems/distribution-initializer:latest",
 			Ternsorboard:            "registry.cn-beijing.aliyuncs.com/kubegems/tensorboard:2.16.2",
+			PythonEnv:               "registry.cn-beijing.aliyuncs.com/kubegems/anaconda3:v0.0.3",
+			CopyData:                "registry.cn-beijing.aliyuncs.com/kubegems/mc:v0.0.1",
 		},
 		WebhookAddr:       ":8443",
 		RequestPercentage: 80,
