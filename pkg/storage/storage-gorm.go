@@ -57,9 +57,11 @@ func NewGormStorage(ctx context.Context, options *Options) (*GormStorage, error)
 	if err := createDatabaseIfNotExists(ctx, options); err != nil {
 		return nil, fmt.Errorf("failed to create database: %w", err)
 	}
-	log.Info("schema migration", "database", options.Database)
-	if err := migrations.RunMigrations(ctx, dburl); err != nil {
-		return nil, fmt.Errorf("failed to run migrations: %w", err)
+	if !options.SkipMigration {
+		log.Info("schema migration", "database", options.Database)
+		if err := migrations.RunMigrations(ctx, dburl); err != nil {
+			return nil, fmt.Errorf("failed to run migrations: %w", err)
+		}
 	}
 	var driver gorm.Dialector
 	switch options.Driver {
