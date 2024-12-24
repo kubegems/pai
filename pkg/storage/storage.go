@@ -223,6 +223,8 @@ type Options struct {
 	Password string            `json:"password" description:"database password"`
 	Database string            `json:"database" description:"database to use"`
 	Params   map[string]string `json:"params" description:"additional database connection parameters"`
+
+	SkipMigration bool `json:"skipMigration" description:"skip database migration"`
 }
 
 // ConnectionString returns the connection string for the database without the driver schema.
