@@ -432,18 +432,25 @@ func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet, act
 	}
 
 	if len(ss.Downloaders) == 0 && ss.Kind != StorageSetKindCodeset {
-		ss.Downloaders = []Downloader{
-			{
-				StorageDownloaderState: paiv1beta1.StorageDownloaderState{
-					StorageDownloader: paiv1beta1.StorageDownloader{
-						Name: "default",
-						Kind: paiv1beta1.StorageDownloaderKindDefault,
-						Config: paiv1beta1.StorageDownloaderConfig{
-							"script": "echo 'DO NOT DELETEME' > DONT_DELETE_ME.txt",
+		switch ss.Kind {
+		case StorageSetKindDataset:
+			if err := applyInitDataset(ss, action); err != nil {
+				return err
+			}
+		default:
+			ss.Downloaders = []Downloader{
+				{
+					StorageDownloaderState: paiv1beta1.StorageDownloaderState{
+						StorageDownloader: paiv1beta1.StorageDownloader{
+							Name: "default",
+							Kind: paiv1beta1.StorageDownloaderKindDefault,
+							Config: paiv1beta1.StorageDownloaderConfig{
+								"script": "echo 'DO NOT DELETEME' > DONT_DELETE_ME.txt",
+							},
 						},
 					},
 				},
-			},
+			}
 		}
 	}
 	storageset := &paiv1beta1.StorageSet{
@@ -487,4 +494,69 @@ func removePaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) er
 
 func GenerateStorageSetName(kind, tenant, name string) string {
 	return EncodeToK8sName(fmt.Sprintf("%s-%s-%s", kind, tenant, name))
+}
+
+func applyInitDataset(ss *StorageSet, action string) error {
+	if action != http.MethodPost {
+		return nil
+	}
+	datasetconfigjson := ""
+	if ss.Annotations != nil {
+		datasetconfigjson = ss.Annotations[pai.AnnotationDatasetInfo]
+	}
+	if datasetconfigjson == "" {
+		typecolumnsmap := map[pai.DatasetType]any{
+			pai.DatasetTypeText: map[string]any{
+				"prompt": "text",
+			},
+			pai.DatasetTypePrompt: map[string]any{
+				"prompt": "instruction",
+			},
+			pai.DatasetTypePromptMultiResponse: map[string]any{
+				"prompt":   "instruction",
+				"system":   "system",
+				"messages": "conversations",
+			},
+			pai.DatasetTypePromptResponse: map[string]any{
+				"prompt":   "instruction",
+				"response": "output",
+			},
+		}
+		if ss.Labels == nil {
+			ss.Labels = map[string]string{}
+		}
+		columndata := typecolumnsmap[pai.DatasetType(ss.Labels[pai.LabelDatasetType])]
+		if columndata == nil {
+			columndata = map[string]any{}
+		}
+		datasetconfigjson = jsonstr(map[string]any{
+			"default": map[string]any{
+				"file_name": "data",
+				"columns":   columndata,
+			},
+		})
+	}
+
+	const initDatasetScript = `
+#!/bin/bash
+set -e
+
+echo '%s' > dataset_info.json
+mkdir -p data
+`
+	script := fmt.Sprintf(initDatasetScript, datasetconfigjson)
+	ss.Downloaders = []Downloader{
+		{
+			StorageDownloaderState: paiv1beta1.StorageDownloaderState{
+				StorageDownloader: paiv1beta1.StorageDownloader{
+					Name: "default",
+					Kind: paiv1beta1.StorageDownloaderKindDefault,
+					Config: paiv1beta1.StorageDownloaderConfig{
+						"script": script,
+					},
+				},
+			},
+		},
+	}
+	return nil
 }

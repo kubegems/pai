@@ -53,6 +53,12 @@ const (
 	LabelMountSource        = "pai.kubegems.io/mount-source"
 	LabelEnabled            = "pai.kubegems.io/enabled"
 
+	// see [DatasetType]
+	LabelDatasetType = "pai.kubegems.io/dataset-type"
+
+	// AnnotationDatasetInfo is used to store dataset-info.json
+	AnnotationDatasetInfo = "pai.kubegems.io/dataset-info-json"
+
 	// 设计了四个节点角色，分别是compute, storage, manager, app, 方便为后续更细粒度的资源调度做准备
 	// 1. compute节点角色，用于运行计算任务，如训练任务，推理任务等
 	// 2. storage节点角色，用于存储数据，如数据集，模型集等
@@ -99,6 +105,18 @@ const (
 
 	LabelJobTemplateName        = "pai.kubegems.io/job-template-name"
 	AnnotationJobTemplateValues = "pai.kubegems.io/job-template-values"
+)
+
+type DatasetType string
+
+const (
+	DatasetTypeText                   DatasetType = "text"                      // 纯文本
+	DatasetTypePrompt                 DatasetType = "prompt"                    // Prompt
+	DatasetTypePromptResponse         DatasetType = "prompt_response"           // Prompt + Response
+	DatasetTypeUserAssistant          DatasetType = "user_assistant"            // User Assistant
+	DatasetTypePromptMultiResponse    DatasetType = "prompt_multi_response"     // Prompt + Multi Response
+	DatasetTypePromptChoiceRejected   DatasetType = "prompt_choice_rejected"    // Prompt + Choice + Rejected
+	DatasetTypePromptChoiceOrRejected DatasetType = "prompt_choice_or_rejected" // Prompt + Choice/Rejected
 )
 
 func MergeLabelsAnnotations(obj client.Object, labels, annotations map[string]string) {
