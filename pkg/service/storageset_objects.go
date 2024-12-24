@@ -59,6 +59,9 @@ func (m *CoreService) GetDataManager(ctx context.Context, ss *StorageSet, action
 	if _, ok := originOptions["writeback"]; ok {
 		action.WrietCache = true
 	}
+	if target, ok := originOptions["warmup"]; ok && target != "" {
+		action.Warmup = true
+	}
 	return nil
 }
 
@@ -67,6 +70,7 @@ type DataManagerAction struct {
 	CacheSize uint64 `json:"cacheSize,omitempty"` // MiB
 	// PreFetch   uint64 `json:"preFetch,omitempty"`   //1
 	WrietCache bool `json:"writeCache,omitempty"` //--writeback
+	Warmup     bool `json:"warmup,omitempty"`     //是否启用数据预热,前提是必须要开启数据缓存
 }
 
 func (m *CoreService) UpdateDataManager(
@@ -96,6 +100,9 @@ func (m *CoreService) UpdateDataManager(
 		}
 		if opts.WrietCache {
 			originOptions["writeback"] = ""
+		}
+		if opts.Warmup {
+			originOptions["warmup"] = pvcName
 		}
 		newMountOptions = optionsToSlice(originOptions)
 	}
