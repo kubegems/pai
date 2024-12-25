@@ -74,18 +74,20 @@ type StorageDownloader struct {
 type StorageDownloaderKind string
 
 const (
-	StorageDownloaderKindDefault     StorageDownloaderKind = "Default"
-	StorageDownloaderKindGit         StorageDownloaderKind = "Git"
-	StorageDownloaderKindURI         StorageDownloaderKind = "URI"
-	StorageDownloaderKindHDFS        StorageDownloaderKind = "HDFS"
-	StorageDownloaderKindHuggingFace StorageDownloaderKind = "HuggingFace"
-	StorageDownloaderKindModelx      StorageDownloaderKind = "ModelX"
-	StorageDownloaderKindPythonEnv   StorageDownloaderKind = "PythonEnv"
-	StorageDownloaderKindCopyData    StorageDownloaderKind = "CopyData"
-	StorageDownloaderKindModelPub    StorageDownloaderKind = "ModelPub"
-	StorageDownloaderKindWarmUp      StorageDownloaderKind = "WarmUp"
-	StorageDownloaderKindClone       StorageDownloaderKind = "Clone"
-	StorageDownloaderKindMoha        StorageDownloaderKind = "Moha"
+	StorageDownloaderKindDefault        StorageDownloaderKind = "Default"
+	StorageDownloaderKindGit            StorageDownloaderKind = "Git"
+	StorageDownloaderKindURI            StorageDownloaderKind = "URI"
+	StorageDownloaderKindHDFS           StorageDownloaderKind = "HDFS"
+	StorageDownloaderKindHuggingFace    StorageDownloaderKind = "HuggingFace"
+	StorageDownloaderKindModelx         StorageDownloaderKind = "ModelX"
+	StorageDownloaderKindPythonEnv      StorageDownloaderKind = "PythonEnv"
+	StorageDownloaderKindCopyData       StorageDownloaderKind = "CopyData"
+	StorageDownloaderKindModelPub       StorageDownloaderKind = "ModelPub"
+	StorageDownloaderKindModelPubTask   StorageDownloaderKind = "ModelPubTask" //一键发布任务
+	StorageDownloaderKindWarmUp         StorageDownloaderKind = "WarmUp"
+	StorageDownloaderKindClone          StorageDownloaderKind = "Clone"
+	StorageDownloaderKindMoha           StorageDownloaderKind = "Moha"
+	StorageDownloaderKindGeneralization StorageDownloaderKind = "Generalization" //数据集泛化任务
 )
 
 type StorageDownloaderConfig map[string]string

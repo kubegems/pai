@@ -376,6 +376,15 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		c.Image = tryKeysDef(r.images.Git, downloader.Config, "image", "docker")
 		c.Command = []string{"tail", "-f", "/dev/null"}
 
+	case paiv1beta1.StorageDownloaderKindModelPubTask:
+		// 一键发布任务
+		if err := completedModulePubContainer(&c, downloader.Config, r.images.ModulePubTask); err != nil {
+			return err
+		}
+	case paiv1beta1.StorageDownloaderKindGeneralization:
+		c.Image = tryKeysDef(r.images.Generalization, downloader.Config, "image", "docker")
+		c.Command = []string{"tail", "-f", "/dev/null"}
+
 	case paiv1beta1.StorageDownloaderKindWarmUp: // warm up data
 		if storagesetProvider == "cephfs" {
 			return fmt.Errorf("cephfs not support warmup")
@@ -476,6 +485,21 @@ func GenerateDownloaderPodName(ssname string, downloader *paiv1beta1.StorageDown
 		fullname += "-" + name
 	}
 	return EncodeToK8sName(fullname)
+}
+
+func completedModulePubContainer(c *corev1.Container, config map[string]string, image string) error {
+	if err := completedGitContainer(c, config, image); err != nil {
+		return err
+	}
+	if tryKeys(config, "username", "user") == "" {
+		return fmt.Errorf("username not provided")
+	}
+	var commit = tryKeys(config, "commit_info", "commit")
+	if commit == "" {
+		commit = "Initial commit"
+	}
+	c.Args = append(c.Args, commit)
+	return nil
 }
 
 func completedGitContainer(c *corev1.Container, config map[string]string, gitimage string) error {
