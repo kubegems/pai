@@ -494,6 +494,8 @@ func completedModulePubContainer(c *corev1.Container, config map[string]string, 
 	if tryKeys(config, "username", "user") == "" {
 		return fmt.Errorf("username not provided")
 	}
+	var force = tryKeys(config, "force_push", "force")
+	c.Args = append(c.Args, force)
 	var commit = tryKeys(config, "commit_info", "commit")
 	if commit == "" {
 		commit = "Initial commit"
