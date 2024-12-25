@@ -74,6 +74,8 @@ type ImagesOptions struct {
 	Ternsorboard            string `json:"tensorboard,omitempty"`
 	PythonEnv               string `json:"pythonEnv,omitempty"`
 	CopyData                string `json:"copydata,omitempty"`
+	ModulePubTask           string `json:"modulePubTask,omitempty"`
+	Generalization          string `json:"generalization,omitempty"`
 }
 
 type IngressOptions struct {
@@ -98,6 +100,8 @@ func NewDefaultOptions() *Options {
 			Ternsorboard:            "registry.cn-beijing.aliyuncs.com/kubegems/tensorboard:2.16.2",
 			PythonEnv:               "registry.cn-beijing.aliyuncs.com/kubegems/anaconda3:v0.0.3",
 			CopyData:                "registry.cn-beijing.aliyuncs.com/kubegems/mc:v0.0.1",
+			ModulePubTask:           "registry.cn-beijing.aliyuncs.com/kubegems/module-pub:latest",
+			Generalization:          "registry.cn-beijing.aliyuncs.com/kubegems/generalization:latest",
 		},
 		WebhookAddr:       ":8443",
 		RequestPercentage: 80,
