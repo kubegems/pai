@@ -63,6 +63,7 @@ type BetterReconcilerOptions struct {
 	finalizer            string
 	injectFinalizers     []string
 	reversionCheckPolicy ReversionCheckPolicy
+	skipSetMessage       bool
 }
 
 func WithFinalizer(finalizer string) BetterReconcilerOption {
@@ -201,7 +202,9 @@ func (r *BaseBetterReconciler[T]) Reconcile(ctx context.Context, req ctrl.Reques
 	}
 	if err != nil {
 		log.Error(err, "unable to sync")
-		r.reflectSetMessage(obj, err.Error())
+		if !r.Options.skipSetMessage {
+			r.reflectSetMessage(obj, err.Error())
+		}
 	}
 	if updateerr := r.Client.Status().Update(ctx, obj); updateerr != nil {
 		log.Error(updateerr, "unable to update status")
