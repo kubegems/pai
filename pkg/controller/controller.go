@@ -101,7 +101,7 @@ func NewDefaultOptions() *Options {
 			PythonEnv:               "registry.cn-beijing.aliyuncs.com/kubegems/anaconda3:v0.0.3",
 			CopyData:                "registry.cn-beijing.aliyuncs.com/kubegems/mc:v0.0.1",
 			ModulePubTask:           "registry.cn-beijing.aliyuncs.com/kubegems/module-pub:latest",
-			Generalization:          "registry.cn-beijing.aliyuncs.com/kubegems/generalization:latest",
+			Generalization:          "registry.cn-beijing.aliyuncs.com/kubegems/dataset-enhance:latest",
 		},
 		WebhookAddr:       ":8443",
 		RequestPercentage: 80,

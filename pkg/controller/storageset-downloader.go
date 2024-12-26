@@ -383,8 +383,9 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		}
 	case paiv1beta1.StorageDownloaderKindGeneralization:
 		c.Image = tryKeysDef(r.images.Generalization, downloader.Config, "image", "docker")
-		c.Command = []string{"tail", "-f", "/dev/null"}
-
+		for k, v := range downloader.Config {
+			c.Args = append(c.Args, fmt.Sprintf("--%s=%s", k, v))
+		}
 	case paiv1beta1.StorageDownloaderKindWarmUp: // warm up data
 		if storagesetProvider == "cephfs" {
 			return fmt.Errorf("cephfs not support warmup")
