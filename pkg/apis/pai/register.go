@@ -79,6 +79,7 @@ const (
 	AnnotationUpdateTime             = "pai.kubegems.io/update-time" // last update time
 	AnnotationProductName            = "pai.kubegems.io/product-name"
 	AnnotationSkuConfig              = "pai.kubegems.io/sku-config"
+	AnnotationIngressClassName       = "kubernetes.io/ingress.class"
 
 	// LabelDisplayName is used to display the name of the resource
 	// and it can be changed by user

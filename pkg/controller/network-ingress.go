@@ -125,7 +125,10 @@ func (p *IngressNetworkProvider) applySvcIngress(
 			if err := controllerutil.SetControllerReference(job, ingress, p.Client.Scheme()); err != nil {
 				return err
 			}
-			if baseoptions.IngressClassName != "" {
+			if job.Annotations != nil && job.Annotations[pai.AnnotationIngressClassName] != "" {
+				ingress.Spec.IngressClassName = pointer.String(job.Annotations[pai.AnnotationIngressClassName])
+			}
+			if ingress.Spec.IngressClassName == nil && baseoptions.IngressClassName != "" {
 				ingress.Spec.IngressClassName = pointer.String(baseoptions.IngressClassName)
 			}
 			for i, port := range role.Ports {
