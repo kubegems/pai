@@ -79,7 +79,9 @@ func (r *VisualConfigReconciler) SetupController(_ context.Context, mgr ctrl.Man
 		// 监听pai job 的变化，更新visualconfig的状态
 		Watches(&source.Kind{Type: &paiv1beta1.Job{}}, handler.EnqueueRequestsFromMapFunc(r.mapJobFn)).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.VisualConfig](r, mgr),
+			NewBetterReconciler[*paiv1beta1.VisualConfig](r, mgr, func(bro *BetterReconcilerOptions) {
+				bro.skipSetMessage = true
+			}),
 		)
 }
 
