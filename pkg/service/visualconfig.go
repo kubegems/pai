@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"kubegems.io/pai/pkg/apis/pai"
@@ -139,8 +140,12 @@ func (m *CoreService) UpdateVisualConfig(ctx context.Context, region, tenant str
 	if err != nil {
 		return err
 	}
-	exist := &paiv1beta1.VisualConfig{}
-	vc.ToCR(exist, m.options.Namespace)
+	exist := &paiv1beta1.VisualConfig{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      vc.ObjectName(),
+			Namespace: m.options.Namespace,
+		},
+	}
 	if err := cli.Get(ctx, client.ObjectKeyFromObject(exist), exist); err != nil {
 		return err
 	}
