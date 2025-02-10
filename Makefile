@@ -6,8 +6,7 @@ VERSION?=$(shell echo "${GIT_VERSION}" | sed -e 's/^v//')
 
 BIN_DIR?=bin
 IMAGE_REGISTRY?=registry.cn-beijing.aliyuncs.com
-# IMAGE_TAG=${GIT_VERSION}
-IMAGE_TAG=main
+IMAGE_TAG=${GIT_VERSION}
 
 export GOPRIVATE=kubegems.io/*
 export CGO_ENABLED=0
