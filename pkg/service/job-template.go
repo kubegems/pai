@@ -72,10 +72,11 @@ type TemplateJobValues struct {
 }
 
 type TemplateRelease struct {
-	Name   string
-	Tenant string
-	Kind   string
-	Region string
+	Name        string
+	DisplayName string
+	Tenant      string
+	Kind        string
+	Region      string
 }
 
 func (m *CoreService) CreateTemplateJob(ctx context.Context, region string, obj *TemplateJob) error {
@@ -150,10 +151,11 @@ func (m *CoreService) completeTemplateJob(ctx context.Context, region string, ob
 	}
 	renderValues := TemplateJobValues{
 		Release: TemplateRelease{
-			Name:   obj.Name,
-			Tenant: obj.Tenant,
-			Kind:   templatekind,
-			Region: region,
+			Name:        obj.Name,
+			DisplayName: obj.DisplayName,
+			Tenant:      obj.Tenant,
+			Kind:        templatekind,
+			Region:      region,
 		},
 		Template: *template,
 		Values:   values,
@@ -186,6 +188,9 @@ func TemplateJobValuesToJob(ctx context.Context, template string, values Templat
 	}
 	// correct some fields
 	renderdJob.Name = values.Release.Name
+	if renderdJob.DisplayName == "" {
+		renderdJob.DisplayName = values.Release.DisplayName
+	}
 	renderdJob.Region, renderdJob.Tenant = values.Release.Region, values.Release.Tenant
 	renderdJob.Config.Kind = values.Release.Kind
 	if renderdJob.Labels == nil {
@@ -215,8 +220,13 @@ func (m *CoreService) CreateTemplateJobEvaluation(ctx context.Context, region st
 	}
 	evaluationName := evaluationNameOfJob(job)
 	values := TemplateJobValues{
-		Values:   tpljob.Values,
-		Release:  TemplateRelease{Name: evaluationName, Tenant: tpljob.Tenant, Kind: tpljob.Kind, Region: region},
+		Values: tpljob.Values,
+		Release: TemplateRelease{
+			Name:   evaluationName,
+			Tenant: tpljob.Tenant,
+			Kind:   tpljob.Kind,
+			Region: region,
+		},
 		Template: *template,
 		From:     job,
 	}
