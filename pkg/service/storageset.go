@@ -325,6 +325,20 @@ func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet, options
 	return nil
 }
 
+/*
+请求延时
+sum(rate(juicefs_fuse_ops_durations_histogram_seconds_sum{pod=~"juicefs-iv-ydnmswhzwgvr6okikqfl-pvc-37cea86b-18d3-4457-8db8-0a9f1e863c93-hakfwa", namespace="juicefs-system"}[1m])) by (pod)* 1000000 / sum(rate(juicefs_fuse_ops_durations_histogram_seconds_count{pod=~"juicefs-iv-ydnmswhzwgvr6okikqfl-pvc-37cea86b-18d3-4457-8db8-0a9f1e863c93-hakfwa", namespace="juicefs-system"}[1m])) by (pod)
+
+写吞吐量
+sum(rate(juicefs_fuse_written_size_bytes_sum{pod=~"juicefs-iv-ydnmswhzwgvr6okikqfl-pvc-37cea86b-18d3-4457-8db8-0a9f1e863c93-hakfwa", namespace="juicefs-system"}[1m]) < 5000000000) by (pod)
+读吞吐量
+sum(rate(juicefs_fuse_read_size_bytes_sum{pod=~"juicefs-iv-ydnmswhzwgvr6okikqfl-pvc-37cea86b-18d3-4457-8db8-0a9f1e863c93-hakfwa", namespace="juicefs-system"}[1m]) < 5000000000) by (pod)
+读缓存延时
+sum(rate(juicefs_blockcache_read_hist_seconds_sum{pod=~"juicefs-iv-ydnmswhzwgvr6okikqfl-pvc-37cea86b-18d3-4457-8db8-0a9f1e863c93-hakfwa", namespace="juicefs-system"}[1m])) by (pod)* 1000000 / sum(rate(juicefs_blockcache_read_hist_seconds_count{pod=~"juicefs-iv-ydnmswhzwgvr6okikqfl-pvc-37cea86b-18d3-4457-8db8-0a9f1e863c93-hakfwa", namespace="juicefs-system"}[1m])) by (pod)
+写缓存延时
+sum(rate(juicefs_blockcache_write_hist_seconds_sum{pod=~"juicefs-iv-ydnmswhzwgvr6okikqfl-pvc-37cea86b-18d3-4457-8db8-0a9f1e863c93-hakfwa", namespace="juicefs-system"}[1m])) by (pod)* 1000000 / sum(rate(juicefs_blockcache_write_hist_seconds_count{pod=~"juicefs-iv-ydnmswhzwgvr6okikqfl-pvc-37cea86b-18d3-4457-8db8-0a9f1e863c93-hakfwa", namespace="juicefs-system"}[1m])) by (pod)
+*/
+
 func getStoragesetClientInfo(ctx context.Context, cli client.Client, storasetName, ns string) ([]StorageSetClient, error) {
 	// 通过storageset找到pv
 	pvc := &corev1.PersistentVolumeClaim{

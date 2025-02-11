@@ -147,13 +147,13 @@ func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.
 	if err != nil {
 		return err
 	}
-	readOnlyAk, readOnlySk, err := createOrUpdateS3User(ctx, cli, bucketName,
+	readOnlyAk, readOnlySk, err := createOrUpdateS3UserV1(ctx, cli, bucketName,
 		ss.Status.State.Status[StorageSetStatusKeyReadOnlyAccessKey],
 		ss.Status.State.Status[StorageSetStatusKeyReadOnlySecretKey], true)
 	if err != nil {
 		return err
 	}
-	readWriteAk, readWriteSk, err := createOrUpdateS3User(ctx, cli, bucketName,
+	readWriteAk, readWriteSk, err := createOrUpdateS3UserV1(ctx, cli, bucketName,
 		ss.Status.State.Status[StorageSetStatusKeyReadWriteAccessKey],
 		ss.Status.State.Status[StorageSetStatusKeyReadWriteSecretKey], false)
 	if err != nil {
@@ -457,18 +457,42 @@ func createOrUpdateS3User(ctx context.Context, cli *madmin.AdminClient,
 	return ak, sk, nil
 }
 
-// setS3BucketQuota - sets a bucket's quota, if quota is set to '0'
-// quota is disabled.
-func setS3BucketQuota(ctx context.Context, cli *madmin.AdminClient, bucket, quota string) error {
-	q, e := humanize.ParseBytes(quota)
-	if e != nil {
-		return e
+func createOrUpdateS3UserV1(ctx context.Context, cli *madmin.AdminClient, ak, sk, bucket string, readOnly bool) (string, string, error) {
+	policyName := bucket + "-readwrite"
+	rawPolicy := generateBucketReadWrite(bucket)
+	if readOnly {
+		policyName = bucket + "-readonly"
+		rawPolicy = generateBucketReadOnly(bucket)
 	}
-	bucketQuota := &madmin.BucketQuota{
-		Quota: q,
-		Type:  madmin.HardQuota,
+	if ak == "" || sk == "" {
+		//new create
+		ak, sk = randS3AccessKey(), randS3SecretKey()
 	}
-	return cli.SetBucketQuota(ctx, bucket, bucketQuota)
+	_, err := cli.GetUserInfo(ctx, ak)
+	if err != nil {
+		if !strings.Contains(err.Error(), "Specified user does not exist") {
+			return "", "", err
+		}
+		//create
+		if err := cli.AddUser(ctx, ak, sk); err != nil {
+			return "", "", err
+		}
+	}
+	_, err = cli.InfoCannedPolicyV2(ctx, policyName)
+	if err != nil {
+		if !strings.Contains(err.Error(), "Specified canned policy does not exist") {
+			return "", "", err
+		}
+		//not exist,create
+		if err := cli.AddCannedPolicy(ctx, policyName, rawPolicy); err != nil {
+			return "", "", err
+		}
+	}
+	// 给用户绑定policy
+	if err := cli.SetPolicy(ctx, policyName, ak, false); err != nil {
+		return "", "", err
+	}
+	return ak, sk, nil
 }
 
 func createS3User(ctx context.Context, cli *madmin.AdminClient, bucket string, readOnly bool) (string, string, error) {
@@ -492,6 +516,20 @@ func createS3User(ctx context.Context, cli *madmin.AdminClient, bucket string, r
 		return "", "", err
 	}
 	return ak, sk, nil
+}
+
+// setS3BucketQuota - sets a bucket's quota, if quota is set to '0'
+// quota is disabled.
+func setS3BucketQuota(ctx context.Context, cli *madmin.AdminClient, bucket, quota string) error {
+	q, e := humanize.ParseBytes(quota)
+	if e != nil {
+		return e
+	}
+	bucketQuota := &madmin.BucketQuota{
+		Quota: q,
+		Type:  madmin.HardQuota,
+	}
+	return cli.SetBucketQuota(ctx, bucket, bucketQuota)
 }
 
 var globalTransport = &http.Transport{

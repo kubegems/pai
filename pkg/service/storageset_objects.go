@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zip"
+	"github.com/minio/madmin-go"
 	mc "github.com/minio/mc/cmd"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -328,6 +329,69 @@ func (m *CoreService) MoveStorageSetObject(
 		return err
 	}
 	return s3Cli.RemoveObject(ctx, ss.ObjectName(), info.SrcObject, minio.RemoveObjectOptions{})
+}
+
+// 删除桶中的用户信息
+func (m *CoreService) deleteBucketUserInfo(ctx context.Context, ss *StorageSet) error {
+	bucketName := ss.ObjectName()
+	cli, err := m.c.ClientOf(ss.Region)
+	if err != nil {
+		return err
+	}
+	storageset := &paiv1beta1.StorageSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      ss.ObjectName(),
+			Namespace: m.options.Namespace,
+		},
+	}
+	if err := cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset); err != nil {
+		return err
+	}
+	transport, err := m.c.Transport(ss.Region)
+	if err != nil {
+		return err
+	}
+	tenant := &paiv1beta1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: ss.Tenant, Namespace: m.options.Namespace}}
+	if err := cli.Get(ctx, client.ObjectKeyFromObject(tenant), tenant); err != nil {
+		return err
+	}
+	adminAK := tenant.Status.State.Staus[controller.StorageSetStatusKeyS3AccessKey]
+	adminSK := tenant.Status.State.Staus[controller.StorageSetStatusKeyS3SecretKey]
+	innerEndpoint := tenant.Status.State.Staus[controller.StorageSetStatusKeyS3InnerEndpoint]
+	adminClient, err := controller.NewAdminClient(adminAK, adminSK, innerEndpoint, transport)
+	if err != nil {
+		return err
+	}
+	readOnly := storageset.Status.State.Status[controller.StorageSetStatusKeyReadOnlyAccessKey]
+	readWrite := storageset.Status.State.Status[controller.StorageSetStatusKeyReadWriteAccessKey]
+	if err := removeUserAddPolicy(ctx, adminClient, fmt.Sprintf("%s-readonly", bucketName), readOnly); err != nil {
+		return err
+	}
+	return removeUserAddPolicy(ctx, adminClient, fmt.Sprintf("%s-readwrite", bucketName), readWrite)
+}
+
+func removeUserAddPolicy(ctx context.Context, adminClient *madmin.AdminClient, policyName, ak string) error {
+	_, err := adminClient.GetUserInfo(ctx, ak)
+	if err != nil {
+		if !strings.Contains(err.Error(), "Specified user does not exist") {
+			return err
+		}
+	} else {
+		if errRemove := adminClient.RemoveUser(ctx, ak); errRemove != nil {
+			return errRemove
+		}
+	}
+	_, err = adminClient.InfoCannedPolicyV2(ctx, policyName)
+	if err != nil {
+		if !strings.Contains(err.Error(), "Specified canned policy does not exist") {
+			return err
+		}
+	} else {
+		if errRemove := adminClient.RemoveCannedPolicy(ctx, policyName); errRemove != nil {
+			return errRemove
+		}
+	}
+	return nil
 }
 
 // 下载对象

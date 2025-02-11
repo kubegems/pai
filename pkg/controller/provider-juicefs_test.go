@@ -18,6 +18,7 @@ package controller
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -84,6 +85,42 @@ func TestGetAccountInfo(t *testing.T) {
 	}
 	t.Log(u)
 
+}
+
+var notExist = errors.New("Specified user does not exist")
+
+func TestCreateOrUpdateS3User(t *testing.T) {
+	ctx := context.Background()
+	cli, err := NewAdminClient("mpf64pmxtxc13ngb", "qhgumruvhs6re1kc", "http://127.0.0.1:9087", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	userInfo, err := cli.GetUserInfo(ctx, "9x9um5h2bh7fcxk0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log(userInfo.PolicyName)
+
+	// if err := cli.SetPolicy(ctx, userInfo.PolicyName, "9x9um5h2bh7fcxk0", false); err != nil {
+	// 	t.Fatal(err)
+	// }
+	// t.Log("success")
+
+	// policies, err := cli.ListCannedPolicies(ctx)
+	// if err != nil {
+	// 	t.Fatal(err)
+	// }
+	// for k, v := range policies {
+	// 	t.Log(k, "---->", string(v))
+	// }
+	//modelset-default-qwen-qwen2-7b-instruct-mlx-readonly
+	policy, err := cli.InfoCannedPolicyV2(ctx, "modelset-default-qwen-qwen2-7b-instruct-mlx-readonly1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log(policy.PolicyName, "---->", string(policy.Policy))
+
+	//cli.GetUserInfo()
 }
 
 func TestCreatePolicy(t *testing.T) {
