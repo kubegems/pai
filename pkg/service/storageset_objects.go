@@ -511,29 +511,29 @@ func (m *CoreService) DeleteStorageSetObject(ctx context.Context,
 	}
 	for i := 0; i < len(objects); i++ {
 		del := objects[i]
-		objectCh := make(chan minio.ObjectInfo)
-		go func() {
-			defer close(objectCh)
-			if strings.HasSuffix(del.Path, "/") {
+		for delErr := range s3.RemoveObjects(ctx, bucketName, s3.ListObjects(ctx, bucketName, minio.ListObjectsOptions{
+			Prefix:    del.Path,
+			Recursive: del.Recursive,
+		}), minio.RemoveObjectsOptions{}) {
+			if delErr.Err != nil {
+				return delErr.Err
+			}
+		}
+		if del.Recursive {
+			objectCh := make(chan minio.ObjectInfo)
+			go func() {
+				defer close(objectCh)
 				for lsObj := range s3.ListObjects(ctx, bucketName, minio.ListObjectsOptions{
-					Prefix:    del.Path,
-					Recursive: del.Recursive,
-					MaxKeys:   -1,
+					Prefix: del.Path,
 				}) {
 					objectCh <- lsObj
 				}
-			}
-			for lsObj := range s3.ListObjects(ctx, bucketName, minio.ListObjectsOptions{
-				Prefix:    del.Path,
-				Recursive: !del.Recursive,
-				MaxKeys:   -1,
-			}) {
-				objectCh <- lsObj
-			}
-		}()
-		for del := range s3.RemoveObjects(ctx, bucketName, objectCh, minio.RemoveObjectsOptions{}) {
-			if del.Err != nil {
-				return del.Err
+				objectCh <- minio.ObjectInfo{Key: del.Path}
+			}()
+			for delErr := range s3.RemoveObjects(ctx, bucketName, objectCh, minio.RemoveObjectsOptions{}) {
+				if delErr.Err != nil {
+					return delErr.Err
+				}
 			}
 		}
 	}
