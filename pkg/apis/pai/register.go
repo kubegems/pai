@@ -98,6 +98,7 @@ const (
 	JobKindModeling  = "modeling" // modeling
 	JobKindTraining  = "training" // job
 	JobKindInference = "inference"
+	JobsKindLLM      = "llm" // large language model
 
 	LabelStorageSetWorkspaceCatalog              = "pai.kubegems.io/workspace-catalog"
 	LabelStorageSetWorkspaceCatalogCondaTemplate = "condatemplate"

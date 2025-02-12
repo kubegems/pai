@@ -118,6 +118,7 @@ var AllowdTemplateJobKinds = map[string]string{
 	"modeling":  pai.JobKindModeling,
 	"inference": pai.JobKindInference,
 	"training":  pai.JobKindTraining,
+	"llm":       pai.JobsKindLLM,
 }
 
 func (a *API) routeJobTemplateGroups() []*route.Group {
