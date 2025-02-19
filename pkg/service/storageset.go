@@ -84,6 +84,7 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 		annotations[pai.AnnotationOriginalName] = s.Name
 	}
 	paiss.SetAnnotations(annotations)
+	paiss.SetLabels(s.Labels)
 	paiss.Name, paiss.Namespace = newname, ns
 	if s.Kind == StorageSetKindCodeset {
 		paiss.Spec.Kind = paiv1beta1.StorageProviderKindGit
