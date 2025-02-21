@@ -34,7 +34,6 @@ import (
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
 type StorageSetKind string
@@ -392,11 +391,18 @@ type StorageSetOptions struct {
 	CreatePvc bool
 }
 
-func (m *CoreService) ApplyStorageSet(ctx context.Context, ss *StorageSet, action string) error {
+func (m *CoreService) CreateStorageSet(ctx context.Context, ss *StorageSet) error {
 	if err := staticCheckStorageSet(ss); err != nil {
 		return err
 	}
-	return applyPaiStorageSet(ctx, m, ss, action)
+	return createPaiStorageSet(ctx, m, ss)
+}
+
+func (m *CoreService) UpdateStorageSet(ctx context.Context, ss *StorageSet) error {
+	if err := staticCheckStorageSet(ss); err != nil {
+		return err
+	}
+	return updatePaiStorageSet(ctx, m, ss)
 }
 
 func (m *CoreService) DeleteStorageSet(ctx context.Context, ss *StorageSet) error {
@@ -426,16 +432,15 @@ func staticCheckStorageSet(ss *StorageSet) error {
 	return nil
 }
 
-func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet, action string) error {
+func createPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) error {
 	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err
 	}
-
 	if len(ss.Downloaders) == 0 && ss.Kind != StorageSetKindCodeset {
 		switch ss.Kind {
 		case StorageSetKindDataset:
-			if err := applyInitDataset(ss, action); err != nil {
+			if err := applyInitDataset(ss); err != nil {
 				return err
 			}
 		default:
@@ -462,23 +467,26 @@ func applyPaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet, act
 			Namespace: m.options.Namespace,
 		},
 	}
+	ss.To(storageset, m.options.Namespace)
+	return cli.Create(ctx, storageset)
+}
 
-	switch action {
-	case http.MethodPost:
-		// 新建
-		if err := cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset); err == nil {
-			// 存在
-			return fmt.Errorf("%s %s already exists", storageset.Kind, storageset.Name)
-		}
-	}
-
-	if _, err := controllerutil.CreateOrUpdate(ctx, cli, storageset, func() error {
-		ss.To(storageset, m.options.Namespace)
-		return nil
-	}); err != nil {
+func updatePaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) error {
+	cli, err := m.c.ClientOf(ss.Region)
+	if err != nil {
 		return err
 	}
-	return nil
+	storageset := &paiv1beta1.StorageSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      ss.ObjectName(),
+			Namespace: m.options.Namespace,
+		},
+	}
+	if err := cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset); err != nil {
+		return err
+	}
+	ss.To(storageset, m.options.Namespace)
+	return cli.Update(ctx, storageset)
 }
 
 func removePaiStorageSet(ctx context.Context, m *CoreService, ss *StorageSet) error {
@@ -499,10 +507,7 @@ func GenerateStorageSetName(kind, tenant, name string) string {
 	return EncodeToK8sName(fmt.Sprintf("%s-%s-%s", kind, tenant, name))
 }
 
-func applyInitDataset(ss *StorageSet, action string) error {
-	if action != http.MethodPost {
-		return nil
-	}
+func applyInitDataset(ss *StorageSet) error {
 	datasetconfigjson := ""
 	if ss.Annotations != nil {
 		datasetconfigjson = ss.Annotations[pai.AnnotationDatasetInfo]
