@@ -114,23 +114,24 @@ func (a *API) DeleteJobTemplate(kind string) http.HandlerFunc {
 	}
 }
 
-var AllowdTemplateJobKinds = map[string]string{
-	"modeling":  pai.JobKindModeling,
-	"inference": pai.JobKindInference,
-	"training":  pai.JobKindTraining,
-	"llm":       pai.JobsKindLLM,
+var AllowdTemplateJobKinds = []string{
+	pai.JobKindModeling,
+	pai.JobKindInference,
+	pai.JobKindTraining,
+	pai.JobsKindLLM,
+	pai.JobsKindLabeling,
 }
 
 func (a *API) routeJobTemplateGroups() []*route.Group {
 	groups := make([]*route.Group, 0, len(AllowdTemplateJobKinds))
-	for routeKind, kind := range AllowdTemplateJobKinds {
-		groups = append(groups, a.routeJobTemplateForKind(routeKind, kind))
+	for _, kind := range AllowdTemplateJobKinds {
+		groups = append(groups, a.routeJobTemplateForKind(kind))
 	}
 	return groups
 }
 
-func (a *API) routeJobTemplateForKind(routeKind string, kind string) *route.Group {
-	return route.NewGroup("/"+routeKind).Tag("Job Template").
+func (a *API) routeJobTemplateForKind(kind string) *route.Group {
+	return route.NewGroup("/"+kind).Tag("Job Template").
 		AddRoutes(
 			route.GET("").Doc("list JobTemplate").
 				Parameters(pagesParams...).
@@ -255,14 +256,14 @@ type TemplateJob = service.TemplateJob
 
 func (a *API) routeTenantRegionTemplateJobGroups() []*route.Group {
 	groups := make([]*route.Group, 0, len(AllowdTemplateJobKinds))
-	for routeKind, kind := range AllowdTemplateJobKinds {
-		groups = append(groups, a.routeTemplateJob(routeKind, kind))
+	for _, kind := range AllowdTemplateJobKinds {
+		groups = append(groups, a.routeTemplateJob(kind))
 	}
 	return groups
 }
 
-func (a *API) routeTemplateJob(routeKind string, kind string) *route.Group {
-	return route.NewGroup("/"+routeKind+"-jobs").
+func (a *API) routeTemplateJob(kind string) *route.Group {
+	return route.NewGroup("/"+kind+"-jobs").
 		Tag("Create Job from JobTemplate").
 		AddRoutes(
 			route.POST("").Doc("create job from JobTemplate").
