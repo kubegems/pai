@@ -53,6 +53,8 @@ const (
 	LabelMountSource        = "pai.kubegems.io/mount-source"
 	LabelEnabled            = "pai.kubegems.io/enabled"
 
+	LabelIsLabeling = "pai.kubegems.io/labeling"
+
 	// see [DatasetType]
 	LabelDatasetType = "pai.kubegems.io/dataset-type"
 

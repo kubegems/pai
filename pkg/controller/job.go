@@ -25,8 +25,10 @@ import (
 	"github.com/containers/image/v5/docker/reference"
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/pointer"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -288,6 +290,9 @@ func (r *JobReconciler) start(ctx context.Context, job *paiv1beta1.Job) error {
 	if err := r.syncVisual(ctx, job); err != nil {
 		return err
 	}
+	if err := r.labelStorageset(ctx, job); err != nil {
+		return err
+	}
 	if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
 		return err
 	}
@@ -364,6 +369,59 @@ func (r *JobReconciler) syncVisualForRole(ctx context.Context,
 	return nil
 }
 
+// 创建数据标注job的时候，给选定的数据集加上 pai.kubegems.io/labeling  的label，删除数据标注job的时候，移除这个label  @一只大坑
+func (r *JobReconciler) labelStorageset(ctx context.Context, job *paiv1beta1.Job) error {
+	if job.Labels == nil || job.Labels[pai.LabelJobKind] != pai.JobsKindLabeling {
+		return nil
+	}
+	return onJobStorageSet(ctx, r.Client, job,
+		func(ctx context.Context, cli client.Client, ss *paiv1beta1.StorageSet) error {
+			if ss.Labels != nil && ss.Labels[pai.LabelStorageSetKind] == pai.LabelStorageSetKindDataSet {
+				patch := client.RawPatch(types.MergePatchType,
+					fmt.Appendf(nil, `{"metadata":{"labels":{"%s":"%s"}}}`, pai.LabelIsLabeling, LabelValueTrue),
+				)
+				return cli.Patch(ctx, ss, patch)
+			}
+			return nil
+		})
+}
+
+func (r *JobReconciler) unlabelStorageset(ctx context.Context, job *paiv1beta1.Job) error {
+	if job.Labels == nil || job.Labels[pai.LabelJobKind] != pai.JobsKindLabeling {
+		return nil
+	}
+	return onJobStorageSet(ctx, r.Client, job,
+		func(ctx context.Context, cli client.Client, ss *paiv1beta1.StorageSet) error {
+			if ss.Labels != nil && ss.Labels[pai.LabelStorageSetKind] == pai.LabelStorageSetKindDataSet {
+				patch := client.RawPatch(types.MergePatchType,
+					fmt.Appendf(nil, `{"metadata":{"labels":{"%s":null}}}`, pai.LabelIsLabeling),
+				)
+				return cli.Patch(ctx, ss, patch)
+			}
+			return nil
+		})
+}
+
+func onJobStorageSet(ctx context.Context, cli client.Client, job *paiv1beta1.Job,
+	fn func(ctx context.Context, cli client.Client, ss *paiv1beta1.StorageSet) error,
+) error {
+	for _, role := range job.Spec.Roles {
+		for _, mount := range role.Mounts {
+			ss := &paiv1beta1.StorageSet{}
+			if err := cli.Get(ctx, client.ObjectKey{Name: mount.Name, Namespace: job.Namespace}, ss); err != nil {
+				if errors.IsNotFound(err) {
+					continue
+				}
+				return err
+			}
+			if err := fn(ctx, cli, ss); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (r *JobReconciler) recordHistory(_ context.Context, job *paiv1beta1.Job,
 ) {
 	prehistory := job.Status.State.DeepCopy()
@@ -429,6 +487,9 @@ func (r *JobReconciler) Remove(ctx context.Context, job *paiv1beta1.Job) error {
 		return err
 	}
 	if err := r.NetworkProvider.RemoveJobNetwork(ctx, job); err != nil {
+		return err
+	}
+	if err := r.unlabelStorageset(ctx, job); err != nil {
 		return err
 	}
 	return nil
