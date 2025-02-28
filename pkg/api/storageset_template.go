@@ -9,6 +9,7 @@ import (
 	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
+	"kubegems.io/pai/pkg/apis/pai"
 	"kubegems.io/pai/pkg/service"
 	"kubegems.io/pai/pkg/storage"
 )
@@ -79,6 +80,7 @@ func (a *API) CreateStorageSetTemplate(kind service.StorageSetKind) http.Handler
 			if err := request.Body(r, obj); err != nil {
 				return nil, err
 			}
+			obj.Labels = labels.Merge(obj.Labels, map[string]string{pai.LabelIsSystem: "true"})
 			if err := a.service.Storage().
 				On(service.CondEqual("kind", kind)).
 				Create(ctx, obj); err != nil {
@@ -99,6 +101,7 @@ func (a *API) UpdateStorageSetTemplate(kind service.StorageSetKind) http.Handler
 			if ss.Name != obj.GetName() {
 				return nil, fmt.Errorf("name in body [%s] not match in path [%s]", obj.GetName(), ss.Name)
 			}
+			obj.Labels = labels.Merge(obj.Labels, map[string]string{pai.LabelIsSystem: "true"})
 			if err := a.service.Storage().
 				On(service.CondEqual("kind", kind)).
 				Update(ctx, obj); err != nil {

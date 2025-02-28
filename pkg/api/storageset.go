@@ -41,8 +41,11 @@ type StorageSet = service.StorageSet
 // make sure the name is unique before share.
 
 func (a *API) ListPublicStorageSet(resp http.ResponseWriter, req *http.Request) {
-	tenant := request.Query(req, "tenant", "")
-	a.listStorageSet(resp, req, tenant, true)
+	a.listStorageSet(resp, req, ListStorageSetOption{
+		Tenant:   request.Query(req, "tenant", ""),
+		Shared:   true,
+		IsSystem: false, // if IsSystem=true, it only system shared storagesets
+	})
 }
 
 func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request) {
@@ -61,10 +64,20 @@ func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request) {
-	a.listStorageSet(resp, req, request.Path(req, "tenant", ""), false)
+	a.listStorageSet(resp, req, ListStorageSetOption{
+		Tenant:   request.Path(req, "tenant", ""),
+		Shared:   request.Query(req, "shared", false),
+		IsSystem: request.Query(req, "is-system", false),
+	})
 }
 
-func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request, tenant string, shared bool) {
+type ListStorageSetOption struct {
+	Tenant   string
+	IsSystem bool
+	Shared   bool
+}
+
+func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request, options ListStorageSetOption) {
 	region := request.Path(req, "region", "")
 	source := request.Query(req, "source", "")
 
@@ -82,11 +95,12 @@ func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request, tenant
 	list, err := a.service.ListStorageSet(req.Context(), region, kind,
 		service.ListOptions{
 			Selector:       labelssel,
-			Shared:         shared,
+			Shared:         options.Shared,
 			ExcludeSources: excludeSources,
 			Source:         source,
-			Tenant:         tenant,
-			WithStatistics: tenant != "", // show usage info for tenant
+			IsSystem:       options.IsSystem,
+			Tenant:         options.Tenant,
+			WithStatistics: options.Tenant != "", // show usage info for tenant
 		})
 	if err != nil {
 		response.Error(resp, err)
@@ -216,33 +230,35 @@ func (a *API) routesStoragesets() *route.Group {
 				In("datasets", "modelsets", "codesets", "outputs", "wokspaces", "conda"),
 		).
 		AddRoutes(
-			route.GET("").Doc("list codesets").
+			route.GET("").Doc("list storageset").
 				To(a.ListStorageSet).
 				Parameters(pagesParams...).
 				Parameters(
-					route.QueryParameter("search", "search codeset by name").Optional(),
+					route.QueryParameter("search", "search storageset by name").Optional(),
+					route.QueryParameter("shared", "list shared storageset").In(true, false),
+					route.QueryParameter("is-system", "list system storageset").In(true, false),
 				).
 				Response([]StorageSet{}),
-			route.GET("/{name}").Doc("get codeset").
+			route.GET("/{name}").Doc("get storageset").
 				To(a.GetStorageSet).
 				Parameters(
-					route.PathParameter("codeset", "codeset name")).
+					route.PathParameter("storageset", "storageset name")).
 				Response(StorageSet{}),
-			route.POST("").Doc("create codeset").
+			route.POST("").Doc("create storageset").
 				To(a.CreateStorageSet).
 				Parameters(
-					route.BodyParameter("codeset", StorageSet{})).
+					route.BodyParameter("storageset", StorageSet{})).
 				Response(StorageSet{}),
-			route.PUT("/{name}").Doc("update codeset").
+			route.PUT("/{name}").Doc("update storageset").
 				To(a.UpdateStorageSet).
 				Parameters(
-					route.PathParameter("codeset", "codeset name"),
-					route.BodyParameter("codeset", StorageSet{})).
+					route.PathParameter("storageset", "codeset name"),
+					route.BodyParameter("storageset", StorageSet{})).
 				Response(StorageSet{}),
-			route.DELETE("/{name}").Doc("delete codeset").
+			route.DELETE("/{name}").Doc("delete storageset").
 				To(a.DeleteStorageSet).
 				Parameters(
-					route.PathParameter("codeset", "codeset name")),
+					route.PathParameter("storageset", "storageset name")),
 		).
 		AddRoutes(
 			route.GET("/{name}/object").Doc("get storageset objects").

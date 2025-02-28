@@ -55,6 +55,8 @@ const (
 
 	LabelIsLabeling = "pai.kubegems.io/labeling"
 
+	LabelIsSystem = "pai.kubegems.io/is-system"
+
 	// see [DatasetType]
 	LabelDatasetType = "pai.kubegems.io/dataset-type"
 

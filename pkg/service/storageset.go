@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -59,7 +60,8 @@ type StorageSet struct {
 	Region          string           `json:"region" validate:"required"`
 	Tenant          string           `json:"tenant" validate:"required"`
 	Config          StorageSetConfig `json:"config"`
-	Public          bool             `json:"public"` // public storage set can be accessed by all users
+	Public          bool             `json:"public"`   // public storage set can be accessed by all users
+	IsSystem        bool             `json:"isSystem"` // system storage is "system" shared storage
 	Downloaders     Downloaders      `json:"downloaders"`
 	Status          StorageSetStatus `json:"status"`
 	StorageProvider string           `json:"storageProvider"` // storageset的provider,目前可以为"","juicefs","cephfs"
@@ -102,6 +104,11 @@ func (s StorageSet) To(paiss *paiv1beta1.StorageSet, ns string) {
 		addlabels[pai.LabelShared] = "true"
 	} else {
 		delete(paiss.Labels, pai.LabelShared)
+	}
+	if s.IsSystem {
+		addlabels[pai.LabelIsSystem] = "true"
+	} else {
+		delete(paiss.Labels, pai.LabelIsSystem)
 	}
 	pai.MergeLabelsAnnotations(paiss, addlabels, nil)
 }
@@ -173,6 +180,7 @@ type ListOptions struct {
 	Selector       labels.Selector
 	Tenant         string
 	Shared         bool
+	IsSystem       bool
 	ExcludeSources []string
 	Source         string
 
@@ -201,14 +209,17 @@ func (m *CoreService) ListStorageSet(
 	if kind != "" {
 		addedLabels[pai.LabelStorageSetKind] = string(kind)
 	}
-	if options.Shared {
-		addedLabels[pai.LabelShared] = "true"
-	}
 	if options.Tenant != "" {
 		addedLabels[pai.LabelTenant] = options.Tenant
 	}
 	if options.Source != "" {
 		addedLabels[pai.LabelStorageSetsource] = options.Source
+	}
+	if options.Shared {
+		addedLabels[pai.LabelShared] = "true"
+	}
+	if options.IsSystem {
+		addedLabels[pai.LabelIsSystem] = "true"
 	}
 	selector, err := addToSelector(options.Selector, addedLabels)
 	if err != nil {
@@ -428,6 +439,10 @@ func staticCheckStorageSet(ss *StorageSet) error {
 	}
 	if name == "" {
 		return response.NewStatusErrorMessage(http.StatusBadRequest, "storageset name is required")
+	}
+	if !slices.Contains([]string{"default", "system", "public"}, tenant) && ss.IsSystem {
+		return response.NewStatusErrorMessage(http.StatusBadRequest,
+			"system storageset set can only be created in default tenant")
 	}
 	return nil
 }
