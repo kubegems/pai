@@ -15,5 +15,6 @@ create table
         downloaders json,
         is_system boolean default true,
         public boolean default true,
+        source varchar(64),
         primary key (name, kind)
     );

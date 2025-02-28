@@ -16,6 +16,7 @@ import (
 type StorageSetTemplate struct {
 	Base        `json:",inline"`
 	Kind        service.StorageSetKind   `json:"kind"`
+	Source      string                   `json:"source"`
 	Downloaders service.Downloaders      `json:"downloaders"`
 	Config      StorageSetTemplateConfig `json:"config"`
 	Public      bool                     `json:"public"`

@@ -136,6 +136,7 @@ func (s *StorageSet) From(paiss *paiv1beta1.StorageSet) {
 			s.Name = strings.TrimPrefix(paiss.Name, fmt.Sprintf("%s-%s-", s.Kind, s.Tenant))
 		}
 		s.Source = paiss.Labels[pai.LabelStorageSetsource]
+		s.IsSystem, _ = strconv.ParseBool(paiss.Labels[pai.LabelIsSystem])
 	}
 	s.Labels = paiss.Labels
 	s.Annotations = paiss.Annotations
