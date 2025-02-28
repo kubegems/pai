@@ -377,6 +377,9 @@ func (r *JobReconciler) labelStorageset(ctx context.Context, job *paiv1beta1.Job
 	return onJobStorageSet(ctx, r.Client, job,
 		func(ctx context.Context, cli client.Client, ss *paiv1beta1.StorageSet) error {
 			if ss.Labels != nil && ss.Labels[pai.LabelStorageSetKind] == pai.LabelStorageSetKindDataSet {
+				if _, ok := ss.Labels[pai.LabelIsLabeling]; ok {
+					return nil
+				}
 				patch := client.RawPatch(types.MergePatchType,
 					fmt.Appendf(nil, `{"metadata":{"labels":{"%s":"%s"}}}`, pai.LabelIsLabeling, LabelValueTrue),
 				)
@@ -393,6 +396,9 @@ func (r *JobReconciler) unlabelStorageset(ctx context.Context, job *paiv1beta1.J
 	return onJobStorageSet(ctx, r.Client, job,
 		func(ctx context.Context, cli client.Client, ss *paiv1beta1.StorageSet) error {
 			if ss.Labels != nil && ss.Labels[pai.LabelStorageSetKind] == pai.LabelStorageSetKindDataSet {
+				if _, ok := ss.Labels[pai.LabelIsLabeling]; !ok {
+					return nil
+				}
 				patch := client.RawPatch(types.MergePatchType,
 					fmt.Appendf(nil, `{"metadata":{"labels":{"%s":null}}}`, pai.LabelIsLabeling),
 				)
