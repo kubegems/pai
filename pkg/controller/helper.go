@@ -26,6 +26,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"kubegems.io/pai/pkg/apis/pai"
+	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -84,11 +85,22 @@ func RandString(n int) string {
 	return string(b)
 }
 
+func GetReadOnlyDef(m map[string]string, def bool) bool {
+	if m == nil {
+		return def
+	}
+	str, ok := m[paiv1beta1.StorageSetConfigKeyReadOnly]
+	if !ok {
+		return def
+	}
+	return str == TRUE
+}
+
 func GetCapacityDef(m map[string]string, def resource.Quantity) resource.Quantity {
 	if m == nil {
 		return def
 	}
-	str, ok := m["capacity"]
+	str, ok := m[paiv1beta1.StorageSetConfigKeyCapacity]
 	if !ok {
 		return def
 	}

@@ -552,8 +552,8 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 			if pvcname == "" {
 				return fmt.Errorf("storage set %s has no pvc yet", ss.Name)
 			}
-			// once shared, readonly
-			readonly := vol.Readonly || (ss.Labels != nil && ss.Labels[pai.LabelShared] == LabelValueTrue)
+			// readonly from storage set or volume mount
+			readonly := GetReadOnlyDef(ss.Spec.Config, false) || vol.Readonly
 			volumes = append(volumes, v1.Volume{Name: simplestMountName, VolumeSource: v1.VolumeSource{
 				PersistentVolumeClaim: &v1.PersistentVolumeClaimVolumeSource{ClaimName: pvcname, ReadOnly: readonly},
 			}})

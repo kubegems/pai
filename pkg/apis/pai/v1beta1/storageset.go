@@ -57,6 +57,11 @@ type StorageProvider struct {
 	Config StorageProviderConfig `json:"config,omitempty"`
 }
 
+const (
+	StorageSetConfigKeyCapacity = "capacity"
+	StorageSetConfigKeyReadOnly = "readOnly"
+)
+
 type StorageProviderConfig map[string]string
 
 type StorageProviderState struct {
@@ -83,11 +88,11 @@ const (
 	StorageDownloaderKindPythonEnv      StorageDownloaderKind = "PythonEnv"
 	StorageDownloaderKindCopyData       StorageDownloaderKind = "CopyData"
 	StorageDownloaderKindModelPub       StorageDownloaderKind = "ModelPub"
-	StorageDownloaderKindModelPubTask   StorageDownloaderKind = "ModelPubTask" //一键发布任务
+	StorageDownloaderKindModelPubTask   StorageDownloaderKind = "ModelPubTask" // 一键发布任务
 	StorageDownloaderKindWarmUp         StorageDownloaderKind = "WarmUp"
 	StorageDownloaderKindClone          StorageDownloaderKind = "Clone"
 	StorageDownloaderKindMoha           StorageDownloaderKind = "Moha"
-	StorageDownloaderKindGeneralization StorageDownloaderKind = "Generalization" //数据集泛化任务
+	StorageDownloaderKindGeneralization StorageDownloaderKind = "Generalization" // 数据集泛化任务
 )
 
 type StorageDownloaderConfig map[string]string
