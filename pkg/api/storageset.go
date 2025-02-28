@@ -42,9 +42,8 @@ type StorageSet = service.StorageSet
 
 func (a *API) ListPublicStorageSet(resp http.ResponseWriter, req *http.Request) {
 	a.listStorageSet(resp, req, ListStorageSetOption{
-		Tenant:   request.Query(req, "tenant", ""),
-		Shared:   true,
-		IsSystem: false, // if IsSystem=true, it only system shared storagesets
+		Tenant: request.Query(req, "tenant", ""),
+		Shared: true,
 	})
 }
 
@@ -64,16 +63,18 @@ func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request) {
-	a.listStorageSet(resp, req, ListStorageSetOption{
+	isSystem := request.Query(req, "is-system", false)
+	options := ListStorageSetOption{
 		Tenant:   request.Path(req, "tenant", ""),
 		Shared:   request.Query(req, "shared", false),
-		IsSystem: request.Query(req, "is-system", false),
-	})
+		IsSystem: &isSystem,
+	}
+	a.listStorageSet(resp, req, options)
 }
 
 type ListStorageSetOption struct {
 	Tenant   string
-	IsSystem bool
+	IsSystem *bool
 	Shared   bool
 }
 

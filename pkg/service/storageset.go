@@ -180,7 +180,7 @@ type ListOptions struct {
 	Selector       labels.Selector
 	Tenant         string
 	Shared         bool
-	IsSystem       bool
+	IsSystem       *bool
 	ExcludeSources []string
 	Source         string
 
@@ -218,8 +218,13 @@ func (m *CoreService) ListStorageSet(
 	if options.Shared {
 		addedLabels[pai.LabelShared] = "true"
 	}
-	if options.IsSystem {
-		addedLabels[pai.LabelIsSystem] = "true"
+	if options.IsSystem != nil {
+		if *options.IsSystem {
+			addedLabels[pai.LabelIsSystem] = "true"
+		} else {
+			// notexist
+			addedLabels[pai.LabelIsSystem] = ""
+		}
 	}
 	selector, err := addToSelector(options.Selector, addedLabels)
 	if err != nil {
@@ -266,6 +271,14 @@ func addToSelector(selector labels.Selector, kvs map[string]string) (labels.Sele
 		selector = labels.NewSelector()
 	}
 	for k, v := range kvs {
+		if v == "" {
+			r, err := labels.NewRequirement(k, selection.DoesNotExist, nil)
+			if err != nil {
+				return selector, err
+			}
+			selector = selector.Add(*r)
+			continue
+		}
 		r, err := labels.NewRequirement(k, selection.Equals, []string{v})
 		if err != nil {
 			return selector, err

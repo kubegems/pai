@@ -9,7 +9,6 @@ import (
 	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/request"
 	"kubegems.io/library/rest/response"
-	"kubegems.io/pai/pkg/apis/pai"
 	"kubegems.io/pai/pkg/service"
 	"kubegems.io/pai/pkg/storage"
 )
@@ -19,6 +18,8 @@ type StorageSetTemplate struct {
 	Kind        service.StorageSetKind   `json:"kind"`
 	Downloaders service.Downloaders      `json:"downloaders"`
 	Config      StorageSetTemplateConfig `json:"config"`
+	Public      bool                     `json:"public"`
+	IsSystem    bool                     `json:"isSystem"`
 }
 
 type StorageSetTemplateConfig map[string]any
@@ -80,7 +81,7 @@ func (a *API) CreateStorageSetTemplate(kind service.StorageSetKind) http.Handler
 			if err := request.Body(r, obj); err != nil {
 				return nil, err
 			}
-			obj.Labels = labels.Merge(obj.Labels, map[string]string{pai.LabelIsSystem: "true"})
+			setSystemPublic(obj)
 			if err := a.service.Storage().
 				On(service.CondEqual("kind", kind)).
 				Create(ctx, obj); err != nil {
@@ -89,6 +90,11 @@ func (a *API) CreateStorageSetTemplate(kind service.StorageSetKind) http.Handler
 			return obj, nil
 		})
 	}
+}
+
+func setSystemPublic(obj *StorageSetTemplate) {
+	obj.Public = true
+	obj.IsSystem = true
 }
 
 func (a *API) UpdateStorageSetTemplate(kind service.StorageSetKind) http.HandlerFunc {
@@ -101,7 +107,7 @@ func (a *API) UpdateStorageSetTemplate(kind service.StorageSetKind) http.Handler
 			if ss.Name != obj.GetName() {
 				return nil, fmt.Errorf("name in body [%s] not match in path [%s]", obj.GetName(), ss.Name)
 			}
-			obj.Labels = labels.Merge(obj.Labels, map[string]string{pai.LabelIsSystem: "true"})
+			setSystemPublic(obj)
 			if err := a.service.Storage().
 				On(service.CondEqual("kind", kind)).
 				Update(ctx, obj); err != nil {
