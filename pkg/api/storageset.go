@@ -48,18 +48,15 @@ func (a *API) ListPublicStorageSet(resp http.ResponseWriter, req *http.Request) 
 }
 
 func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request) {
-	region, fullname := request.Path(req, "region", ""), request.Path(req, "name", "")
-	_, _ = region, fullname
-	ss := &service.StorageSet{FullName: fullname}
-	if err := a.service.GetStorageSet(req.Context(), ss, service.GetStorageSetOptions{}); err != nil {
-		response.Error(resp, err)
-		return
-	}
-	if !ss.Public {
-		response.Error(resp, fmt.Errorf("not found"))
-		return
-	}
-	response.OK(resp, ss)
+	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
+		if err := a.service.GetStorageSet(req.Context(), ss, service.GetStorageSetOptions{}); err != nil {
+			return nil, err
+		}
+		if !ss.Public {
+			return nil, fmt.Errorf("not found")
+		}
+		return ss, nil
+	})
 }
 
 func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request) {
