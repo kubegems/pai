@@ -37,6 +37,11 @@ func IsShared(obj client.Object) bool {
 	return labels != nil && labels[pai.LabelShared] == TRUE
 }
 
+func IsReadOnly(obj client.Object) bool {
+	labels := obj.GetLabels()
+	return labels != nil && (labels[pai.LabelStorageReadOnly] == TRUE || labels["storageset.config.readOnly"] == TRUE)
+}
+
 func SetShared(obj client.Object) {
 	labels := obj.GetLabels()
 	if labels == nil {

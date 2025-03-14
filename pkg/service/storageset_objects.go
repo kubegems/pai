@@ -95,6 +95,11 @@ func (m *CoreService) UpdateDataManager(
 	if opts.On {
 		originOptions := make(map[string]string)
 		parseMountOptions(pv.Spec.MountOptions, originOptions)
+		// 只读模式，不支持开启缓存
+		_, readonly := originOptions["read-only"]
+		if readonly {
+			return fmt.Errorf("readonly storage set can not enable data manager")
+		}
 		if opts.CacheSize > 0 {
 			originOptions["cache-size"] = strconv.Itoa(int(opts.CacheSize))
 		}

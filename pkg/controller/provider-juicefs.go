@@ -22,6 +22,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -186,7 +187,6 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 			}
 		}
 	}
-
 	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: ss.Name, Namespace: ss.Namespace}}
 	if _, err := controllerutil.CreateOrUpdate(ctx, p.Cli, pvc, func() error {
 		// merge labels and annotations
@@ -204,6 +204,9 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 	}); err != nil {
 		return err
 	}
+	if err := p.setPVCReadOnly(ctx, pvc.Name, pvc.Namespace, IsReadOnly(ss)); client.IgnoreNotFound(err) != nil {
+		return err
+	}
 	if ss.Status.State.Status == nil {
 		ss.Status.State.Status = map[string]string{}
 	}
@@ -211,6 +214,53 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 	ss.Status.State.Status[StorageSetStatusKeyPersistentVolumeClaimSize] = pvc.Status.Capacity.Storage().String()
 	ss.Status.State.Status[StorageSetStatusKeyS3Bucket] = pvc.Name
 	return nil
+}
+
+// 只读选项和数据缓存互斥
+func (p *JuiceFSStorageProvider) setPVCReadOnly(ctx context.Context, pvcname, namespace string, readonly bool) error {
+	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: pvcname, Namespace: namespace}}
+	if err := p.Cli.Get(ctx, client.ObjectKeyFromObject(pvc), pvc); err != nil {
+		return err
+	}
+	pvname := pvc.Spec.VolumeName
+	pv := &corev1.PersistentVolume{ObjectMeta: metav1.ObjectMeta{Name: pvname}}
+	if err := p.Cli.Get(ctx, client.ObjectKeyFromObject(pv), pv); err != nil {
+		return err
+	}
+	originOptions := make(map[string]string)
+	for _, opt := range pv.Spec.MountOptions {
+		index := strings.Index(opt, "=")
+		if index == -1 {
+			originOptions[opt] = ""
+			continue
+		}
+		originOptions[opt[:index]] = opt[index+1:]
+	}
+	delete(originOptions, "read-only")
+	if readonly {
+		originOptions["read-only"] = ""
+	}
+	newMountOptions := optionsToSlice(originOptions)
+	_, err := controllerutil.CreateOrUpdate(ctx, p.Cli, pv, func() error {
+		pv.Spec.MountOptions = newMountOptions
+		return nil
+	})
+	return err
+}
+
+func optionsToSlice(mp map[string]string) []string {
+	var s []string
+	for k, v := range mp {
+		key := strings.TrimSpace(k)
+		value := strings.TrimSpace(v)
+		if value == "" {
+			s = append(s, key)
+		} else {
+			s = append(s, key+"="+value)
+		}
+	}
+	sort.Strings(s)
+	return s
 }
 
 func (p *JuiceFSStorageProvider) RemoveStorageSet(ctx context.Context, ss *paiv1beta1.StorageSet) error {

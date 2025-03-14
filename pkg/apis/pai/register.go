@@ -48,6 +48,7 @@ const (
 	LabelRoleName           = "pai.kubegems.io/role-name"
 	LabelGeneration         = "pai.kubegems.io/generation"
 	LabelShared             = "pai.kubegems.io/shared"
+	LabelStorageReadOnly    = "pai.kubegems.io/storageset-readonly"
 	LabelNodeRole           = "pai.kubegems.io/node-role"
 	LabelJobKind            = "pai.kubegems.io/job-kind"
 	LabelMountSource        = "pai.kubegems.io/mount-source"
