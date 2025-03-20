@@ -186,7 +186,7 @@ controller:
   juicefs:
     enabled: true
     chart:
-      url: https://juicedata.github.io/charts
+      url: https://charts.kubegems.io/kubegems
       name: juicefs-csi-driver
       version: "0.19.2"
     mountPod:

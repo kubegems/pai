@@ -22,6 +22,10 @@ Return the proper image name
 {{- end -}}
 {{- end -}}
 
+{{- define "juicefs-csi.tag" -}}
+{{- printf "v%s" .Chart.AppVersion | toString -}}
+{{- end -}}
+
 {{- define "kubegems-pai.fullname" -}}
 {{- printf "%s" (include "common.names.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
