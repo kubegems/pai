@@ -84,7 +84,7 @@ func (m *CoreService) CreateTemplateJob(ctx context.Context, region string, obj 
 	if err != nil {
 		return err
 	}
-	return m.CreateJob(ctx, region, obj.Tenant, job, CreateJobOptions{CreateOutPut: true})
+	return m.CreateJob(ctx, region, obj.Tenant, job, CreateJobOptions{})
 }
 
 func (m *CoreService) UpdateTemplateJob(ctx context.Context, region string, obj *TemplateJob) error {
@@ -92,7 +92,7 @@ func (m *CoreService) UpdateTemplateJob(ctx context.Context, region string, obj 
 	if err != nil {
 		return err
 	}
-	return m.CreateJob(ctx, region, obj.Tenant, job, CreateJobOptions{CreateOutPut: true, Upsert: true})
+	return m.UpdateJob(ctx, region, obj.Tenant, job, CreateJobOptions{})
 }
 
 func (m *CoreService) GetTemplateJob(ctx context.Context,
@@ -239,7 +239,7 @@ func (m *CoreService) CreateTemplateJobEvaluation(ctx context.Context, region st
 	beforeupdate := func(ctx context.Context, evjob *paiv1beta1.Job) error {
 		return controllerutil.SetControllerReference(job.Raw, evjob, controller.GetScheme())
 	}
-	opt := CreateJobOptions{Upsert: true, PreCreateCallback: beforeupdate}
+	opt := CreateJobOptions{PreCreateCallback: beforeupdate}
 	if err := m.CreateJob(ctx, region, tpljob.Tenant, evaljob, opt); err != nil {
 		return nil, err
 	}
@@ -253,7 +253,9 @@ func (m *CoreService) GetTemplateJobEvaluation(ctx context.Context, region strin
 
 func (m *CoreService) DeleteTemplateJobEvaluation(ctx context.Context, region string, obj *Job) error {
 	evaluationName := evaluationNameOfJob(obj)
-	return m.DeleteJob(ctx, region, obj.Tenant, evaluationName, DeleteJobOptions{})
+	return m.DeleteJob(ctx, region, obj.Tenant, evaluationName, DeleteJobOptions{
+		SkipDeletOutPut: true,
+	})
 }
 
 func ValidateSchema(ctx context.Context, schema *spec.Schema, values any) error {

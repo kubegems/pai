@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	v1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -369,16 +370,26 @@ func (m *CoreService) completeSKUDetails(ctx context.Context, region string, lis
 }
 
 type CreateJobOptions struct {
-	Upsert       bool
-	CreateOutPut bool
 	// PreCreateCallback called after complete paijob from job but before submit
 	// It provide a chance to modify paijob
 	PreCreateCallback func(ctx context.Context, job *paiv1beta1.Job) error
 }
 
-// nolint funlen
 func (m *CoreService) CreateJob(ctx context.Context,
 	region string, tenant string, job *Job, options CreateJobOptions,
+) error {
+	return m.applyJob(ctx, region, tenant, job, false, options)
+}
+
+func (m *CoreService) UpdateJob(ctx context.Context,
+	region string, tenant string, job *Job, options CreateJobOptions,
+) error {
+	return m.applyJob(ctx, region, tenant, job, true, options)
+}
+
+// nolint funlen
+func (m *CoreService) applyJob(ctx context.Context,
+	region string, tenant string, job *Job, isupdate bool, options CreateJobOptions,
 ) error {
 	job.Region, job.Tenant = region, tenant
 	cli, err := m.c.ClientOf(region)
@@ -399,8 +410,8 @@ func (m *CoreService) CreateJob(ctx context.Context,
 		// applyJobWorkingDir(job)
 	// only training job need output now
 	case pai.JobKindTraining:
-		if options.CreateOutPut {
-			if err := m.applyJobOutPut(ctx, cli, region, tenant, job); err != nil {
+		if createoutputpath := job.Annotations[pai.AnnotationCreateOutPut]; createoutputpath != "" {
+			if err := m.applyJobOutPut(ctx, cli, region, tenant, job, createoutputpath); err != nil {
 				return err
 			}
 		}
@@ -425,7 +436,7 @@ func (m *CoreService) CreateJob(ctx context.Context,
 		},
 	}
 	// if create job return exist error
-	if !options.Upsert {
+	if !isupdate {
 		job.To(paijob, m.options.Namespace, regionInstance)
 		if options.PreCreateCallback != nil {
 			if err := options.PreCreateCallback(ctx, paijob); err != nil {
@@ -434,7 +445,7 @@ func (m *CoreService) CreateJob(ctx context.Context,
 		}
 		return cli.Create(ctx, paijob)
 	}
-	if _, err := controllerutil.CreateOrUpdate(ctx, cli, paijob, func() error {
+	return GetAndUpdate(ctx, cli, paijob, func() error {
 		job.To(paijob, m.options.Namespace, regionInstance)
 		if options.PreCreateCallback != nil {
 			if err := options.PreCreateCallback(ctx, paijob); err != nil {
@@ -442,10 +453,22 @@ func (m *CoreService) CreateJob(ctx context.Context,
 			}
 		}
 		return nil
-	}); err != nil {
+	})
+}
+
+func GetAndUpdate(ctx context.Context, c client.Client, obj client.Object, f controllerutil.MutateFn) error {
+	key := client.ObjectKeyFromObject(obj)
+	if err := c.Get(ctx, key, obj); err != nil {
 		return err
 	}
-	return nil
+	existing := obj.DeepCopyObject() //nolint
+	if err := f(); err != nil {
+		return err
+	}
+	if equality.Semantic.DeepEqual(existing, obj) {
+		return nil
+	}
+	return c.Update(ctx, obj)
 }
 
 var mountsWight = map[StorageSetKind]int{
@@ -505,8 +528,14 @@ func applyJobAffinityPreferLabel(job *Job, labelName string) {
 }
 
 func (m *CoreService) applyJobOutPut(
-	ctx context.Context, cli client.Client, region string, tenant string, job *Job,
+	ctx context.Context, cli client.Client, region string, tenant string, job *Job, outputmountpath string,
 ) error {
+	if outputmountpath == "true" {
+		outputmountpath = MountOutPutPath
+	}
+	if !strings.HasPrefix(outputmountpath, "/") {
+		return fmt.Errorf("output path must be absolute path")
+	}
 	// append out put if not exists
 	for i := range job.Config.Roles {
 		hasoutput := slices.ContainsFunc(job.Config.Roles[i].VolumeMountSets, func(mount VolumeMountSet) bool {
@@ -514,7 +543,7 @@ func (m *CoreService) applyJobOutPut(
 		})
 		if !hasoutput {
 			job.Config.Roles[i].VolumeMountSets = append(job.Config.Roles[i].VolumeMountSets, VolumeMountSet{
-				Kind: StorageSetKindOutput, Name: job.Name, TargetPath: MountOutPutPath,
+				Kind: StorageSetKindOutput, Name: job.Name, TargetPath: outputmountpath,
 			})
 		}
 	}
@@ -671,7 +700,7 @@ func (m *CoreService) GetJob(ctx context.Context, region string, tenant string, 
 }
 
 type DeleteJobOptions struct {
-	DeletOutPut bool
+	SkipDeletOutPut bool
 }
 
 func (m *CoreService) DeleteJob(ctx context.Context, region string, tenant string, name string, opt DeleteJobOptions) error {
@@ -687,7 +716,7 @@ func (m *CoreService) DeleteJob(ctx context.Context, region string, tenant strin
 	if err != nil {
 		return err
 	}
-	if opt.DeletOutPut {
+	if !opt.SkipDeletOutPut {
 		if err := m.removeJobOutPut(ctx, cli, region, tenant, job); err != nil {
 			return err
 		}

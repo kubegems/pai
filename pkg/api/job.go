@@ -83,7 +83,7 @@ func (a *API) CreateJob(resp http.ResponseWriter, req *http.Request) {
 			return nil, err
 		}
 		SetCreatorFromContext(ctx, job)
-		if err := a.service.CreateJob(ctx, region, tenant, job, service.CreateJobOptions{CreateOutPut: true}); err != nil {
+		if err := a.service.CreateJob(ctx, region, tenant, job, service.CreateJobOptions{}); err != nil {
 			return nil, err
 		}
 		return job, nil
@@ -98,7 +98,7 @@ func (a *API) UpdateJob(resp http.ResponseWriter, req *http.Request) {
 		}
 		job.Name = name
 		SetCreatorFromContext(ctx, job)
-		if err := a.service.CreateJob(ctx, region, tenant, job, service.CreateJobOptions{Upsert: true, CreateOutPut: true}); err != nil {
+		if err := a.service.UpdateJob(ctx, region, tenant, job, service.CreateJobOptions{}); err != nil {
 			return nil, err
 		}
 		return job, nil
@@ -113,7 +113,7 @@ func (a *API) GetJob(resp http.ResponseWriter, req *http.Request) {
 
 func (a *API) DeleteJob(resp http.ResponseWriter, req *http.Request) {
 	a.JobFunc(resp, req, func(ctx context.Context, region, tenant, name string, kind JobKind) (any, error) {
-		return nil, a.service.DeleteJob(ctx, region, tenant, name, service.DeleteJobOptions{DeletOutPut: true})
+		return nil, a.service.DeleteJob(ctx, region, tenant, name, service.DeleteJobOptions{})
 	})
 }
 

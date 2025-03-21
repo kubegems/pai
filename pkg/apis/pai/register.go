@@ -86,6 +86,9 @@ const (
 	AnnotationSkuConfig              = "pai.kubegems.io/sku-config"
 	AnnotationIngressClassName       = "kubernetes.io/ingress.class"
 
+	// AnnotationCreateOutPut is create a output storage set for the job
+	AnnotationCreateOutPut           = "pai.kubegems.io/create-output"
+
 	// LabelDisplayName is used to display the name of the resource
 	// and it can be changed by user
 	AnnotationDisplayName = "pai.kubegems.io/display-name"
