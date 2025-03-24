@@ -84,6 +84,7 @@ const (
 	StorageDownloaderKindURI            StorageDownloaderKind = "URI"
 	StorageDownloaderKindHDFS           StorageDownloaderKind = "HDFS"
 	StorageDownloaderKindHuggingFace    StorageDownloaderKind = "HuggingFace"
+	StorageDownloaderKindModelScope     StorageDownloaderKind = "ModelScope"
 	StorageDownloaderKindModelx         StorageDownloaderKind = "ModelX"
 	StorageDownloaderKindPythonEnv      StorageDownloaderKind = "PythonEnv"
 	StorageDownloaderKindCopyData       StorageDownloaderKind = "CopyData"

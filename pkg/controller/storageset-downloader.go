@@ -292,6 +292,12 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		if err := completeHFContainer(&c, r.images.HuggingFace, downloader.Config); err != nil {
 			return err
 		}
+	case paiv1beta1.StorageDownloaderKindModelScope:
+		//从ModelScope中下载模型集或数据集
+		c.ImagePullPolicy = corev1.PullAlways
+		if err := completeModelScopeContainer(&c, r.images.ModelScope, downloader.Config); err != nil {
+			return err
+		}
 	case paiv1beta1.StorageDownloaderKindMoha:
 		// 来自魔哈
 		c.ImagePullPolicy = corev1.PullAlways
@@ -534,6 +540,22 @@ func completedGitContainer(c *corev1.Container, config map[string]string, gitima
 	return nil
 }
 
+func completeModelScopeContainer(c *corev1.Container, image string, config map[string]string) error {
+	giturl := tryKeysDef("https://www.modelscope.cn", config, "url", "addr")
+	giturl += "/" + tryKeys(config, "name", "repo")
+	realurl, err := url.JoinPath(giturl, ".git")
+	if err != nil {
+		return err
+	}
+	gitu, err := url.Parse(realurl)
+	if err != nil {
+		return fmt.Errorf("invalid git url: %s", err)
+	}
+	gitu.User = url.UserPassword(tryKeys(config, "username", "user"), tryKeys(config, "password", "token"))
+	c.Image = tryKeysDef(image, config, "image", "docker")
+	c.Args = []string{gitu.String()}
+	return nil
+}
 func completeHFContainer(c *corev1.Container, hfimage string, config map[string]string) error {
 	giturl := tryKeysDef("https://huggingface.co", config, "url", "addr")
 	typ := tryKeysDef("model", config, "type", "repo-type")

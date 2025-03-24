@@ -68,6 +68,7 @@ type Options struct {
 type ImagesOptions struct {
 	Base                    string `json:"base,omitempty"`
 	HuggingFace             string `json:"huggingFace,omitempty"`
+	ModelScope              string `json:"modelScope,omitempty"`
 	Modelx                  string `json:"modelx,omitempty"`
 	Git                     string `json:"git,omitempty"`
 	DistributionInitializer string `json:"distributionInitializer,omitempty"`
@@ -94,6 +95,7 @@ func NewDefaultOptions() *Options {
 		Images: &ImagesOptions{
 			Base:                    "registry.cn-beijing.aliyuncs.com/kubegems/busybox:latest",
 			HuggingFace:             "registry.cn-beijing.aliyuncs.com/kubegems/huggingface-downloader:latest",
+			ModelScope:              "registry.cn-beijing.aliyuncs.com/kubegems/modelscope-downloader:latest",
 			Modelx:                  "registry.cn-beijing.aliyuncs.com/kubegems/modelx:latest",
 			Git:                     "registry.cn-beijing.aliyuncs.com/kubegems/git-downloader:latest",
 			DistributionInitializer: "registry.cn-beijing.aliyuncs.com/kubegems/distribution-initializer:latest",
