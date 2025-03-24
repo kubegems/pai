@@ -542,11 +542,13 @@ func completedGitContainer(c *corev1.Container, config map[string]string, gitima
 
 func completeModelScopeContainer(c *corev1.Container, image string, config map[string]string) error {
 	giturl := tryKeysDef("https://www.modelscope.cn", config, "url", "addr")
-	giturl += "/" + tryKeys(config, "name", "repo")
-	realurl, err := url.JoinPath(giturl, ".git")
-	if err != nil {
-		return err
+	typ := tryKeysDef("model", config, "type", "repo-type")
+	switch typ {
+	case pai.LabelStorageSetKindDataSet:
+		giturl += "/datasets"
 	}
+	giturl += "/" + tryKeys(config, "name", "repo")
+	realurl := giturl + ".git"
 	gitu, err := url.Parse(realurl)
 	if err != nil {
 		return fmt.Errorf("invalid git url: %s", err)
