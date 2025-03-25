@@ -320,6 +320,11 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		}
 		c.Args = []string{tryKeysDef("pull", downloader.Config, "action"), modelxurl, "."}
 	case paiv1beta1.StorageDownloaderKindPythonEnv: // init workspace python env job
+		workDir = "/data/conda"
+		c.WorkingDir = workDir
+		c.VolumeMounts = []corev1.VolumeMount{
+			{Name: "data", MountPath: workDir},
+		}
 		c.Image = tryKeysDef(r.images.PythonEnv, downloader.Config, "image")
 		var reqCmd string
 		reqs := tryKeys(downloader.Config, "requir", "requires") // tensorflow==2.3.1;fastapi==0.63.0
@@ -553,7 +558,9 @@ func completeModelScopeContainer(c *corev1.Container, image string, config map[s
 	if err != nil {
 		return fmt.Errorf("invalid git url: %s", err)
 	}
-	gitu.User = url.UserPassword(tryKeys(config, "username", "user"), tryKeys(config, "password", "token"))
+	if tryKeys(config, "password", "token") != "" {
+		gitu.User = url.UserPassword(tryKeys(config, "username", "user"), tryKeys(config, "password", "token"))
+	}
 	c.Image = tryKeysDef(image, config, "image", "docker")
 	c.Args = []string{gitu.String()}
 	return nil
