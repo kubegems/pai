@@ -1,0 +1,3278 @@
+items:
+- config:
+    schema:
+      properties:
+        inference:
+          description: 语音识别（Automatic Speech Recognition，ASR）可以将音视频中包含的人类声音转换为文本。适用于会议记录、客户服务、媒体制作、市场研究及多样化的实时交互场景，能显著提升工作效率、服务质量与人机交互体验
+          properties:
+            model:
+              cols: 4
+              enum:
+              - whisper-large-v3-turbo
+              render: card
+              title: 选择模型
+              type: string
+              x-enum:
+              - text: |-
+                  whisper-large-v3-turbo
+                  由 OpenAI开发的最先进的自动语音识别（ASR）和语音翻译模型
+                value: whisper-large-v3-turbo
+              x-order: 1
+            replicas:
+              default: 1
+              title: (必填)服务实例数量
+              type: integer
+              x-order: 5
+            sku:
+              title: (必填)SKU规格
+              type: string
+              x-order: 4
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+          title: ASR Model
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: vllm
+      config:
+        roles:
+          - name: job
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.3"
+            replicas: {{ .Values.inference.replicas }}
+            sku: "{{ .Values.inference.sku }}"
+            ports:
+              - name: api
+                port: 8000
+            volumeMountSets:
+              - name: "{{ .Values.inference.model }}"
+                kind: modelset
+                targetPath: /workspace/models
+                source: default
+            shmSize: 2Gi
+            command:
+              - "sh"
+              - "-c"
+              - >
+                pip install vllm[audio] &&
+                vllm serve /workspace/models
+                --block-size 128
+                --trust-remote-code
+                --disable-log-requests
+                --gpu_memory_utilization 0.95
+                --dtype auto
+                --served-model-name {{ .Values.inference.model }}
+                {{- if .Values.inference.apiParam.tokenEnabled }}
+                --api-key {{ .Values.inference.apiParam.token }}
+                {{- end }}
+                --max-num-seqs 256
+  description: 语音识别（ASR）可以将音视频中包含的人类声音转换为文本。适用于会议记录、客户服务、媒体制作、市场研究及多样化的实时交互场景，能显著提升工作效率、服务质量与人机交互体验
+  displayName: 语音识别模型服务
+  kind: llm
+  name: asr
+- config:
+    schema:
+      properties:
+        inference:
+          description: 采用ktransformers框架单卡部署 DeepSeek R1 Q4_K_M满血版,极致降低本地部署成本
+          properties:
+            model:
+              cols: 4
+              enum:
+              - UD-IQ1_S
+              - UD-IQ1_M
+              - UD-IQ2_XXS
+              - UD-Q2_K_XL
+              - Q3_K_M
+              - Q4_K_M
+              - Q5_K_M
+              - Q6_K
+              - Q8_0
+              render: card
+              title: 模型参数
+              type: string
+              x-enum:
+              - text: |-
+                  1.5bit
+                  UD-IQ1_S
+                value: UD-IQ1_S
+              - text: |-
+                  1.73bit
+                  UD-IQ1_M
+                value: UD-IQ1_M
+              - text: |-
+                  2.22bit
+                  UD-IQ2_XXS
+                value: UD-IQ2_XXS
+              - text: |-
+                  2.51bit
+                  UD-Q2_K_XL
+                value: UD-Q2_K_XL
+              - text: |-
+                  3bit
+                  Q3_K_M
+                value: Q3_K_M
+              - text: |-
+                  4bit
+                  Q4_K_M
+                value: Q4_K_M
+              - text: |-
+                  5bit
+                  Q5_K_M
+                value: Q5_K_M
+              - text: |-
+                  6bit
+                  Q6_K
+                value: Q6_K
+              - text: |-
+                  8bit
+                  Q8_0
+                value: Q8_0
+              x-order: 1
+            sku:
+              title: (必填)SKU规格,务必保证内存容量充足
+              x-order: 2
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+          title: Deepseek(ktransformers版)
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: ktransformers
+      config:
+        roles:
+        - name: job
+          image: registry.cn-hangzhou.aliyuncs.com/xiaoshiai/ktransformers:v0.2.3
+          replicas: 1
+          sku: {{ .Values.inference.sku }}
+          ports:
+          - name: api
+            port: 8000
+          shmSize: 2Gi
+          env:
+          - name: XPAI_MODEL_NAME
+            value: "DeepSeek-R1"
+          volumeMountSets:
+          - name: deepseek-r1-gguf
+            kind: modelset
+            targetPath: /workspace/model/gguf
+            source: default
+          - name: deepseek-r1
+            kind: modelset
+            targetPath: /workspace/model/r1
+            source: default
+          command:
+          - "/bin/sh"
+          - "-c"
+          - >-
+            ktransformers --model_path /workspace/model/r1/ --gguf_path /workspace/model/gguf/DeepSeek-R1-{{ .Values.inference.model }}
+            --use_cuda_graph --force_think --model_name DeepSeek-R1
+            --cpu_infer {{ .Values.inference.cpuInfer | default "16" }}
+            --max_new_tokens 2048 --port 8000 --cache_lens 12288
+  description: 采用ktransformers框架单卡部署 DeepSeek R1 Q4_K_M满血版,极致降低本地部署成本
+  displayName: DeepSeek(单卡版)
+  kind: llm
+  name: deepseek-aio
+- config:
+    schema:
+      properties:
+        inference:
+          description: 采用Q4量化后的DeepSeep模型,最大支持参数32B以下,适合在单块GPU的环境快速体验模型能力
+          properties:
+            model:
+              title: 选择模型集
+              type: string
+              x-order: 3
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 模型名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 模型详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  - description: 是否公开
+                    jsonPath: $.public
+                    title: 公开
+                    type: boolean
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-deepseek
+                      in (true),pai.kubegems.io/tag-gguf in (true)
+                  key: $.name
+            params:
+              default: 7B
+              enum:
+              - 1.5B
+              - 7B
+              - 8B
+              - 14B
+              - 32B
+              render: radio
+              title: 模型参数
+              type: string
+              x-order: 1
+            replicas:
+              default: 1
+              title: (必填)服务实例数量
+              type: integer
+              x-order: 5
+            sku:
+              title: (必填)SKU规格
+              type: string
+              x-order: 4
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+            task:
+              default: generate
+              description: 每个vLLM实例仅支持一个任务,即使相同的模型可以用于多个任务
+              enum:
+              - generate
+              - embed
+              - classify
+              - score
+              - reward
+              render: card
+              title: (必填)推理任务类型
+              type: string
+              x-enum:
+              - text: |-
+                  generate
+                  生成
+                value: generate
+              - text: |-
+                  embed
+                  嵌入
+                value: embed
+              - text: |-
+                  classify
+                  分类
+                value: classify
+              - text: |-
+                  score
+                  评分
+                value: score
+              - text: |-
+                  reward
+                  奖励
+                value: reward
+              x-order: 2
+          title: Deepseek(轻量版)
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: vllm
+      config:
+        roles:
+          - name: job
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.3"
+            replicas: {{ .Values.inference.replicas }}
+            sku: "{{ .Values.inference.sku }}"
+            ports:
+              - name: api
+                port: 8000
+            volumeMountSets:
+              - name: "{{ .Values.inference.model }}"
+                kind: modelset
+                targetPath: /workspace/models
+                source: default
+            shmSize: 4Gi
+            command:
+              - "sh"
+              - "-c"
+              - >-
+                vllm serve
+                {{- if eq .Values.inference.params "7B" }}
+                /workspace/models/DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf
+                --served-model-name DeepSeek-R1-Distill-Qwen-7B-32k
+                {{- else if eq .Values.inference.params "1.5B" }}
+                /workspace/models/DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf
+                --served-model-name DeepSeek-R1-Distill-Qwen-1.5B-32k
+                {{- else if eq .Values.inference.params "8B" }}
+                /workspace/models/DeepSeek-R1-Distill-Llama-8B-Q4_K_M.gguf
+                --served-model-name DeepSeek-R1-Distill-Llama-8B-32k
+                {{- else if eq .Values.inference.params "14B" }}
+                /workspace/models/DeepSeek-R1-Distill-Qwen-14B-Q4_K_M.gguf
+                --served-model-name DeepSeek-R1-Distill-Qwen-14B-32k
+                {{- else if eq .Values.inference.params "32B" }}
+                /workspace/models/DeepSeek-R1-Distill-Qwen-32B-Q4_K_M.gguf
+                --served-model-name DeepSeek-R1-Distill-Qwen-32B-32k
+                {{- end }}
+                --task {{ .Values.inference.task }}
+                --block-size 128
+                --gpu_memory_utilization 1
+                --trust-remote-code
+                --disable-log-requests
+                --max-model-len 32768
+                --dtype auto
+                {{- if .Values.inference.apiParam.tokenEnabled }}
+                --api-key {{ .Values.inference.apiParam.token }}
+                {{- end }}
+                --max-num-seqs 256
+                --max-num-batched-tokens 32768
+                --quantization gguf
+                --enable-prefix-caching
+                --enable-chunked-prefill
+                --chat-template /workspace/models/template_deepseek_r1.jinja
+  description: 采用Q4量化后的DeepSeep模型,最大支持参数32B以下,适合在显存在24GB下环境快速体验模型能力
+  displayName: DeepSeek(入门级)
+  kind: llm
+  name: deepseek-lite
+- config:
+    schema:
+      properties:
+        inference:
+          description: DeepSeek-R1满血版(671B)模型,性能与OpenAI-o1相当
+          properties:
+            model:
+              title: 选择模型集
+              type: string
+              x-order: 3
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 模型名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 模型详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  - description: 是否公开
+                    jsonPath: $.public
+                    title: 公开
+                    type: boolean
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-deepseek
+                      in (true),pai.kubegems.io/tag-671b in (true)
+                  key: $.name
+            quantifyParam:
+              default: awq
+              enum:
+              - none
+              - awq
+              - gguf
+              render: card
+              title: 量化设置,开启量化设置在单机上运行 671B 模型
+              type: string
+              x-enum:
+              - text: 不使用量化模型(满血版)
+                value: none
+              - text: awq(高效、快速、兼容性强)
+                value: awq
+              - text: gguf(通用、优化、广泛支持)
+                value: gguf
+              x-order: 3
+            sku:
+              title: (必填)SKU规格
+              type: string
+              x-order: 4
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+          title: Deepseek-R1(671B)
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: vllm
+      config:
+        roles:
+        {{- if eq .Values.inference.quantifyParam "awq" }}
+          - name: job
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.2"
+            replicas: 1
+            sku: "{{ .Values.inference.sku }}"
+            ports:
+              - name: api
+                port: 8000
+            volumeMountSets:
+              - name: "{{ .Values.inference.model }}"
+                kind: modelset
+                targetPath: /workspace/models
+            shmSize: 24Gi
+            command:
+              - "sh"
+              - "-c"
+              - >
+                vllm serve /workspace/models
+                --task generate
+                --trust-remote-code
+                --disable-log-requests
+                --gpu_memory_utilization 0.97
+                --max-model-len 65536
+                --quantization moe_wna16
+                --kv-cache-dtype fp8_e5m2
+                --served-model-name DeepSeek-R1-64k
+                {{- if .Values.inference.apiParam.tokenEnabled }}
+                --api-key {{ .Values.inference.apiParam.token }}
+                {{- end }}
+                --max-num-seqs 256
+                --max-num-batched-tokens 65536
+                --enable-prefix-caching
+                --enable-chunked-prefill
+                --calculate-kv-scales
+                --chat-template /workspace/models/template_deepseek_r1.jinja
+        {{- else }}
+        {{- end }}
+  description: DeepSeek-R1满血版(671B)模型,性能与OpenAI-o1相当
+  displayName: DeepSeek(旗舰级)
+  kind: llm
+  name: deepseek-reasoner
+- annotations:
+    pai.kubegems.io/description-markdown: <p>| Model&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      Context Size | VRAM Req uiremen | Recommended GPUs&nbsp;|</p><p>| ----------------------------
+      | ------------ | ---------------- | ----------------- |</p><p>| R1-Distill Qwen-1.5B(Q4_K_M)
+      | 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 2.86 GiB&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      RTX 4060 8GB x1&nbsp;&nbsp;|</p><p>| R1-Distill-Qwen-1.5B(08 0)&nbsp;&nbsp;|
+      32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 3.47 GiB&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| RTX
+      4060 8GB x1&nbsp;&nbsp;|</p><p>| R1-Distill-Qwen-1.5B(FP16)&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      4.82 GiB&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| RTX 4060 8GB x1&nbsp;&nbsp;|</p><p>|
+      R1DistillQwen-7B(Q4_K M)&nbsp;&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      7.90 GIB&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| RTX 4070 12GB x1&nbsp;|</p><p>| R1-Distillowen-7B(08
+      0)&nbsp;&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 10.83 GiB&nbsp;&nbsp;&nbsp;&nbsp;|
+      RTX 4080 16GBx1&nbsp;&nbsp;|</p><p>| R1-DistillQwen-7B(FP16)&nbsp;&nbsp;&nbsp;|
+      32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 17.01 GiB&nbsp;&nbsp;&nbsp;&nbsp;| RTX 4090
+      24GB x1&nbsp;|</p><p>| R1-DistillLlama-8B(Q4_K_M)&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      10.64 GiB&nbsp;&nbsp;&nbsp;&nbsp;| RTX 4080 16GB x1&nbsp;|</p><p>| R1-DistillLlama-8B(08
+      0)&nbsp;&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 13.77 GiB&nbsp;&nbsp;&nbsp;&nbsp;|
+      RTX 4080 16GB x1&nbsp;|</p><p>| R1-DistillLlama-8B(FP16 )&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      20.32 GiB&nbsp;&nbsp;&nbsp;&nbsp;| RTX 4090 24GB x1&nbsp;|</p><p>| R1-DistillQwen-14B(Q4_K_M)&nbsp;&nbsp;|
+      32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 16.80 GIB&nbsp;&nbsp;&nbsp;&nbsp;| RTX 4090
+      24GB x1&nbsp;|</p><p>| R1-Distill-Qwen-14B(Q8_0)&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      22.69 GiB&nbsp;&nbsp;&nbsp;&nbsp;| RTX 4090 24GB x 1 |</p><p>| R1-Distill-Qwen-14B(FP16)&nbsp;&nbsp;|
+      32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 34.91 GiB&nbsp;&nbsp;&nbsp;&nbsp;| RTX 4090
+      24GB x2&nbsp;|</p><p>| R1-Distill-Qwen-32B(Q4_K_M)&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      28.92 GiB&nbsp;&nbsp;&nbsp;&nbsp;| RTX 4080 16GB x2&nbsp;|</p><p>| R1-Distill-Qwen-32B(08
+      0)&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 42.50 GiB&nbsp;&nbsp;&nbsp;&nbsp;|
+      RTX 4090 24GB x3&nbsp;|</p><p>| R1Distill-Qwen-32B(FP16)&nbsp;&nbsp;&nbsp;|
+      32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 70.43 GiB&nbsp;&nbsp;&nbsp;&nbsp;| RTX 4090
+      24GB x4&nbsp;|</p><p>| R1-DistillLlama-70B(Q4_K_M)&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      53.41 GiB&nbsp;&nbsp;&nbsp;&nbsp;| A100 80GBx 1&nbsp;&nbsp;&nbsp;|</p><p>| R1-DistilLlama-70B(Q8_0)&nbsp;&nbsp;&nbsp;|
+      32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 83.15 GiB&nbsp;&nbsp;&nbsp;&nbsp;| A100 80GBx
+      1&nbsp;&nbsp;&nbsp;|</p><p>| R1DistillLlama-70B(FP16 )&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      143.83 GiB&nbsp;&nbsp;&nbsp;&nbsp;| A100 80GB x 2&nbsp;&nbsp;&nbsp;|</p><p>|
+      R1-671B(UDHQ1_S)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      225.27 GiB&nbsp;&nbsp;&nbsp;&nbsp;| A100 80GB x4&nbsp;&nbsp;&nbsp;|</p><p>|
+      R1-671B(UD-Q1_M)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      251.99 GiB&nbsp;&nbsp;&nbsp;&nbsp;| A100 80GBx4&nbsp;&nbsp;&nbsp;&nbsp;|</p><p>|
+      R1-671B(UDH02 XXS)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      277.36 GiB&nbsp;&nbsp;&nbsp;&nbsp;| A100 80GBx5&nbsp;&nbsp;&nbsp;&nbsp;|</p><p>|
+      R1671B(UD-02 K XL)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      305.71 GiB&nbsp;&nbsp;&nbsp;&nbsp;| A100 80GB x 5&nbsp;&nbsp;&nbsp;|</p><p>|
+      R1-671B(Q2_K_XS)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      300.73 GiB&nbsp;&nbsp;&nbsp;&nbsp;| A100 80GB x 5&nbsp;&nbsp;&nbsp;|</p><p>|
+      R1-671B(Q3 K_M)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      392.06 GiB&nbsp;&nbsp;&nbsp;&nbsp;| A100 80GB x 6&nbsp;&nbsp;&nbsp;|</p><p>|
+      R1-671B(Q4_K_M)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      471.33 GiB&nbsp;&nbsp;&nbsp;&nbsp;| A100 80GB x7&nbsp;&nbsp;&nbsp;|</p><p>|
+      R1-671B(Q5_K_M)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      537.31 GiB&nbsp;&nbsp;&nbsp;&nbsp;| A100 80GB x 8&nbsp;&nbsp;&nbsp;|</p><p>|
+      R1-671B(Q6_K)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      607.42 GiB&nbsp;&nbsp;&nbsp;&nbsp;| A100 80GB x 9&nbsp;&nbsp;&nbsp;|</p><p>|
+      R1-671B(Q8_0)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      758.54 GiB&nbsp;&nbsp;&nbsp;&nbsp;| A100 80GB x 11&nbsp;&nbsp;|</p><p>| R1-671B(FP8)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|
+      32K&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| 805.2 GB&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| A100
+      80GB x 13&nbsp;&nbsp;|</p>
+  config:
+    schema:
+      properties:
+        inference:
+          description: 采用推理性能优化后的DeepSeek模型,支持参数规模32B和70B,适合企业的通用场景
+          properties:
+            params:
+              default: 7B
+              enum:
+              - 7B
+              - 14B
+              - 32B
+              - 70B
+              render: card
+              title: 模型参数
+              type: string
+              x-enum:
+              - text: |-
+                  7B
+                  至少需要24GB显存
+                value: 7B
+              - text: |-
+                  14B
+                  至少需要48GB显存
+                value: 14B
+              - text: |-
+                  32B
+                  至少需要78GB显存
+                value: 32B
+              - text: |-
+                  70B
+                  至少需要1688GB显存
+                value: 70B
+              x-order: 1
+            replicas:
+              default: 1
+              title: (必填)服务实例数量
+              type: integer
+              x-order: 5
+            sku:
+              title: (必填)SKU规格
+              type: string
+              x-order: 4
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+          title: Deepseek(企业版)
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: vllm
+      config:
+        roles:
+          - name: job
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.3"
+            replicas: {{ .Values.inference.replicas }}
+            sku: "{{ .Values.inference.sku }}"
+            ports:
+              - name: api
+                port: 8000
+            volumeMountSets:
+              {{- if eq .Values.inference.params "7B" }}
+              - name: DeepSeek-R1-Distill-Qwen-7B
+              {{- else if eq .Values.inference.params "14B" }}
+              - name: DeepSeek-R1-Distill-Qwen-14B
+              {{- else if eq .Values.inference.params "32B" }}
+              - name: DeepSeek-R1-Distill-Qwen-32B
+              {{- else if eq .Values.inference.params "70B" }}
+              - name: DeepSeek-R1-Distill-Llama-70B
+              {{- end }}
+                kind: modelset
+                targetPath: /workspace/models
+                source: default
+            shmSize: 8Gi
+            command:
+              - "sh"
+              - "-c"
+              - >
+                vllm serve /workspace/models
+                --block-size 128
+                --trust-remote-code
+                --disable-log-requests
+                --gpu_memory_utilization 0.95
+                --max-model-len 32768
+                --dtype auto
+                --served-model-name DeepSeek-R1-Distill-Qwen-{{ .Values.inference.params }}-32k
+                {{- if .Values.inference.apiParam.tokenEnabled }}
+                --api-key {{ .Values.inference.apiParam.token }}
+                {{- end }}
+                --max-num-seqs 256
+                --max-num-batched-tokens 32768
+                --enable-prefix-caching
+                --enable-chunked-prefill
+                --calculate-kv-scales
+                --chat-template /workspace/models/template_deepseek_r1.jinja
+  description: 采用推理性能优化后的DeepSeek模型,支持参数规模32B和70B,适合企业的通用场景
+  displayName: DeepSeek(企业级)
+  kind: llm
+  name: deepseek-standard
+- config:
+    schema:
+      properties:
+        inference:
+          dscription: 嵌入式模型(Embedding)是一种广泛应用于自然语言处理(NLP)和计算机视觉(CV)等领域的机器学习模型,它可以将高维度的数据转化为低维度的嵌入空间(embedding
+            space),并保留原始数据的特征和语义信息,从而提高模型的效率和准确性
+          properties:
+            embedding_type:
+              default: text
+              enum:
+              - text
+              - vision
+              render: card
+              title: 选择Embedding类型
+              type: string
+              x-enum:
+              - text: 文本向量
+                value: text
+              - text: 图片向量
+                value: vision
+              x-order: 1
+            replicas:
+              default: 1
+              title: (必填)服务实例数量
+              type: integer
+              x-order: 5
+            sku:
+              title: (必填)SKU规格
+              type: string
+              x-order: 3
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+            text_model:
+              cols: 4
+              enum:
+              - bge-m3
+              - acge_text_embedding
+              - gte-Qwen2-7B-instruct
+              - xiaobu-embedding-v2
+              hidden:
+                conditions:
+                - path: inference/embedding_type
+                  value: text
+                operator: not
+              render: card
+              title: 选择文本嵌入模型
+              type: string
+              x-enum:
+              - text: |-
+                  bge-m3
+                  BAAI开源的embedding模型,支持多语言,多粒度,多功能检索
+                value: bge-m3
+              - text: |-
+                  acge_text_embedding
+                  在C-MTEB中表现优秀,适用于情感分析、文本生成等任务，具有高分类聚类准确性、资源效率和场景适应性
+                value: acge_text_embedding
+              - text: |-
+                  gte-Qwen2-7B-instruct
+                  gte(通用文本嵌入)模型家族中最新模型，在 MTEB基准测试中,无论是英语还是中文评估，均排名第一
+                value: gte-Qwen2-7B-instruct
+              - text: |-
+                  xiaobu-embedding-v2
+                  针对中文语义进行了优化的Embedding模型，适用于中文语境下的文本分类、语义检索和内容推荐系统
+                value: xiaobu-embedding-v2
+              x-order: 2
+            vision_model:
+              cols: 4
+              enum:
+              - null
+              hidden:
+                conditions:
+                - path: inference/embedding_type
+                  value: vision
+                operator: not
+              render: card
+              title: 选择图像嵌入模型
+              type: string
+              x-enum:
+              - text: 敬请期待
+              x-order: 2
+          title: Embedding model
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: vllm
+        task: embedding
+      config:
+        roles:
+          - name: job
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.3"
+            replicas: {{ .Values.inference.replicas }}
+            sku: "{{ .Values.inference.sku }}"
+            ports:
+              - name: api
+                port: 8000
+            volumeMountSets:
+              {{- if eq .Values.inference.embedding_type "text" }}
+              - name: {{ .Values.inference.text_model }}
+              {{- else if eq .Values.inference.embedding_type "vision" }}
+              - name: {{ .Values.inference.vision_model }}
+              {{- end }}
+                kind: modelset
+                targetPath: /workspace/models
+                source: default
+            shmSize: 4Gi
+            command:
+              - "sh"
+              - "-c"
+              - >-
+                vllm serve
+                /workspace/models
+                --task embed
+                --gpu_memory_utilization 0.95
+                --trust-remote-code
+                --disable-log-requests
+                {{- if eq .Values.inference.text_model "bge-m3" }}
+                --served-model-name bge-m3
+                {{- else if eq .Values.inference.text_model "acge_text_embedding"}}
+                --served-model-name acge-text-embedding
+                {{- else if eq .Values.inference.text_model "gte-Qwen2-7B-instruct"}}
+                --served-model-name gte-Qwen2-7B
+                {{- else if eq .Values.inference.text_model "xiaobu-embedding-v2"}}
+                --served-model-name xiaobu-embedding-v2
+                {{- end }}
+                {{- if .Values.inference.apiParam.tokenEnabled }}
+                --api-key {{ .Values.inference.apiParam.token }}
+                {{- end }}
+  description: 嵌入式模型(Embedding)是一种广泛应用于自然语言处理(NLP)和计算机视觉(CV)等领域的机器学习模型,它可以将高维度的数据转化为低维度的嵌入空间(embedding
+    space),并保留原始数据的特征和语义信息,从而提高模型的效率和准确性
+  displayName: 嵌入模型服务
+  kind: llm
+  name: embedding
+- annotations:
+    pai.kubegems.io/description-markdown: '<h1 class="ql-align-center"><span class="ql-font-monospace">Annotation
+      Template</span></h1><h2 class="ql-align-center"><span class="ql-font-monospace">&nbsp;</span><a
+      href="https://labelstud.io/templates/gallery_cv" rel="noopener noreferrer" target="_blank"
+      class="ql-font-monospace" style="color: var(--color-gray-900);">Computer Vision</a></h2><p
+      class="ql-align-center"><strong class="ql-font-monospace">object detection,semantic
+      segmentation,image classification</strong></p><h2 class="ql-align-center"><span
+      class="ql-font-monospace"><img src="https://labelstud.io/images/templates/semantic-segmentation-with-polygons.png"></span></h2><h2
+      class="ql-align-center"><span class="ql-font-monospace">&nbsp;</span><a href="https://labelstud.io/templates/gallery_dynamic_labels"
+      rel="noopener noreferrer" target="_blank" class="ql-font-monospace" style="color:
+      var(--color-gray-900);">Dynamic Labels</a></h2><p class="ql-align-center"><strong
+      class="ql-font-monospace">object detection, semantic segmentation, image classification</strong></p><p
+      class="ql-align-center"><span class="ql-font-monospace"><img src="https://labelstud.io/images/templates/inventory-tracking.png"></span></p><h2
+      class="ql-align-center"><strong class="ql-font-monospace">&nbsp;</strong><a
+      href="https://labelstud.io/templates/gallery_nlp" rel="noopener noreferrer"
+      target="_blank" class="ql-font-monospace" style="color: var(--color-gray-900);"><strong>Natural
+      Language Processing</strong></a></h2><p class="ql-align-center"><strong class="ql-font-monospace">named
+      entity recognition, text classification, relation extraction</strong></p><p
+      class="ql-align-center"><span class="ql-font-monospace"><img src="https://labelstud.io/images/templates/relation-extraction.png"></span></p><h2
+      class="ql-align-center"><strong class="ql-font-monospace">&nbsp;</strong><a
+      href="https://labelstud.io/templates/gallery_asr" rel="noopener noreferrer"
+      target="_blank" class="ql-font-monospace" style="color: var(--color-gray-900);"><strong>Audio/Speech
+      Processing</strong></a></h2><p class="ql-align-center"><strong class="ql-font-monospace">automatic
+      speech recognition, speaker segmentation, intent classification</strong></p><h2
+      class="ql-align-center"><span class="ql-font-monospace"><img src="https://labelstud.io/images/templates/speaker-segmentation.png"></span><strong
+      class="ql-font-monospace">&nbsp;</strong><a href="https://labelstud.io/templates/gallery_conversational_ai"
+      rel="noopener noreferrer" target="_blank" class="ql-font-monospace" style="color:
+      var(--color-gray-900);"><strong>Conversational AI</strong></a></h2><p class="ql-align-center"><strong
+      class="ql-font-monospace">natural language understanding, chatbot response generation,
+      slot filling</strong></p><p class="ql-align-center"><span class="ql-font-monospace"><img
+      src="https://labelstud.io/images/templates/response-generation.png"></span></p><h2
+      class="ql-align-center"><strong class="ql-font-monospace">&nbsp;</strong><a
+      href="https://labelstud.io/templates/gallery_rns" rel="noopener noreferrer"
+      target="_blank" class="ql-font-monospace" style="color: var(--color-gray-900);"><strong>Ranking
+      &amp; Scoring</strong></a></h2><p class="ql-align-center"><strong class="ql-font-monospace">pairwise
+      classification, document retrieval</strong></p><h2 class="ql-align-center"><span
+      class="ql-font-monospace"><img src="https://labelstud.io/images/templates/pairwise-classification.png">&nbsp;</span><a
+      href="https://labelstud.io/templates/gallery_data_parsing" rel="noopener noreferrer"
+      target="_blank" class="ql-font-monospace" style="color: var(--color-gray-900);"><strong>Structured
+      Data Parsing</strong></a></h2><p class="ql-align-center"><strong class="ql-font-monospace">freeform
+      metadata, tabular data, pdf classification</strong></p><p class="ql-align-center"><span
+      class="ql-font-monospace"><img src="https://labelstud.io/images/templates/freeform-metadata.png"></span></p><h2
+      class="ql-align-center"><strong class="ql-font-monospace">&nbsp;</strong><a
+      href="https://labelstud.io/templates/gallery_timeseries" rel="noopener noreferrer"
+      target="_blank" class="ql-font-monospace" style="color: var(--color-gray-900);"><strong>Time
+      Series Analysis</strong></a></h2><p class="ql-align-center"><strong class="ql-font-monospace">activity
+      recognition, forecasting, outliers and anomaly detection</strong></p><p class="ql-align-center"><span
+      class="ql-font-monospace"><img src="https://labelstud.io/images/templates/activity-recognition.png"></span></p><h2
+      class="ql-align-center"><strong class="ql-font-monospace">&nbsp;</strong><a
+      href="https://labelstud.io/templates/gallery_videos" rel="noopener noreferrer"
+      target="_blank" class="ql-font-monospace" style="color: var(--color-gray-900);"><strong>Videos</strong></a></h2><p
+      class="ql-align-center"><strong class="ql-font-monospace">video classification,
+      timeline segmentation</strong></p><p class="ql-align-center"><br></p><p class="ql-align-center"><span
+      class="ql-font-monospace"><img src="https://labelstud.io/images/templates/video-timeline-segmentation.png"></span></p><h2
+      class="ql-align-center"><strong class="ql-font-monospace">&nbsp;</strong><a
+      href="https://labelstud.io/templates/gallery_generative_ai" rel="noopener noreferrer"
+      target="_blank" class="ql-font-monospace" style="color: var(--color-gray-900);"><strong>LLM
+      Fine-tuning</strong></a></h2><p class="ql-align-center"><strong class="ql-font-monospace">generative
+      ai, llm</strong></p><h2 class="ql-align-center"><span class="ql-font-monospace"><img
+      src="https://labelstud.io/images/templates/generative-pairwise-human-preference.png">&nbsp;</span><a
+      href="https://labelstud.io/templates/gallery_llm_evals" rel="noopener noreferrer"
+      target="_blank" class="ql-font-monospace" style="color: var(--color-gray-900);">LLM
+      Evaluations</a></h2><p class="ql-align-center"><span class="ql-font-monospace">generative
+      ai, llm</span></p><p class="ql-align-center"><span class="ql-font-monospace"><img
+      src="https://labelstud.io/images/templates/generative-chatbot-assessment.png"></span></p>'
+  config:
+    schema:
+      properties:
+        labels:
+          description: 基于 Label Studio 提供一个功能丰富、灵活便捷和易于管理的数据标注工具，适用于各种机器学习和深度学习项目中的数据标注工作
+          properties:
+            datasets:
+              title: 选择数据集(任务运行后默认在/workspace/datasets目录下)
+              type: string
+              x-editable: false
+              x-order: 3
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 数据集名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 数据集详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                    width: 400
+                  - description: 是否公开
+                    jsonPath: $.public
+                    title: 公开
+                    type: boolean
+                  - description: 是否有标注任务
+                    jsonPath: $.labels['pai.kubegems.io/labeling']
+                    title: 标注任务中
+                    type: ' string'
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/datasets?page=1&size=1000
+                  key: $.name
+                  selectable: $.labels['pai.kubegems.io/labeling']
+            group:
+              default: labels
+              format: email
+              title: 团队名称(仅支持英文名称,用邮箱格式，如labels@local.ai)
+              type: string
+              x-order: 1
+            password:
+              default: demo!@#admin
+              title: 登录密码
+              type: string
+              x-order: 2
+            sku:
+              title: (必填)SKU规格
+              type: string
+              x-order: 4
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[0].name
+                    title: CPU型号
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=cpu
+                  key: $.name
+          title: labeling
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: labels
+        framework: label-studio
+      config:
+        roles:
+          - name: job
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/label-studio:1.16.0"
+            replicas: 1
+            sku: "{{ .Values.labels.sku }}"
+            ports:
+              - name: web
+                port: 8080
+            volumeMountSets:
+              - name: "{{ .Values.labels.datasets }}"
+                kind: dataset
+                targetPath: /workspace/datasets
+              - name: label-databaases
+                kind: dataset
+                source: default
+                targetPath: /database
+            env:
+              - name: LABEL_STUDIO_LOCAL_FILES_SERVING_ENABLED
+                value: "true"
+              - name: LABEL_STUDIO_LOCAL_FILES_DOCUMENT_ROOT
+                value: /workspace/datasets
+              - name: DATA_UPLOAD_MAX_NUMBER_FILES
+                value: "1000000"
+              - name: LATEST_VERSION_CHECK
+                value: "false"
+              - name: FRONTEND_SENTRY_DSN
+                value: ""
+              - name: SENTRY_DSN
+                value: ""
+              - name: COLLECT_ANALYTICS
+                value: "false"
+            podSpec:
+              containers:
+              - name: job
+                securityContext:
+                  allowPrivilegeEscalation: false
+                  runAsUser: 0
+            shmSize: 128Mi
+            command:
+              - "sh"
+              - "-c"
+              - >-
+                PROJECT_NAME="{{ .Release.Tenant }}-{{ .Release.Kind }}-{{ .Release.Name }}" &&
+                mkdir -p /database/$PROJECT_NAME/data &&
+                label-studio start {{ .Release.Name }} -db /database/$PROJECT_NAME/label.db
+                --data-dir /database/$PROJECT_NAME/data
+                --username {{ .Values.labels.group }} --password {{ .Values.labels.password }} --init
+  description: 基于 Label Studio 提供一个功能丰富、灵活便捷和易于管理的数据标注工具，适用于各种机器学习和深度学习项目中的数据标注工作
+  displayName: 标注平台
+  kind: labeling
+  name: label
+- config:
+    schema:
+      properties:
+        inference:
+          properties:
+            file:
+              render: file
+              title: 模型文件
+              type: string
+              x-order: 12
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.name
+                    title: 文件名
+                    type: string
+                  - jsonPath: $.size
+                    title: 大小
+                    type: number
+                  - jsonPath: $.lastModified
+                    title: 最近更新时间
+                    type: string
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/modelset/{.model}/object?prefix={.prefix}
+                  key: $.name
+            model:
+              title: 选择模型集
+              type: string
+              x-order: 1
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 模型名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 模型详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  - description: 是否公开
+                    jsonPath: $.public
+                    title: 公开
+                    type: boolean
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/modelsets?page=1&size=1000
+                  key: $.name
+            sku:
+              cols: 6
+              title: SKU规格
+              type: string
+              x-order: 13
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+          title: LLama.cpp推理服务配置
+          type: object
+        params:
+          properties:
+            layer:
+              default: 29
+              title: 模型加载到VRAM模型的层数(默认最大)
+              type: integer
+              x-order: 2
+            replicas:
+              default: 1
+              title: 模型副本数(默认1)
+              type: integer
+              x-order: 1
+            token:
+              properties:
+                enabled:
+                  default: false
+                  title: 是否启用API Token
+                  type: boolean
+                token:
+                  hidden:
+                    conditions:
+                    - path: params/token/enabled
+                      value: true
+                    operator: not
+                  title: 输入你的Token
+                  type: string
+              title: API认证设置
+              type: object
+              x-order: 3
+          title: LLama.cpp服务参数配置
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: llamacpp
+      config:
+        roles:
+        - name: job
+          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/llama-cpp-ngc:b4753"
+          replicas: {{ .Values.params.replicas }}
+          sku: {{ .Values.inference.sku }}
+          ports:
+          - name: api
+            port: 8000
+          shmSize: 2Gi
+          volumeMountSets:
+          - name: {{ .Values.inference.model }}
+            kind: modelset
+            targetPath: /workspace/model
+          command:
+          - "/bin/sh"
+          - "-c"
+          - >-
+            /llama.cpp/llama-server -m /workspace/model/{{ .Values.inference.file }}
+            -ngl {{ .Values.params.layer }}
+            --port "8000"
+            {{- if .Values.params.token.enabled }}
+            --api-key {{ .Values.params.token.token }}
+            {{- end }}
+  description: 基于C/C++实现的大模型推理接口，可以支持用户在CPU/GPU机器上完成开源大模型的部署和使用。支持多个开源大模型的部署，如LLaMa，Vicuna，Qwen等。
+  kind: inference
+  name: LLama.cpp
+- annotations:
+    pai.kubegems.io/description-markdown: <h3><strong>预训练</strong></h3><p><strong>Pre-train：
+      </strong>您可以基于大量的无标注纯文本数据定制行业或者领域大模型，并进一步SFT提升指令遵循能力。</p><h3><br></h3><h3>监督微调</h3><p><strong>SFT：</strong>提供全量更新、LoRA的训练模式。通过有监督的方式精调模型，从而提升模型在特定任务上的指令遵循能力</p><p><br></p><h3>偏好对齐</h3><p><strong>KTO：
+      </strong>根据用户正向或负向反馈进行模型训练，高效对齐用户行为偏好</p><p><strong>DPO：</strong> 基于成对的正负反馈数据，直接训练大模型，使其更符合人类偏好</p><p><strong>RLHF（奖励模型）：</strong>
+      基于人类反馈的偏好排序数据训练奖励模型</p>
+  config:
+    evaluationTemplate: |-
+      config:
+        roles:
+        - name: job
+          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/llama-factory-ngc:v0.9.2"
+          replicas: 1
+          sku: {{ .Values.train.sku }}
+          ports:
+          - name: api
+            port: 8000
+          shmSize: 2Gi
+          workingDir: /app
+          volumeMountSets:
+          - name: {{ .Values.train.model }}
+            kind: modelset
+            targetPath: /workspace/model
+          - name: {{ .From.Name }}
+            kind: output
+            targetPath: /workspace/output
+          args:
+          - llamafactory-cli
+          - api
+          - --model_name_or_path=/workspace/model
+          - --template={{ .Values.params.template }}
+          - --finetuning_type={{ .Values.train.finetuning_type }}
+          {{- if eq .Values.train.finetuning_type "lora" }}
+          - --adapter_name_or_path=/workspace/output
+          {{- end }}
+    image: registry.cn-beijing.aliyuncs.com/kubegems/llama-factory:latest
+    schema:
+      properties:
+        params:
+          additionalProperties: true
+          cols: 3
+          properties:
+            badam:
+              properties:
+                badam_mode:
+                  default: layer
+                  enum:
+                  - layer
+                  - ratio
+                  title: BAdam优化器模式,逐层或者按比例
+                  type: string
+                  x-order: 2
+                badam_switch_interval:
+                  default: 50
+                  maximum: 1024
+                  minimum: 1
+                  step: 50
+                  title: 分层BAdam的拣选块更新策略的间隔
+                  tyep: integer
+                  x-order: 4
+                badam_switch_mode:
+                  default: random
+                  enum:
+                  - random
+                  - ascending
+                  - descending
+                  - fixed
+                  title: 分层BAdam的拣选块更新策略
+                  type: string
+                  x-order: 3
+                badam_update_ratio:
+                  default: 0.05
+                  maximum: 1
+                  minimum: 0
+                  step: 0.01
+                  title: BAdam优化器按比例更新比率
+                  type: number
+                  x-order: 5
+                use_badam:
+                  default: false
+                  description: 仅在调优类型为full模式下生效
+                  title: 启用BAdam优化器
+                  type: boolean
+                  x-order: 1
+              title: BAdam优化器配置
+              type: object
+            compute_type:
+              default: fp16
+              enum:
+              - fp16
+              - bf16
+              - fp32
+              - pure_bf16
+              title: 混合精度训练(Compute type)
+              type: string
+              x-order: 13
+            cutoff_len:
+              default: 4096
+              description: 单条数据的长度
+              title: 序列长度(Cutoff length)
+              type: integer
+              x-order: 7
+            dataset:
+              default: default
+              description: 数据目录中的文件 dataset_info.json
+              title: 数据集(dataset)
+              type: string
+              x-order: 3
+            dataset_dir_name:
+              description: 平台中的数据集目录
+              title: 数据目录(dataset_dir)
+              type: string
+              x-order: 2
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 数据集名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 数据集详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  - description: 是否公开
+                    jsonPath: $.public
+                    title: 公开
+                    type: boolean
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/datasets?page=1&size=1000
+                  key: $.name
+            galore:
+              properties:
+                galore_rank:
+                  default: 16
+                  maximum: 1024
+                  minimum: 1
+                  title: Galore矩阵的秩
+                  type: integer
+                  x-order: 2
+                galore_scale:
+                  default: 0.25
+                  maximum: 1
+                  minimum: 0
+                  step: 0.01
+                  title: Galore矩阵缩放系数
+                  type: number
+                galore_update_interval:
+                  default: 200
+                  maximum: 1024
+                  minimum: 1
+                  title: Galore矩阵更新间隔
+                  type: integer
+                  x-order: 3
+                use_galore:
+                  default: false
+                  description: 仅在调优类型为full模式下生效
+                  title: 启用Galore
+                  type: boolean
+                  x-order: 1
+              title: Galore配置
+              type: object
+            gradient_accumulation_steps:
+              default: 8
+              maximum: 1024
+              minimum: 0
+              title: 梯度累积步数(Gradient accumulation)
+              type: integer
+              x-order: 10
+            learning_rate:
+              default: 3e-05
+              description: AdamW 的初始学习率
+              title: 学习率(Learning rate)
+              type: number
+              x-order: 8
+            logging_steps:
+              default: 5
+              maximum: 996
+              minimum: 1
+              step: 5
+              title: 日志步长(Logging steps)
+              type: integer
+              x-order: 14
+            lora:
+              cors: 12
+              hidden:
+                conditions:
+                - path: train/finetuning_type
+                  value: lora
+                operator: not
+              properties:
+                lora_alpha:
+                  default: 16
+                  description: LoRA 缩放系数
+                  maximum: 2048
+                  minimum: 1
+                  title: LoRA alpha
+                  type: integer
+                  x-order: 2
+                lora_dropout:
+                  default: 0
+                  description: LoRA 权重随机丢率
+                  maximum: 1
+                  minimum: 0
+                  step: 0.01
+                  title: LoRA dropout
+                  type: number
+                  x-order: 3
+                lora_rank:
+                  default: 8
+                  description: LoRA 矩阵的秩
+                  maximum: 1024
+                  minimum: 1
+                  title: LoRA Rank
+                  type: integer
+                  x-order: 1
+                loraplus_lr_ratio:
+                  default: 0
+                  description: LoRA中B矩阵的LR比
+                  maximum: 64
+                  minimum: 0
+                  step: 0.01
+                  title: LoRA+ LR ratio
+                  type: number
+                  x-order: 4
+                use_dora:
+                  default: false
+                  description: 使用权重分解的 LoRA
+                  title: Use DoRA
+                  type: boolean
+                  x-order: 6
+                use_rslora:
+                  default: false
+                  description: 使用 LoRA 层的秩稳定缩放因子
+                  title: Use rslora
+                  type: boolean
+                  x-order: 5
+              title: LoRA 配置
+              type: object
+              x-order: 17
+            lr_scheduler_type:
+              default: cosine
+              enum:
+              - linear
+              - cosine
+              - cosine_with_restarts
+              - polynomial
+              - constant
+              - constant_with_warmup
+              - inverse_sqrt
+              - reduce_lr_on_plateau
+              - cosine_with_min_lr
+              title: 学习率调度器(LR scheduler)
+              type: string
+              x-order: 12
+            max_samples:
+              default: 100000
+              title: 训练样本数量(Max samples)
+              type: integer
+              x-order: 5
+            num_train_epochs:
+              default: 10
+              description: 控制训练过程中的迭代轮数。
+              title: 迭代轮次(Epochs)
+              type: integer
+              x-order: 9
+            optim:
+              default: adamw_torch
+              enum:
+              - adamw_torch
+              - adamw_8bit
+              - adafactor
+              - OneBitAdam
+              - Lamb
+              title: 优化器(Optimizer)
+              type: string
+              x-enum:
+              - value: adamw_torch
+              - value: adamw_8bit
+              - value: adafactor
+              - text: OneBitAdam(deepspeep Only)
+                value: OneBitAdam
+              - text: Lamb(deepspeep Only)
+                value: Lamb
+              x-order: 16
+            per_device_train_batch_size:
+              default: 2
+              maximum: 64
+              minimum: 1
+              title: 批处理大小(Batch size)
+              type: integer
+              x-order: 11
+            qlora:
+              properties:
+                quantization_bit:
+                  default: 8
+                  enum:
+                  - 8
+                  - 4
+                  title: 量化精度 bit
+                  type: integer
+                  x-order: 3
+                quantization_method:
+                  default: bitsandbytes
+                  enum:
+                  - bitsandbytes
+                  - hqq
+                  - eetq
+                  title: 量化类型
+                  type: string
+                  x-order: 2
+                use_qlora:
+                  default: false
+                  title: 启用QLoRA
+                  type: boolean
+                  x-order: 1
+              title: QLoRA配置
+              type: object
+            save_steps:
+              default: 256
+              enum:
+              - 64
+              - 128
+              - 256
+              - 512
+              - 1024
+              - 2048
+              - 4096
+              step: 100
+              title: CheckPoint步长(Save steps)
+              type: integer
+              x-order: 15
+            stage:
+              default: sft
+              enum:
+              - pt
+              - sft
+              - rm
+              - ppo
+              - dpo
+              - kto
+              - orpo
+              title: 微调方法(Finetuning method)
+              type: string
+              x-enum:
+              - text: Pre-Training
+                value: pt
+              - text: Supervised Fine-Tuning
+                value: sft
+              - text: Reward Modeling
+                value: rm
+              - text: KTO
+                value: kto
+              - text: PPO
+                value: ppo
+              - text: DPO
+                value: dpo
+              - text: ORPO
+                value: orpo
+              x-order: 1
+            template:
+              default: llama3
+              description: 构建提示词时使用的模板
+              enum:
+              - alpaca
+              - aquila
+              - atom
+              - baichuan
+              - baichuan2
+              - belle
+              - bluelm
+              - breeze
+              - chatglm2
+              - chatglm3
+              - chatglm3_system
+              - chatml
+              - chatml_de
+              - codegeex2
+              - cohere
+              - cpm
+              - dbrx
+              - deepseek
+              - deepseekcoder
+              - default
+              - empty
+              - falcon
+              - fewshot
+              - gemma
+              - intern
+              - intern2
+              - llama2
+              - llama2_zh
+              - llama3
+              - mistral
+              - olmo
+              - openchat
+              - orion
+              - phi
+              - qwen
+              - solar
+              - starchat
+              - vicuna
+              - xuanyuan
+              - xverse
+              - yayi
+              - yi
+              - yuan
+              - zephyr
+              - ziya
+              maxLength: 50
+              minLength: 0
+              title: 提示模板(template)
+              type: string
+              x-order: 6
+            val_size:
+              default: 0
+              description: 验证集占全部样本的百分比
+              maximum: 1
+              minimum: 0
+              step: 0.001
+              title: 验证集比例(Val size)
+              type: number
+              x-order: 4
+          title: 参数配置
+          type: object
+          x-order: 2
+        train:
+          properties:
+            deepspeed:
+              cols: 4
+              hidden:
+                conditions:
+                - path: train/framework_type
+                  value: deepspeed
+                operator: not
+              properties:
+                offload:
+                  cols: 4
+                  default: false
+                  description: Offload optimizer and parameter
+                  title: 启用卸载(训练速度会减慢)
+                  type: boolean
+                zero_stage:
+                  cols: 4
+                  default: 2
+                  enum:
+                  - 0
+                  - 2
+                  - 3
+                  title: 分布式训练阶段
+                  type: integer
+                  x-enum:
+                  - text: 0(优化器状态分区)
+                    value: 0
+                  - text: 2(梯度划分)
+                    value: 2
+                  - text: 3(参数划分)
+                    value: 3
+                  x-order: 1
+              title: DeepSpeed是一个由Microsoft提供的分布式训练工具,旨在支持更大规模的模型和提供更多的优化策略和工具
+              type: object
+              x-order: 15
+            finetuning_type:
+              default: lora
+              enum:
+              - lora
+              - freeze
+              - full
+              render: radio
+              title: 微调方法(finetuning_type)
+              type: string
+              x-order: 13
+            framework_type:
+              default: huggingface
+              enum:
+              - huggingface
+              - deepspeed
+              render: radio
+              title: 训练框架(framework)
+              type: string
+              x-order: 14
+            model:
+              title: 模型
+              type: string
+              x-order: 11
+              x-remote-enum:
+                tab:
+                  items:
+                  - description: DeepSeek 蒸馏模型
+                    title: DeepSeek
+                    x-remote-enum:
+                      table:
+                        columns:
+                        - jsonPath: $.displayName
+                          type: string
+                        - jsonPath: $.description
+                          type: string
+                        http:
+                          jsonPath: $.data.list
+                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-deepseek
+                            in (true),pai.kubegems.io/tag-train in (true)
+                        key: $.name
+                  - description: LLAMA 系列模型
+                    title: LLAMA
+                    x-remote-enum:
+                      table:
+                        columns:
+                        - jsonPath: $.displayName
+                          type: string
+                        - jsonPath: $.description
+                          type: string
+                        http:
+                          jsonPath: $.data.list
+                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-llama
+                            in (true),pai.kubegems.io/tag-train in (true)
+                        key: $.name
+                  - description: 千问系列模型
+                    title: Qwen
+                    x-remote-enum:
+                      table:
+                        columns:
+                        - jsonPath: $.displayName
+                          type: string
+                        - jsonPath: $.description
+                          type: string
+                        http:
+                          jsonPath: $.data.list
+                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-qwen
+                            in (true),pai.kubegems.io/tag-train in (true)
+                        key: $.name
+                  - description: 千问多模态模型
+                    title: Qwen2.5-VL
+                    x-remote-enum:
+                      table:
+                        columns:
+                        - jsonPath: $.displayName
+                          type: string
+                        - jsonPath: $.description
+                          type: string
+                        http:
+                          jsonPath: $.data.list
+                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-qwen-vl
+                            in (true),pai.kubegems.io/tag-train in (true)
+                        key: $.name
+                  - title: Custom
+                    x-remote-enum:
+                      table:
+                        columns:
+                        - description: 模型名称
+                          jsonPath: $.displayName
+                          title: 名称
+                          type: string
+                        - description: 模型详情
+                          jsonPath: $.description
+                          title: 描述
+                          type: string
+                        - description: 是否公开
+                          jsonPath: $.public
+                          title: 公开
+                          type: boolean
+                        http:
+                          jsonPath: $.data.list
+                          url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/modelsets?page=1&size=1000
+                        key: $.name
+                  title: 模型版本
+            sku:
+              cols: 6
+              title: SKU规格
+              type: string
+              x-order: 12
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+          title: 训练配置
+          type: object
+          x-order: 1
+      type: object
+    template: |-
+      labels:
+        llm-job-type: tuning
+      config:
+        roles:
+        - name: job
+          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/llama-factory-ngc:v0.9.2"
+          annotations:
+             pai.kubegems.io/job-tensorboard-logdir: /workspace/output
+          replicas: 1
+          sku: {{ .Values.train.sku }}
+          shmSize: 2Gi
+          env:
+          {{- if eq "deepspeed" .Values.train.framework_type }}
+          - name: framework_type
+            value: deepspeed
+            {{- if and .Values.train.deepspeed.zero_stage .Values.train.deepspeed.offload }}
+          - name: zero_stage
+            value: {{ .Values.train.deepspeed.zero_stage | quote }}
+          - name: offload
+            value: {{ .Values.train.deepspeed.offload }}
+            {{- else if and .Values.train.deepspeed.zero_stage (not .Values.train.deepspeed.offload) }}
+          - name: zero_stage
+            value: {{ .Values.train.deepspeed.zero_stage | quote }}
+            {{- else }}
+          - name: zero_stage
+            value: {{ .Values.train.deepspeed.zero_stage | quote }}
+            {{- end }}
+          {{- end }}
+          {{- if .Values.params.optim }}
+          - name: optim
+            value: {{ .Values.params.optim }}
+          {{- end }}
+          workingDir: /app
+          volumeMountSets:
+          - name: {{ .Values.train.model }}
+            kind: modelset
+            targetPath: /workspace/model
+          - name: {{ .Values.params.dataset_dir_name }}
+            kind: dataset
+            targetPath: /workspace/datasets
+          - name: {{ .Release.Name }}
+            kind: output
+            targetPath: /workspace/output
+          args:
+          - bash
+          - -c
+          - |
+            accelerate launch \
+              {{- if eq "deepspeed" .Values.train.framework_type  }}
+              --use_deepspeed \
+                {{- if and .Values.train.deepspeed.zero_stage .Values.train.deepspeed.offload }}
+              --deepspeed_config_file=./ds_z{{ .Values.train.deepspeed.zero_stage }}_offload_config.json \
+                {{- else if and .Values.train.deepspeed.zero_stage (not .Values.train.deepspeed.offload) }}
+              --deepspeed_config_file=./ds_z{{ .Values.train.deepspeed.zero_stage }}_config.json \
+                {{- else }}
+              --deepspeed_config_file=./ds_z{{ .Values.train.deepspeed.zero_stage }}_config.json \
+                {{- end }}
+              {{- else }}
+              --multi_gpu \
+              {{- end }}
+              src/train.py \
+              --model_name_or_path=/workspace/model \
+              --output_dir=/workspace/output \
+              --dataset_dir /workspace/datasets \
+              --do_train \
+              --report_to=tensorboard \
+              --finetuning_type={{ .Values.train.finetuning_type }} \
+              --flash_attn=auto \
+              --packing=False \
+              --plot_loss=True \
+              --ddp_timeout=180000000 \
+              {{- $lora_params := .Values.params.lora }}
+              {{- $rlhf_params := .Values.params.rlhf }}
+              {{- range $k,$v := (unset (unset (unset .Values.params "dataset_dir_name") "lora") "rlhf") }}
+                {{- if (eq $k "badam") }}
+                  {{- if and $v.use_badam (not $lora_params) }}
+                    {{- range $subK, $subV := $v }}
+                      {{- if ne $subK "use_badam" }}
+              --{{$subK}}={{$subV}} \
+                      {{- end }}
+                    {{- end }}
+              --use_badam=True \
+                  {{- end }}
+                {{- else if (eq $k "galore") }}
+                  {{- if and $v.use_galore (not $lora_params) }}
+                    {{- range $subK, $subV := $v }}
+                      {{- if ne $subK "use_galore" }}
+              --{{$subK}}={{$subV}} \
+                      {{- end }}
+                    {{- end }}
+              --use_galore=True \
+                  {{- end }}
+                {{- else if (eq $k "qlora") }}
+                  {{- if and $v.use_qlora ($lora_params) }}
+                    {{- range $subK, $subV := $v }}
+                      {{- if ne $subK "use_qlora" }}
+              --{{$subK}}={{$subV}} \
+                      {{- end }}
+                    {{- end }}
+                  {{- end }}
+                {{- else if (eq $k "compute_type") }}
+                  {{- if ne $v "fp32" }}
+              --{{$v}}=True \
+                  {{- end }}
+                {{- else if (eq $k "val_size") }}
+                  {{- continue }}
+                {{- else }}
+              --{{$k}}={{$v}} \
+                {{- end }}
+              {{- end }}
+              {{- if $lora_params }}
+                {{- range $k, $v := $lora_params }}
+              --{{$k}}={{$v}} \
+                {{- end }}
+              {{- end }}
+              {{- if eq .Values.params.stage "ppo" }}
+              --reward_model={{ $rlhf_params.reward_model }} \
+                {{- if $rlhf_params.ppo_score_norm }}
+              --ppo_score_norm=True \
+                {{- end }}
+                {{- if $rlhf_params.ppo_whiten_rewards }}
+              --ppo_whiten_rewards=True \
+                {{- end }}
+              --top_k 0 \
+              --top_p 0.9 \
+              {{- else if eq .Values.params.stage "kto" }}
+              --pref_beta={{ $rlhf_params.pref_beta }} \
+              --pref_ftx={{ $rlhf_params.pref_ftx }} \
+              --pref_loss={{ $rlhf_params.pref_loss }} \
+              {{- end }}
+              --overwrite_output_dir
+  description: 基于特定的数据集对基础模型进一步调整优化，以获得更符合业务需求的模型。
+  displayName: 模型精调
+  kind: training
+  name: LLM
+- annotations:
+    pai.kubegems.io/icon: /icon/jupyter.svg
+  config:
+    schema:
+      properties:
+        env:
+          items:
+            properties:
+              name:
+                type: string
+              value:
+                type: string
+            type: object
+          type: array
+        shmSize:
+          type: string
+        sku:
+          type: string
+        volumeMountSets:
+          items:
+            properties:
+              kind:
+                type: string
+              name:
+                type: string
+              source:
+                type: string
+              targetPath:
+                type: string
+            type: object
+          type: array
+        workingDir:
+          type: string
+      type: object
+    template: |-
+      labels:
+        pai.kubegems.io/im-type: jupyter
+        llm-job-type: modeling
+      config:
+        roles:
+        - name: job
+          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/jupyterlab:v3.6.7-cuda12.4.1-cudnn8"
+          replicas: 1
+          sku: {{ .Values.sku }}
+          shmSize: {{ .Values.shmSize }}
+          workingDir: {{ .Values.workingDir }}
+          ports:
+          - name: "http"
+            port: 10086
+          volumeMountSets:
+          {{ range $index, $elem := .Values.volumeMountSets }}
+          - name: {{ $elem.name }}
+            kind: {{ $elem.kind }}
+            targetPath: {{ $elem.targetPath }}
+          {{ end }}
+          env:
+          {{ range $index, $elem := .Values.env }}
+          - name: {{ $elem.name }}
+            value: {{ $elem.value }}
+          {{ end }}
+  description: 一个 Web 应用程序，便于创建和共享程序文档，支持实时代码，数学方程，可视化和 markdown。
+  kind: modeling
+  name: notebook
+- config:
+    schema:
+      properties:
+        inference:
+          properties:
+            mode:
+              default: online
+              enum:
+              - online
+              - offline
+              render: card
+              title: 运行模式,默认从Ollama Library中下载模型
+              type: string
+              x-enum:
+              - text: |-
+                  Library
+                  (Ollama在线模型库)
+                value: online
+              - text: |-
+                  本地缓存目录
+                  (需提前缓存模型)
+                value: offline
+              x-order: 1
+            offlinemodel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: offline
+                operator: not
+              title: 选择Ollama本地缓存目录
+              type: string
+              x-order: 4
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 模型名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 模型详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  - description: 是否公开
+                    jsonPath: $.public
+                    title: 公开
+                    type: boolean
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/modelsets?page=1&size=1000
+                  key: $.name
+            onlinemodel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: online
+                operator: not
+              title: 模型名称,如deepseek-r1:7b
+              type: string
+              x-order: 3
+            sku:
+              title: SKU规格
+              type: string
+              x-order: 2
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+          title: Ollama推理服务配置
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: ollama
+      config:
+        roles:
+        - name: job
+          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/ollama:0.5.12"
+          replicas: 1
+          sku: {{ .Values.inference.sku }}
+          ports:
+          - name: api
+            port: 11434
+          {{ if (eq .Values.inference.mode "offline") -}}
+          volumeMountSets:
+          - name: {{ .Values.inference.offlinemodel }}
+            kind: modelset
+            targetPath: /workspace/model
+          env:
+          - name: OLLAMA_MODELS
+            value: /workspace/model
+          {{ end -}}
+          shmSize: 1Gi
+          {{ if (eq .Values.inference.mode "online") -}}
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                - /bin/sh
+                - -c
+                - |
+                  while ! /bin/ollama ps > /dev/null 2>&1; do
+                    sleep 5
+                  done
+                  echo "{{ .Values.inference.onlinemodel }}" | xargs -n1 /bin/ollama pull --insecure
+          {{ end -}}
+  description: 一个用于在本地运行大型语言模型(‌LLM)的开源框架，旨在简化在‌Docker容器中部署LLM的过程，使得管理和运行这些模型变得更加容易
+  kind: inference
+  name: Ollama
+- config:
+    schema:
+      properties:
+        inference:
+          description: Qwen2.5-VL 是阿里巴巴推出的多模态大模型，具备强大的视觉理解和语言生成能力，能够处理图像和文本的复杂交互任务
+          properties:
+            params:
+              default: 3B
+              enum:
+              - 3B
+              - 7B
+              - 72B
+              render: card
+              title: 模型参数
+              type: string
+              x-enum:
+              - text: |-
+                  3B
+                  至少需要24GB显存
+                value: 3B
+              - text: |-
+                  7B
+                  至少需要32GB显存
+                value: 32B
+              - text: |-
+                  72B
+                  至少需要80GB显存
+                value: 72B
+              x-order: 1
+            replicas:
+              default: 1
+              title: (必填)服务实例数量
+              type: integer
+              x-order: 5
+            sku:
+              title: (必填)SKU规格
+              type: string
+              x-order: 2
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+          title: 千问多模态大模型
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: vllm
+      config:
+        roles:
+          - name: job
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.3"
+            replicas: {{ .Values.inference.replicas }}
+            sku: "{{ .Values.inference.sku }}"
+            ports:
+              - name: api
+                port: 8000
+            volumeMountSets:
+              {{- if eq .Values.inference.params "3B" }}
+              - name: Qwen2.5-VL-3B-Instruct
+              {{- else if eq .Values.inference.params "7B" }}
+              - name: Qwen2.5-VL-7B-Instruct
+              {{- else if eq .Values.inference.params "72B" }}
+              - name: Qwen2.5-VL-72B-Instruct
+              {{- end }}
+                kind: modelset
+                targetPath: /workspace/models
+                source: default
+            shmSize: 4Gi
+            command:
+              - "sh"
+              - "-c"
+              - >
+                vllm serve /workspace/models
+                --task generate
+                --block-size 128
+                --trust-remote-code
+                --disable-log-requests
+                --gpu_memory_utilization 0.95
+                --served-model-name Qwen2.5-vl-{{ .Values.inference.params }}-128k
+                --max-num-seqs 64
+                --limit-mm-per-prompt image=16
+  description: Qwen2.5-VL是阿里巴巴推出的多模态大模型，具备强大的视觉理解和语言生成能力，能够处理图像和文本的复杂交互任务
+  displayName: 通义千问多模态大模型
+  kind: llm
+  name: QwenVL
+- config:
+    schema:
+      properties:
+        inference:
+          dcription: Rerank模型对初步检索的候选结果进行重新排序,以提升相关性、匹配质量、用户体验，并优化搜索或推荐系统,主要用于信息检索、搜索引擎、推荐系统和问答系统等场景
+          properties:
+            model:
+              cols: 4
+              enum:
+              - bge-reranker-large
+              - bge-reranker-v2-m3
+              - bge-reranker-v2-gemma
+              render: card
+              title: 选择排序模型
+              type: string
+              x-enum:
+              - text: |-
+                  bge-reranker-large
+                  交叉编码器模型，精度比向量模型更高但推理效率较低，支持中英文
+                value: bge-reranker-large
+              - text: |-
+                  bge-reranker-v2-m3
+                  一个轻量级的交叉编码器模型，具有强大的多语言能力，易于部署，具有快速的推理能力。
+                value: bge-reranker-v2-m3
+              - text: |-
+                  bge-reranker-v2-gemma
+                  一个支持多语言的交叉编码器模型，在英文和多语言能力方面均表现出色。
+                value: bge-reranker-v2-gemma
+              x-order: 1
+            replicas:
+              default: 1
+              title: (必填)服务实例数量
+              type: integer
+              x-order: 5
+            sku:
+              title: (必填)SKU规格
+              type: string
+              x-order: 3
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+          title: Rerank model
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: vllm
+        task: rerank
+      config:
+        roles:
+          - name: job
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.3"
+            replicas: {{ .Values.inference.replicas }}
+            sku: "{{ .Values.inference.sku }}"
+            ports:
+              - name: api
+                port: 8000
+            volumeMountSets:
+              - name: {{ .Values.inference.model }}
+                kind: modelset
+                targetPath: /workspace/models
+            shmSize: 4Gi
+            command:
+              - "sh"
+              - "-c"
+              - >-
+                vllm serve
+                /workspace/models
+                --task score
+                --gpu_memory_utilization 0.95
+                --trust-remote-code
+                --disable-log-requests
+                --enable-prefix-caching
+                --served-model-name {{ .Values.inference.model }}
+                {{- if .Values.inference.apiParam.tokenEnabled }}
+                --api-key {{ .Values.inference.apiParam.token }}
+                {{- end }}
+  description: 重排序模型(Rerank)对初步检索的候选结果进行重新排序,以提升相关性、匹配质量、用户体验，并优化搜索或推荐系统,主要用于信息检索、搜索引擎、推荐系统和问答系统等场景
+  displayName: 重排序模型服务
+  kind: llm
+  name: rerank
+- config:
+    schema:
+      properties:
+        inference:
+          properties:
+            mode:
+              default: offline
+              enum:
+              - online
+              - offline
+              render: card
+              title: (必填)运行模式,默认为离线版,在线版需保证网络畅通
+              type: string
+              x-enum:
+              - text: 加载在线模型
+                value: online
+              - text: 加载本地模型
+                value: offline
+              x-order: 1
+            offlineModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: offline
+                operator: not
+              title: 选择模型集
+              type: string
+              x-order: 2
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 模型名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 模型详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  - description: 是否公开
+                    jsonPath: $.public
+                    title: 公开
+                    type: boolean
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/modelsets?page=1&size=1000
+                  key: $.name
+            onlineModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: online
+                operator: not
+              properties:
+                model:
+                  description: 注意模型保存在临时目录，任务每次启动都要重新下载模型文件
+                  title: 模型名称, 如meta-llama/Meta-Llama-3-70B
+                  type: string
+                model_hub:
+                  default: ModelScope
+                  enum:
+                  - HuggingFace
+                  - Moha
+                  render: card
+                  title: 模型市场,默认HuggingFace社区
+                  type: string
+                  x-enum:
+                  - text: |-
+                      Moha
+                      晓石魔哈AI社区
+                    value: Moha
+                  - text: |-
+                      HuggingFace
+                      全球最大AI社区
+                    value: HuggingFace
+                token:
+                  title: (选填)下载Token
+                  type: string
+              title: 模型市场设置
+              type: object
+              x-order: 4
+            sku:
+              cols: 6
+              title: SKU规格
+              type: string
+              x-order: 12
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+          title: TGI推理配置
+          type: object
+        params:
+          properties:
+            token:
+              properties:
+                enabled:
+                  default: false
+                  title: 是否启用API Token
+                  type: boolean
+                token:
+                  hidden:
+                    conditions:
+                    - path: params/token/enabled
+                      value: true
+                    operator: not
+                  title: 输入你的Token
+                  type: string
+              title: API认证设置
+              type: object
+              x-order: 3
+          title: TGI参数配置
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: text-generation-inference
+      config:
+        roles:
+          - name: job
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/text-generation-inference:3.1.0"
+            replicas: {{ .Values.params.replicas | default 1 }}
+            sku: {{ .Values.inference.sku }}
+            ports:
+            - name: api
+              port: 8000
+            shmSize: 4Gi
+            {{- if eq .Values.inference.mode "offline" }}
+            volumeMountSets:
+              - name: "{{ .Values.inference.offlineModel }}"
+                kind: modelset
+                targetPath: /workspace/models
+            {{- end }}
+            {{- if eq .Values.inference.mode "online" }}
+            env:
+              - name: HF_TOKEN
+                value: {{ .Values.inference.onlineModel.token | default " " }}
+              {{- if eq .Values.inference.onlineModel.model_hub "Moha" }}
+              - name: HF_ENDPOINT
+                value: "https://moha.xiaoshiai.cn/huggingface"
+              {{- end }}
+            {{- end }}
+            args:
+            - --model-id
+            {{- if eq .Values.inference.mode "online" }}
+            - {{ .Values.inference.onlineModel.model }}
+            {{- else }}
+            - /workspace/models
+            {{- end }}
+            - --port
+            - "8000"
+            - --trust-remote-code
+  description: 文本生成推理（TGI）是HuggingFace一个用于部署和服务大型语言模型（LLM）的工具包。TGI为最受欢迎的开源LLM生成高性能文本，包括Llama、Falcon、StarCoder、BLOOM、GPT-NeoX等
+  displayName: Text-Generation-Inference
+  kind: inference
+  name: Text-Generation-Inference
+- config:
+    schema:
+      properties:
+        inference:
+          description: TTS（Text-to-Speech）技术通过语音合成算法将文本转换为自然流畅的语音输出，广泛应用于智能助手、无障碍服务及语音交互场景。
+          properties:
+            gpu:
+              default: false
+              title: 是否启用 GPU 加速(默认使用CPU推理)
+              type: boolean
+              x-order: 2
+            model:
+              cols: 4
+              default: kokoro
+              enum:
+              - kokoro
+              - null
+              render: card
+              title: 选择模型
+              type: string
+              x-enum:
+              - text: |-
+                  Kokoro-82M
+                  具有8200万参数的开放式TTS模型,提供了与大型型号相当的质量，同时速度更快、更具成本效益
+                value: kokoro
+              - text: 敬请期待
+              x-order: 1
+            replicas:
+              default: 1
+              title: (必填)服务实例数量
+              type: integer
+              x-order: 5
+            sku:
+              title: (必填)SKU规格
+              type: string
+              x-order: 4
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].name
+                    title: CPU型号
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos
+                  key: $.name
+          title: TTS Model
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: fastapi
+      config:
+        roles:
+          - name: job
+            {{- if eq .Values.inference.model "kokoro" }}
+              {{- if .Values.inference.gpu }}
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/kokoro-fastapi-gpu:v0.2.2"
+              {{- else }}
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/kokoro-fastapi-cpu:v0.2.2"
+              {{- end }}
+            {{- else }}
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/kokoro-fastapi-cpu:v0.2.2"
+            {{- end }}
+            replicas: {{ .Values.inference.replicas }}
+            sku: "{{ .Values.inference.sku }}"
+            env:
+            - name: XPAI_MODEL_NAME
+              value: "{{ .Values.inference.model }}"
+            ports:
+              - name: api
+                port: 8880
+            shmSize: 1Gi
+  description: TTS（Text-to-Speech）技术通过语音合成算法将文本转换为自然流畅的语音输出，广泛应用于智能助手、无障碍服务及语音交互场景
+  displayName: 语音合成模型服务
+  kind: llm
+  name: tts
+- annotations:
+    pai.kubegems.io/icon: /icon/ubuntu.svg
+  config:
+    schema:
+      properties:
+        env:
+          items:
+            properties:
+              name:
+                type: string
+              value:
+                type: string
+            type: object
+          type: array
+        shmSize:
+          type: string
+        sku:
+          type: string
+        volumeMountSets:
+          items:
+            properties:
+              kind:
+                type: string
+              name:
+                type: string
+              source:
+                type: string
+              targetPath:
+                type: string
+            type: object
+          type: array
+        workingDir:
+          type: string
+      type: object
+    template: |-
+      labels:
+        pai.kubegems.io/im-type: ubuntu
+        llm-job-type: modeling
+      config:
+        roles:
+        - name: job
+          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/ubuntu-desktop:22.04-cu12.4.1"
+          replicas: 1
+          sku: {{ .Values.sku }}
+          shmSize: {{ .Values.shmSize }}
+          workingDir: {{ .Values.workingDir }}
+          ports:
+          - name: "http"
+            port: 4000
+          volumeMountSets:
+          {{ range $index, $elem := .Values.volumeMountSets }}
+          - name: {{ $elem.name }}
+            kind: {{ $elem.kind }}
+            targetPath: {{ $elem.targetPath }}
+          {{ end }}
+          env:
+          {{ range $index, $elem := .Values.env }}
+          - name: {{ $elem.name }}
+            value: {{ $elem.value }}
+          {{ end }}
+  description: 该实例提供了一个docker镜像，可以将虚拟桌面系统（xfce4桌面）运行于ubuntu headless主机上的docker容器中，并且可以使用ssh或远程桌面访问，你几乎可以把容器当作虚拟机使用。
+  kind: modeling
+  name: ubuntu
+- config:
+    schema:
+      properties:
+        inference:
+          properties:
+            GpuUtilization:
+              default: "0.9"
+              enum:
+              - "0.7"
+              - "0.75"
+              - "0.8"
+              - "0.85"
+              - "0.9"
+              - "0.95"
+              - "1"
+              title: (必填)模型推理服务占用显存比例(gpu-memory-utilization)
+              type: string
+              x-enum:
+              - text: ' 70% VRAM'
+                value: "0.7"
+              - text: ' 75% VRAM'
+                value: "0.75"
+              - text: ' 80% VRAM'
+                value: "0.8"
+              - text: ' 85% VRAM'
+                value: "0.85"
+              - text: ' 90% VRAM'
+                value: "0.9"
+              - text: ' 95% VRAM'
+                value: "0.95"
+              - text: ' 100% VRAM'
+                value: "1"
+              x-order: 7
+            apiParam:
+              properties:
+                modelName:
+                  title: (必填)API中使用的模型名称
+                  type: string
+                token:
+                  hidden:
+                    conditions:
+                    - path: inference/apiParam/tokenEnabled
+                      value: true
+                    operator: not
+                  title: 输入你的Token
+                  type: string
+                tokenEnabled:
+                  default: false
+                  title: 是否启用API Token
+                  type: boolean
+              title: API设置
+              type: object
+              x-order: 8
+            inferenceParam:
+              properties:
+                enabled:
+                  default: false
+                  title: 启用限制参数
+                  type: boolean
+                maxNumBatchedTokens:
+                  default: "32768"
+                  enum:
+                  - "1024"
+                  - "4096"
+                  - "8192"
+                  - "16384"
+                  - "32768"
+                  - "65536"
+                  - "131072"
+                  hidden:
+                    conditions:
+                    - path: inference/inferenceParam/enabled
+                      value: true
+                    operator: not
+                  title: 每个推理阶段处理的Token总数上限(max-num-batched-tokens)
+                  type: string
+                  x-enum:
+                  - text: 1K
+                    value: "1024"
+                  - text: 4K
+                    value: "4096"
+                  - text: 8K
+                    value: "8192"
+                  - text: 16K
+                    value: "16384"
+                  - text: 32K
+                    value: "32768"
+                  - text: 64K
+                    value: "65536"
+                  - text: 128K
+                    value: "131072"
+                maxNumSeqs:
+                  default: "256"
+                  hidden:
+                    conditions:
+                    - path: inference/inferenceParam/enabled
+                      value: true
+                    operator: not
+                  title: 单批次允许的序列并行处理(max-num-seqs)
+                  type: string
+              title: 推理参数设置
+              type: object
+              x-order: 10
+            mode:
+              default: offline
+              enum:
+              - online
+              - offline
+              render: card
+              title: (必填)运行模式,默认为离线版,在线版需保证网络畅通
+              type: string
+              x-enum:
+              - text: 加载在线模型
+                value: online
+              - text: 加载本地模型
+                value: offline
+              x-order: 1
+            modelParam:
+              properties:
+                blockSize:
+                  default: 128
+                  enum:
+                  - 8
+                  - 16
+                  - 32
+                  - 64
+                  - 128
+                  hidden:
+                    conditions:
+                    - path: inference/modelParam/enabled
+                      value: true
+                    operator: not
+                  title: 连续Token块大小(block-size)
+                  type: integer
+                dtype:
+                  default: auto
+                  enum:
+                  - auto
+                  - half
+                  - float16
+                  - bfloat16
+                  - float
+                  - float32
+                  hidden:
+                    conditions:
+                    - path: inference/modelParam/enabled
+                      value: true
+                    operator: not
+                  render: radio
+                  title: 计算精度控制(dtype)
+                  type: string
+                enabled:
+                  default: false
+                  title: 启用配置
+                  type: boolean
+                maxModelLen:
+                  default: "32768"
+                  enum:
+                  - "512"
+                  - "1024"
+                  - "4096"
+                  - "8192"
+                  - "16384"
+                  - "32768"
+                  - "65536"
+                  - "131072"
+                  hidden:
+                    conditions:
+                    - path: inference/modelParam/enabled
+                      value: true
+                    operator: not
+                  title: 模型最大支持的上下文长度(max-model-len)
+                  type: string
+                  x-enum:
+                  - text: 0.5k
+                    value: "512"
+                  - text: 1K
+                    value: "1024"
+                  - text: 4K
+                    value: "4096"
+                  - text: 8K
+                    value: "8192"
+                  - text: 16K
+                    value: "16384"
+                  - text: 32K
+                    value: "32768"
+                  - text: 64K
+                    value: "65536"
+                  - text: 128K
+                    value: "131072"
+              title: 模型基础参数
+              type: object
+              x-order: 9
+            offlineModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: offline
+                operator: not
+              title: 选择模型集
+              type: string
+              x-order: 2
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 模型名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 模型详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  - description: 是否公开
+                    jsonPath: $.public
+                    title: 公开
+                    type: boolean
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/modelsets?page=1&size=1000
+                  key: $.name
+            onlineModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: online
+                operator: not
+              properties:
+                model:
+                  description: 注意模型保存在临时目录，任务每次启动都要重新下载模型文件
+                  title: 模型名称, 如meta-llama/Meta-Llama-3-70B
+                  type: string
+                model_hub:
+                  default: ModelScope
+                  enum:
+                  - ModelScope
+                  - HuggingFace
+                  render: card
+                  title: 模型市场,默认魔塔社区
+                  type: string
+                  x-enum:
+                  - text: |-
+                      ModelScope
+                      阿里云魔塔社区
+                    value: ModelScope
+                  - text: |-
+                      HuggingFace
+                      全球最大AI社区
+                    value: HuggingFace
+                token:
+                  title: (选填)下载Token
+                  type: string
+              title: 模型市场设置
+              type: object
+              x-order: 4
+            quantifyParam:
+              properties:
+                enabled:
+                  default: false
+                  title: 是否启用量化配
+                  type: boolean
+                kvCacheDtype:
+                  default: auto
+                  enum:
+                  - auto
+                  - fp8
+                  - fp8_e5m2
+                  - fp8_e4m3
+                  hidden:
+                    conditions:
+                    - path: inference/quantifyParam/enabled
+                      value: true
+                    operator: not
+                  render: radio
+                  title: KV缓存量化类型(kvCacheDtype)
+                  type: string
+                quantization:
+                  defaut: None
+                  hidden:
+                    conditions:
+                    - path: inference/quantifyParam/enabled
+                      value: true
+                    operator: not
+                  title: 权重量化方法(aqlm,awq,deepspeedfp,tpu_int8,fp8,fbgemm_fp8,modelopt,marlin,gguf,gptq_marlin_24,gptq_marlin,awq_marlin,gptq,compressed-tensors,bitsandbytes,qqq,hqq,experts_int8,neuron_quant,ipex,quark,moe_wna16,None}
+                  type: string
+              title: 量化配置
+              type: object
+            replicas:
+              default: 1
+              title: (必填)服务实例数量
+              type: integer
+              x-order: 6
+            sku:
+              title: (必填)SKU规格
+              type: string
+              x-order: 6
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+            task:
+              default: generate
+              description: 每个vLLM实例仅支持一个任务,即使相同的模型可以用于多个任务
+              enum:
+              - generate
+              - embed
+              - classify
+              - score
+              - reward
+              render: card
+              title: (必填)推理任务类型
+              type: string
+              x-enum:
+              - text: |-
+                  generate
+                  生成
+                value: generate
+              - text: |-
+                  embed
+                  嵌入
+                value: embed
+              - text: |-
+                  classify
+                  分类
+                value: classify
+              - text: |-
+                  score
+                  评分
+                value: score
+              - text: |-
+                  reward
+                  奖励
+                value: reward
+              x-order: 5
+          title: vLLM推理服务配置
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: vllm
+      config:
+        roles:
+          - name: job
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.3"
+            replicas: {{ .Values.inference.replicas }}
+            sku: "{{ .Values.inference.sku }}"
+            ports:
+              - name: api
+                port: 8000
+            {{- if eq .Values.inference.mode "offline" }}
+            volumeMountSets:
+              - name: "{{ .Values.inference.offlineModel }}"
+                kind: modelset
+                targetPath: /workspace/models
+            {{- end }}
+            env:
+              - name: XPAI_MODEL_NAME
+                value: "{{ .Values.inference.apiParam.modelName }}"
+            {{- if eq .Values.inference.mode "online" }}
+              {{- if eq .Values.inference.onlineModel.model_hub "ModelScope" }}
+              - name: VLLM_USE_MODELSCOPE
+                value: True
+                {{- if .Values.inference.onlineModel.token }}
+              - name: MODELSCOPE_API_TOKEN
+                value: {{ .Values.inference.onlineModel.token | default "" }}
+                {{- end }}
+              {{- else if eq .Values.inference.onlineModel.model_hub "HuggingFace" }}
+              - name: HF_TOKEN
+                value: {{ .Values.inference.onlineModel.token | default "" }}
+              {{- end }}
+            {{- end }}
+            shmSize: 4Gi
+            command:
+              - "sh"
+              - "-c"
+              - >-
+                {{- if eq .Values.inference.mode "online" }}
+                  {{- if eq .Values.inference.onlineModel.model_hub "ModelScope" }}
+                modelscope login --token {{ .Values.inference.onlineModel.token }} &&
+                modelscope download {{ .Values.inference.onlineModel.model }} --local_dir /workspace/models &&
+                vllm serve /workspace/models
+                  {{- else if eq .Values.inference.onlineModel.model_hub "HuggingFace" }}
+                vllm serve {{ .Values.inference.onlineModel.model }}
+                  {{- end }}
+                {{- else }}
+                vllm serve /workspace/models
+                {{- end }}
+                --task {{ .Values.inference.task }}
+                --tensor-parallel-size {{ .Values.inference.tensorParallelSize }}
+                --gpu_memory_utilization {{ .Values.inference.GpuUtilization }}
+                {{- if .Values.inference.modelParam.enabled }}
+                --max-model-len {{ .Values.inference.modelParam.maxModelLen }}
+                --dtype {{ .Values.inference.modelParam.dtype }}
+                --block-size {{ .Values.inference.modelParam.blockSize }}
+                {{- end }}
+                --served-model-name {{ .Values.inference.apiParam.modelName }}
+                {{- if .Values.inference.apiParam.tokenEnabled }}
+                --api-key {{ .Values.inference.apiParam.token }}
+                {{- end }}
+                {{- if .Values.inference.inferenceParam.enabled }}
+                --max-num-seqs {{ .Values.inference.inferenceParam.maxNumSeqs }}
+                --max-num-batched-tokens {{ .Values.inference.inferenceParam.maxNumBatchedTokens }}
+                {{- end }}
+                {{- if .Values.inference.quantifyParam.enabled }}
+                --quantization {{ .Values.inference.quantifyParam.quantization }}
+                --kv-cache-dtype {{ .Values.inference.quantifyParam.kvCacheDtype }}
+                {{- end}}
+                --trust-remote-code
+                --disable-log-requests
+  description: vLLM（Vectorized Large Language Model Serving System）是一个大型语言模型推理加速工具，它通过优化内存管理、连续批处理、CUDA核心优化和分布式推理支持等技术手段，显著提高了大型语言模型的推理速度和效率
+  kind: inference
+  name: vLLM
+- annotations:
+    pai.kubegems.io/icon: /icon/vscode.svg
+  config:
+    schema:
+      properties:
+        env:
+          items:
+            properties:
+              name:
+                type: string
+              value:
+                type: string
+            type: object
+          type: array
+        shmSize:
+          type: string
+        sku:
+          type: string
+        volumeMountSets:
+          items:
+            properties:
+              kind:
+                type: string
+              name:
+                type: string
+              source:
+                type: string
+              targetPath:
+                type: string
+            type: object
+          type: array
+        workingDir:
+          type: string
+      type: object
+    template: |-
+      labels:
+        pai.kubegems.io/im-type: code-server
+        llm-job-type: modeling
+      config:
+        roles:
+        - name: job
+          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vscode:v4.89.1-cuda12.4.1-cudnn8"
+          replicas: 1
+          sku: {{ .Values.sku }}
+          shmSize: {{ .Values.shmSize }}
+          workingDir: {{ .Values.workingDir }}
+          ports:
+          - name: "http"
+            port: 10086
+          volumeMountSets:
+          {{ range $index, $elem := .Values.volumeMountSets }}
+          - name: {{ $elem.name }}
+            kind: {{ $elem.kind }}
+            targetPath: {{ $elem.targetPath }}
+          {{ end }}
+          env:
+          {{ range $index, $elem := .Values.env }}
+          - name: {{ $elem.name }}
+            value: {{ $elem.value }}
+          {{ end }}
+  description: 一个基于Web的IDE,允许您在浏览器中编写、运行和调试代码。具有几乎可支持任何编程语言的扩展。
+  kind: modeling
+  name: vscode
+- config:
+    schema:
+      properties:
+        train:
+          description: 使用LLama Factory的WebUI微调
+          properties:
+            datasets:
+              title: 选择数据集(任务运行后默认在/workspace/datasets目录下)
+              type: string
+              x-editable: false
+              x-order: 2
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 数据集名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 数据集详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                    width: 400
+                  - description: 是否公开
+                    jsonPath: $.public
+                    title: 公开
+                    type: boolean
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/datasets?page=1&size=1000
+                  key: $.name
+            model:
+              title: 模型
+              type: string
+              x-order: 1
+              x-remote-enum:
+                tab:
+                  items:
+                  - description: DeepSeek 蒸馏模型
+                    title: DeepSeek
+                    x-remote-enum:
+                      table:
+                        columns:
+                        - jsonPath: $.displayName
+                          type: string
+                        - jsonPath: $.description
+                          type: string
+                        http:
+                          jsonPath: $.data.list
+                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-deepseek
+                            in (true),pai.kubegems.io/tag-train in (true)
+                        key: $.name
+                  - description: LLAMA 系列模型
+                    title: LLAMA
+                    x-remote-enum:
+                      table:
+                        columns:
+                        - jsonPath: $.displayName
+                          type: string
+                        - jsonPath: $.description
+                          type: string
+                        http:
+                          jsonPath: $.data.list
+                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-llama
+                            in (true),pai.kubegems.io/tag-train in (true)
+                        key: $.name
+                  - description: 千问系列模型
+                    title: Qwen
+                    x-remote-enum:
+                      table:
+                        columns:
+                        - jsonPath: $.displayName
+                          type: string
+                        - jsonPath: $.description
+                          type: string
+                        http:
+                          jsonPath: $.data.list
+                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-qwen
+                            in (true),pai.kubegems.io/tag-train in (true)
+                        key: $.name
+                  - description: 千问多模态模型
+                    title: Qwen2.5-VL
+                    x-remote-enum:
+                      table:
+                        columns:
+                        - jsonPath: $.displayName
+                          type: string
+                        - jsonPath: $.description
+                          type: string
+                        http:
+                          jsonPath: $.data.list
+                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-qwen-vl
+                            in (true),pai.kubegems.io/tag-train in (true)
+                        key: $.name
+                  - title: Custom
+                    x-remote-enum:
+                      table:
+                        columns:
+                        - description: 模型名称
+                          jsonPath: $.displayName
+                          title: 名称
+                          type: string
+                        - description: 模型详情
+                          jsonPath: $.description
+                          title: 描述
+                          type: string
+                        - description: 是否公开
+                          jsonPath: $.public
+                          title: 公开
+                          type: boolean
+                        http:
+                          jsonPath: $.data.list
+                          url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/modelsets?page=1&size=1000
+                        key: $.name
+                  title: 模型版本
+            output:
+              properties:
+                subPath:
+                  title: 工作空间子路径(选填)
+                  type: string
+                workspaces:
+                  title: 选择工作空间，用于保存Llama Factory的输出目录(默认挂载到saves目录)
+                  type: string
+                  x-editable: false
+                  x-order: 3
+                  x-remote-enum:
+                    table:
+                      columns:
+                      - description: 名称
+                        jsonPath: $.displayName
+                        title: 名称
+                        type: string
+                      - description: 详情
+                        jsonPath: $.description
+                        title: 描述
+                        type: string
+                        width: 400
+                      - description: 创建人
+                        jsonPath: $.creator
+                        title: 创建人
+                        type: string
+                      http:
+                        jsonPath: $.data.list
+                        url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/workspaces?page=1&size=1000
+                      key: $.name
+              title: 模型输出设置
+              type: object
+            sku:
+              title: SKU规格
+              type: string
+              x-order: 4
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+          title: LLama Factory配置
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: tuning
+      config:
+        roles:
+        - name: job
+          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/llama-factory-ngc:v0.9.2"
+          replicas: 1
+          sku: {{ .Values.train.sku }}
+          shmSize: 2Gi
+          workingDir: /app
+          ports:
+          - name: "http"
+            port: 7860
+          command:
+            - "sh"
+            - "-c"
+            - "llamafactory-cli webui"
+          volumeMountSets:
+            - name: "{{ .Values.train.datasets }}"
+              kind: dataset
+              targetPath: /app/data
+            - name: "{{ .Values.train.model }}"
+              kind: modelset
+              targetPath: /app/model
+            - name: "{{ .Values.train.output.workspaces }}"
+              kind: workspace
+              {{- if empty  .Values.output.subPath }}
+              targetPath: /app/saves
+              {{- else }}
+              targetPath: /app/saves/{{ .Values.output.subPath }}
+              {{- end }}
+  description: 使用LLama Factory的WebUI微调
+  displayName: WebUI
+  kind: training
+  name: WebUI
+tableName: jobtemplates
