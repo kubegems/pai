@@ -13,17 +13,7 @@ import (
 	"kubegems.io/pai/pkg/storage"
 )
 
-type StorageSetTemplate struct {
-	Base        `json:",inline"`
-	Kind        service.StorageSetKind   `json:"kind"`
-	Source      string                   `json:"source"`
-	Downloaders service.Downloaders      `json:"downloaders"`
-	Config      StorageSetTemplateConfig `json:"config"`
-	Public      bool                     `json:"public"`
-	IsSystem    bool                     `json:"isSystem"`
-}
-
-type StorageSetTemplateConfig map[string]any
+type StorageSetTemplate = service.StorageSetTemplate
 
 type StorageSetwithStatus struct {
 	StorageSetTemplate `json:",inline"`

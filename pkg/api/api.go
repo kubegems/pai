@@ -25,6 +25,7 @@ import (
 	libpprof "kubegems.io/library/pprof"
 	route "kubegems.io/library/rest/api"
 	"kubegems.io/library/rest/auth"
+	"kubegems.io/pai/pkg/bootstrap"
 	"kubegems.io/pai/pkg/service"
 	"kubegems.io/pai/pkg/storage"
 	"kubegems.io/pai/pkg/version"
@@ -67,6 +68,11 @@ func Run(ctx context.Context, options *Options) error {
 	store, err := storage.NewGormStorage(ctx, options.Database)
 	if err != nil {
 		return fmt.Errorf("failed to create storage: %w", err)
+	}
+	if !options.Database.SkipMigration {
+		if err := bootstrap.InitData(ctx, store); err != nil {
+			return fmt.Errorf("failed to init datas: %w", err)
+		}
 	}
 	api := NewAPI(service.NewService(store, &service.Options{
 		Namespace:       options.Namespace,

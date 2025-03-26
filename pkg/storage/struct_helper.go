@@ -58,7 +58,7 @@ func (h *StructHelper) fields(t reflect.Type) map[string]struct{} {
 		return nil
 	}
 	fields := map[string]struct{}{}
-	for i := 0; i < t.NumField(); i++ {
+	for i := range t.NumField() {
 		structfield := t.Field(i)
 		isEmbedded, isIgnore, filedName := structFieldInfo(structfield, reflect.Value{})
 		if isIgnore {
@@ -88,6 +88,7 @@ func (h *StructHelper) ToDriverValueMap(target Object) map[string]any {
 	return result
 }
 
+// nolint: cyclop
 func ToDriverValue(v reflect.Value) any {
 	if driver.IsValue(v.Interface()) {
 		return v.Interface()
@@ -115,7 +116,7 @@ func ToDriverValue(v reflect.Value) any {
 	if v.Kind() == reflect.Ptr && v.IsNil() {
 		return nil
 	}
-	return &AnyValuer{Source: v.Interface()}
+	return &JsonValuer{Source: v.Interface()}
 }
 
 func (h *StructHelper) ScanAll(rows *sql.Rows, dest any) error {
@@ -145,24 +146,49 @@ func (h *StructHelper) ScanOne(rows *sql.Rows, intov any) error {
 	if len(columns) == 0 {
 		return nil
 	}
-	destmap := h.ToDriverScannerMap(intov)
+	v := indirect(reflect.ValueOf(intov))
+	if v.Kind() == reflect.Map {
+		return h.scanOneMap(rows, columns, v)
+	}
+
 	values := make([]any, 0, len(columns))
+	fieldsmap := h.FieldMap(v, true)
 	for _, column := range columns {
-		if dest, ok := destmap[column]; ok {
-			values = append(values, dest)
+		if field, ok := fieldsmap[column]; ok {
+			values = append(values, ToDriverScanner(field))
 		} else {
-			values = append(values, new(any))
+			values = append(values, new(any)) // scan to empty
 		}
 	}
 	return rows.Scan(values...)
 }
 
-func (h *StructHelper) ToDriverScannerMap(target any) map[string]any {
-	ret := map[string]any{}
-	for name, value := range h.FieldMap(reflect.ValueOf(target), true) {
-		ret[name] = ToDriverScanner(value)
+func (h *StructHelper) scanOneMap(rows *sql.Rows, columns []string, v reflect.Value) error {
+	mapvtype := v.Type().Elem()
+	values := make([]any, 0, len(columns))
+	mapvalues := make([]reflect.Value, 0, len(columns))
+	for range columns {
+		mapv := reflect.New(mapvtype).Elem()
+		values = append(values, ToDriverScanner(mapv))
+		mapvalues = append(mapvalues, mapv)
 	}
-	return ret
+	if err := rows.Scan(values...); err != nil {
+		return err
+	}
+	if !v.IsValid() || v.IsNil() {
+		v.Set(reflect.MakeMap(v.Type()))
+	}
+	for i, column := range columns {
+		v.SetMapIndex(reflect.ValueOf(column), mapvalues[i])
+	}
+	return nil
+}
+
+func indirect(v reflect.Value) reflect.Value {
+	for v.Kind() == reflect.Ptr || v.Kind() == reflect.Interface {
+		v = v.Elem()
+	}
+	return v
 }
 
 func (h *StructHelper) TrySetTime(v reflect.Value, tim time.Time) {
@@ -233,11 +259,11 @@ func (s StringScanner) Scan(src any) error {
 	return nil
 }
 
-type ValueScanner struct {
+type JsonScanner struct {
 	Dest reflect.Value
 }
 
-func (v ValueScanner) Scan(src any) error {
+func (v JsonScanner) Scan(src any) error {
 	var data []byte
 	switch val := src.(type) {
 	case []byte:
@@ -263,11 +289,11 @@ func (v ValueScanner) Scan(src any) error {
 	return json.Unmarshal(data, v.Dest.Addr().Interface())
 }
 
-type AnyValuer struct {
+type JsonValuer struct {
 	Source any
 }
 
-func (a AnyValuer) Value() (driver.Value, error) {
+func (a JsonValuer) Value() (driver.Value, error) {
 	if a.Source == nil {
 		return nil, nil
 	}
@@ -284,10 +310,14 @@ func ToDriverScanner(into reflect.Value) any {
 		return into.Addr().Interface()
 	case *time.Time:
 		return &NullTimeScanner{inner: &sql.NullTime{}, val: into}
+	case *any:
+		return into.Interface()
+	case nil:
+		return &AnyScanner{Dest: into}
 	}
 	switch into.Kind() {
 	case reflect.Struct, reflect.Map, reflect.Slice, reflect.Array, reflect.Interface, reflect.Pointer:
-		return &ValueScanner{Dest: into}
+		return &JsonScanner{Dest: into}
 	case reflect.Bool:
 		return &BoolScanner{Dest: into}
 	case reflect.String:
@@ -297,16 +327,48 @@ func ToDriverScanner(into reflect.Value) any {
 	}
 }
 
+type AnyScanner struct {
+	Dest reflect.Value
+}
+
+func (a AnyScanner) Scan(src any) error {
+	switch val := src.(type) {
+	case []byte:
+		if len(val) == 0 {
+			return nil
+		}
+		a.Dest.Set(reflect.ValueOf(string(val)))
+	case nil:
+		a.Dest.SetZero()
+	default:
+		a.Dest.Set(reflect.ValueOf(src))
+	}
+	return nil
+}
+
+// nolint: cyclop
 func (h *StructHelper) FieldMap(v reflect.Value, withinit bool) map[string]reflect.Value {
 	for v.Kind() == reflect.Pointer {
 		v = v.Elem()
+	}
+	if v.Kind() == reflect.Map {
+		ret := map[string]reflect.Value{}
+		iter := v.MapRange()
+		for iter.Next() {
+			iterk, iterv := iter.Key(), iter.Value()
+			if iterv.Kind() == reflect.Pointer && iterv.IsNil() && withinit {
+				iterv.Set(reflect.New(iterv.Type().Elem()))
+			}
+			ret[fmt.Sprintf("%v", iterk.Interface())] = iterv
+		}
+		return ret
 	}
 	if v.Kind() != reflect.Struct {
 		return nil
 	}
 	t := v.Type()
 	ret := map[string]reflect.Value{}
-	for i := 0; i < v.NumField(); i++ {
+	for i := range v.NumField() {
 		structfield, fieldvalues := t.Field(i), v.Field(i)
 		if fieldvalues.Kind() == reflect.Pointer && fieldvalues.IsNil() && withinit {
 			fieldvalues.Set(reflect.New(structfield.Type).Elem())
