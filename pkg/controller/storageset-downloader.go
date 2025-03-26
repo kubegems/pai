@@ -320,7 +320,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		}
 		c.Args = []string{tryKeysDef("pull", downloader.Config, "action"), modelxurl, "."}
 	case paiv1beta1.StorageDownloaderKindPythonEnv: // init workspace python env job
-		workDir = "/data/conda"
+		workDir = "/datas/conda"
 		c.WorkingDir = workDir
 		c.VolumeMounts = []corev1.VolumeMount{
 			{Name: "data", MountPath: workDir},
