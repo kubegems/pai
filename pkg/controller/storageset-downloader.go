@@ -331,6 +331,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		for _, i := range strings.Split(reqs, ";") {
 			reqCmd += (i + "\n")
 		}
+
 		initCommand := fmt.Sprintf("echo '%s' > requirements.txt", reqCmd)
 		reset := tryKeys(downloader.Config, "reset")
 		if reset == "true" {
@@ -352,7 +353,12 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		if pipServer == "" {
 			pipServer = "https://mirrors.aliyun.com/pypi/simple/"
 		}
-		command := fmt.Sprintf("/conda.sh %s %s %s requirements.txt", workDir, pythonVersion, pipServer)
+		var source string
+		condaresource := tryKeys(downloader.Config, "conda", "condas")
+		for _, i := range strings.Split(condaresource, ";") {
+			source += fmt.Sprintf("%s ", i)
+		}
+		command := fmt.Sprintf("/conda.sh %s %s %s requirements.txt %s", workDir, pythonVersion, pipServer, source)
 		c.Args = []string{command}
 	case paiv1beta1.StorageDownloaderKindCopyData: // copy data job
 		c.Image = tryKeysDef(r.images.CopyData, downloader.Config, "image")
