@@ -55,7 +55,7 @@ items:
       config:
         roles:
           - name: job
-            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.3"
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.8.2"
             replicas: {{ .Values.inference.replicas }}
             sku: "{{ .Values.inference.sku }}"
             ports:
@@ -76,6 +76,9 @@ items:
                 --block-size 128
                 --trust-remote-code
                 --disable-log-requests
+                {{- if and (.Values.inference.gpuNums) (gt (.Values.inference.gpuNums | int) 1) }}
+                --tensor-parallel-size {{ .Values.inference.gpuNums | default 1 }}
+                {{- end }}
                 --gpu_memory_utilization 0.95
                 --dtype auto
                 --served-model-name {{ .Values.inference.model }}
@@ -321,14 +324,14 @@ items:
       config:
         roles:
           - name: job
-            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.3"
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.8.2"
             replicas: {{ .Values.inference.replicas }}
             sku: "{{ .Values.inference.sku }}"
             ports:
               - name: api
                 port: 8000
             volumeMountSets:
-              - name: "{{ .Values.inference.model }}"
+              - name: deepseek-lite
                 kind: modelset
                 targetPath: /workspace/models
                 source: default
@@ -355,6 +358,9 @@ items:
                 --served-model-name DeepSeek-R1-Distill-Qwen-32B-32k
                 {{- end }}
                 --task {{ .Values.inference.task }}
+                {{- if and (.Values.inference.gpuNums) (gt (.Values.inference.gpuNums | int) 1) }}
+                --tensor-parallel-size {{ .Values.inference.gpuNums | default 1 }}
+                {{- end }}
                 --block-size 128
                 --gpu_memory_utilization 1
                 --trust-remote-code
@@ -452,18 +458,19 @@ items:
         framework: vllm
       config:
         roles:
-        {{- if eq .Values.inference.quantifyParam "awq" }}
+        {{- if eq .Values.inference.quantifyParam "quantization" }}
           - name: job
-            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.2"
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.8.2"
             replicas: 1
             sku: "{{ .Values.inference.sku }}"
             ports:
               - name: api
                 port: 8000
             volumeMountSets:
-              - name: "{{ .Values.inference.model }}"
+              - name: deepseek-r1-gguf
                 kind: modelset
                 targetPath: /workspace/models
+                source: default
             shmSize: 24Gi
             command:
               - "sh"
@@ -472,6 +479,9 @@ items:
                 vllm serve /workspace/models
                 --task generate
                 --trust-remote-code
+                {{- if and (.Values.inference.gpuNums) (gt (.Values.inference.gpuNums | int) 1) }}
+                --tensor-parallel-size {{ .Values.inference.gpuNums | default 1 }}
+                {{- end }}
                 --disable-log-requests
                 --gpu_memory_utilization 0.97
                 --max-model-len 65536
@@ -485,7 +495,6 @@ items:
                 --max-num-batched-tokens 65536
                 --enable-prefix-caching
                 --enable-chunked-prefill
-                --calculate-kv-scales
                 --chat-template /workspace/models/template_deepseek_r1.jinja
         {{- else }}
         {{- end }}
@@ -619,7 +628,7 @@ items:
       config:
         roles:
           - name: job
-            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.3"
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.8.2"
             replicas: {{ .Values.inference.replicas }}
             sku: "{{ .Values.inference.sku }}"
             ports:
@@ -645,6 +654,9 @@ items:
               - >
                 vllm serve /workspace/models
                 --block-size 128
+                {{- if and (.Values.inference.gpuNums) (gt (.Values.inference.gpuNums | int) 1) }}
+                --tensor-parallel-size {{ .Values.inference.gpuNums | default 1 }}
+                {{- end }}
                 --trust-remote-code
                 --disable-log-requests
                 --gpu_memory_utilization 0.95
@@ -658,7 +670,6 @@ items:
                 --max-num-batched-tokens 32768
                 --enable-prefix-caching
                 --enable-chunked-prefill
-                --calculate-kv-scales
                 --chat-template /workspace/models/template_deepseek_r1.jinja
   description: 采用推理性能优化后的DeepSeek模型,支持参数规模32B和70B,适合企业的通用场景
   displayName: DeepSeek(企业级)
@@ -771,7 +782,7 @@ items:
       config:
         roles:
           - name: job
-            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.3"
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.8.2"
             replicas: {{ .Values.inference.replicas }}
             sku: "{{ .Values.inference.sku }}"
             ports:
@@ -784,8 +795,8 @@ items:
               - name: {{ .Values.inference.vision_model }}
               {{- end }}
                 kind: modelset
-                targetPath: /workspace/models
                 source: default
+                targetPath: /workspace/models
             shmSize: 4Gi
             command:
               - "sh"
@@ -795,6 +806,9 @@ items:
                 /workspace/models
                 --task embed
                 --gpu_memory_utilization 0.95
+                {{- if and (.Values.inference.gpuNums) (gt (.Values.inference.gpuNums | int) 1) }}
+                --tensor-parallel-size {{ .Values.inference.gpuNums | default 1 }}
+                {{- end }}
                 --trust-remote-code
                 --disable-log-requests
                 {{- if eq .Values.inference.text_model "bge-m3" }}
@@ -966,7 +980,7 @@ items:
               - name: "{{ .Values.labels.datasets }}"
                 kind: dataset
                 targetPath: /workspace/datasets
-              - name: label-databaases
+              - name: label-databases
                 kind: dataset
                 source: default
                 targetPath: /database
@@ -2025,7 +2039,7 @@ items:
       config:
         roles:
         - name: job
-          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/ollama:0.5.12"
+          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/ollama:0.6.2"
           replicas: 1
           sku: {{ .Values.inference.sku }}
           ports:
@@ -2123,7 +2137,7 @@ items:
       config:
         roles:
           - name: job
-            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.3"
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.8.2"
             replicas: {{ .Values.inference.replicas }}
             sku: "{{ .Values.inference.sku }}"
             ports:
@@ -2147,6 +2161,9 @@ items:
               - >
                 vllm serve /workspace/models
                 --task generate
+                {{- if and (.Values.inference.gpuNums) (gt (.Values.inference.gpuNums | int) 1) }}
+                --tensor-parallel-size {{ .Values.inference.gpuNums | default 1 }}
+                {{- end }}
                 --block-size 128
                 --trust-remote-code
                 --disable-log-requests
@@ -2225,7 +2242,7 @@ items:
       config:
         roles:
           - name: job
-            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.3"
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.8.2"
             replicas: {{ .Values.inference.replicas }}
             sku: "{{ .Values.inference.sku }}"
             ports:
@@ -2235,6 +2252,7 @@ items:
               - name: {{ .Values.inference.model }}
                 kind: modelset
                 targetPath: /workspace/models
+                source: default
             shmSize: 4Gi
             command:
               - "sh"
@@ -2243,10 +2261,12 @@ items:
                 vllm serve
                 /workspace/models
                 --task score
+                {{- if and (.Values.inference.gpuNums) (gt (.Values.inference.gpuNums | int) 1) }}
+                --tensor-parallel-size {{ .Values.inference.gpuNums | default 1 }}
+                {{- end }}
                 --gpu_memory_utilization 0.95
                 --trust-remote-code
                 --disable-log-requests
-                --enable-prefix-caching
                 --served-model-name {{ .Values.inference.model }}
                 {{- if .Values.inference.apiParam.tokenEnabled }}
                 --api-key {{ .Values.inference.apiParam.token }}
