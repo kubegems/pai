@@ -17,6 +17,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/containers/image/v5/docker"
@@ -86,5 +87,50 @@ func (a *API) routeTools() *route.Group {
 			Parameters(
 				route.BodyParameter("body", GoTemplateRequest{}),
 			).Response("rendered", ""),
+		route.GET("/sources").Doc("get pip and conda sources").
+			To(PipAndCondaSources).
+			Parameters(
+				route.QueryParameter("kind", "list shared storageset").In("pip", "conda"),
+			).Response(map[string][]string{}),
 	)
+}
+
+func PipAndCondaSources(w http.ResponseWriter, r *http.Request) {
+	kind := request.Query(r, "kind", "")
+	if kind == "" {
+		response.Error(w, fmt.Errorf("kind is required"))
+		return
+	}
+	switch kind {
+	case "pip":
+		response.OK(w, pipSources)
+	case "conda":
+		response.OK(w, condaSources)
+	default:
+		response.Error(w, fmt.Errorf("kind %s is not supported", kind))
+	}
+}
+
+var condaSources = map[string][]string{
+	"tsinghua": {
+		"https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/free/",
+		"https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/main/",
+		"https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/r/",
+	},
+	"bfsu": {
+		"https://mirrors.bfsu.edu.cn/anaconda/pkgs/free/",
+		"https://mirrors.bfsu.edu.cn/anaconda/pkgs/main/",
+		"https://mirrors.bfsu.edu.cn/anaconda/pkgs/r/",
+	},
+	"ustc": {
+		"https://mirrors.ustc.edu.cn/anaconda/pkgs/main/",
+		"https://mirrors.ustc.edu.cn/anaconda/pkgs/free/",
+		"https://mirrors.ustc.edu.cn/anaconda/pkgs/r/",
+	},
+}
+var pipSources = map[string][]string{
+	"tsinghua": {"https://pypi.tuna.tsinghua.edu.cn/simple/"},
+	"aliyun":   {"https://mirrors.aliyun.com/pypi/simple/"},
+	"tencent":  {"http://mirrors.cloud.tencent.com/pypi/simple/"},
+	"163":      {"https://mirrors.163.com/pypi/simple/"},
 }
