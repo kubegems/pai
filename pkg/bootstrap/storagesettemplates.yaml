@@ -109,6 +109,26 @@ items:
   name: bbh
   public: true
   source: huggingface
+- config:
+    capacity: 5Gi
+  description: In this project, we introduce BGE-M3, which is distinguished for its
+    versatility in Multi-Functionality, Multi-Linguality, and Multi-Granularity.
+  displayName: bge-large-zh-v1.5
+  downloaders:
+  - config:
+      name: BAAI/bge-large-zh-v1.5
+      type: modelset
+    kind: ModelScope
+    name: modelscope
+  isSystem: true
+  kind: modelset
+  labels:
+    pai.kubegems.io/modelset-catalog: nlp
+    pai.kubegems.io/tag-embedding: "true"
+    pai.kubegems.io/task-sentence-similarity: "true"
+  name: bge-large-zh-v1.5
+  public: true
+  source: modelscope
 - annotations:
     pai.kubegems.io/default-mount-path: /datas/models
   config:

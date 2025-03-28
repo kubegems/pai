@@ -189,7 +189,7 @@ items:
           shmSize: 2Gi
           env:
           - name: XPAI_MODEL_NAME
-            value: "DeepSeek-R1"
+            value: "DeepSeek-R1-{{ .Values.inference.model }}"
           volumeMountSets:
           - name: deepseek-r1-gguf
             kind: modelset
@@ -205,7 +205,7 @@ items:
           - >-
             ktransformers --model_path /workspace/model/r1/ --gguf_path /workspace/model/gguf/DeepSeek-R1-{{ .Values.inference.model }}
             --use_cuda_graph --force_think --model_name DeepSeek-R1
-            --cpu_infer {{ .Values.inference.cpuInfer | default "16" }}
+            --cpu_infer {{ .Values.inference.cpuNums | default "16" }}
             --max_new_tokens 2048 --port 8000 --cache_lens 12288
   description: 采用ktransformers框架单卡部署 DeepSeek R1 Q4_K_M满血版,极致降低本地部署成本
   displayName: DeepSeek(单卡版)
@@ -727,6 +727,7 @@ items:
               cols: 4
               enum:
               - bge-m3
+              - bge-large-zh-v1.5
               - acge_text_embedding
               - gte-Qwen2-7B-instruct
               - xiaobu-embedding-v2
@@ -743,6 +744,10 @@ items:
                   bge-m3
                   BAAI开源的embedding模型,支持多语言,多粒度,多功能检索
                 value: bge-m3
+              - text: |-
+                  bge-large-zh-v1.5
+                  BAAI开源的embedding模型,主要用于将文本（如句子或段落）转换为高维向量，以便通过向量相似度进行语义检索
+                value: bge-large-zh-v1.5
               - text: |-
                   acge_text_embedding
                   在C-MTEB中表现优秀,适用于情感分析、文本生成等任务，具有高分类聚类准确性、资源效率和场景适应性
@@ -2285,14 +2290,17 @@ items:
               enum:
               - online
               - offline
+              - xpai
               render: card
               title: (必填)运行模式,默认为离线版,在线版需保证网络畅通
               type: string
               x-enum:
-              - text: 加载在线模型
+              - text: 在线模型
                 value: online
-              - text: 加载本地模型
+              - text: 我的模型
                 value: offline
+              - text: 模型广场
+                value: xpai
               x-order: 1
             offlineModel:
               hidden:
@@ -2379,6 +2387,30 @@ items:
                     jsonPath: $.data
                     url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
                   key: $.name
+            xpaiModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: xpai
+                operator: not
+              title: 选择模型
+              type: string
+              x-order: 3
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 模型名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 模型详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/modelsets?page=1&size=1000
+                  key: $.name
           title: TGI推理配置
           type: object
         params:
@@ -2422,6 +2454,12 @@ items:
               - name: "{{ .Values.inference.offlineModel }}"
                 kind: modelset
                 targetPath: /workspace/models
+            {{- else if eq .Values.inference.mode "xpai" }}
+            volumeMountSets:
+              - name: "{{ .Values.inference.xpaiModel }}"
+                kind: modelset
+                targetPath: /workspace/models
+                source: default
             {{- end }}
             {{- if eq .Values.inference.mode "online" }}
             env:
@@ -2701,18 +2739,21 @@ items:
               type: object
               x-order: 10
             mode:
-              default: offline
+              default: online
               enum:
               - online
               - offline
+              - xpai
               render: card
               title: (必填)运行模式,默认为离线版,在线版需保证网络畅通
               type: string
               x-enum:
-              - text: 加载在线模型
+              - text: 在线模型
                 value: online
-              - text: 加载本地模型
+              - text: 我的模型
                 value: offline
+              - text: 模型广场
+                value: xpai
               x-order: 1
             modelParam:
               properties:
@@ -2945,6 +2986,30 @@ items:
                   奖励
                 value: reward
               x-order: 5
+            xpaiModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: xpai
+                operator: not
+              title: 选择模型
+              type: string
+              x-order: 3
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 模型名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 模型详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/modelsets?page=1&size=1000
+                  key: $.name
           title: vLLM推理服务配置
           type: object
       type: object
@@ -2955,7 +3020,7 @@ items:
       config:
         roles:
           - name: job
-            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.7.3"
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.8.2"
             replicas: {{ .Values.inference.replicas }}
             sku: "{{ .Values.inference.sku }}"
             ports:
@@ -2966,6 +3031,12 @@ items:
               - name: "{{ .Values.inference.offlineModel }}"
                 kind: modelset
                 targetPath: /workspace/models
+            {{- else if eq .Values.inference.mode "xpai" }}
+            volumeMountSets:
+              - name: "{{ .Values.inference.xpaiModel }}"
+                kind: modelset
+                targetPath: /workspace/models
+                source: default
             {{- end }}
             env:
               - name: XPAI_MODEL_NAME
@@ -2998,6 +3069,9 @@ items:
                   {{- end }}
                 {{- else }}
                 vllm serve /workspace/models
+                {{- end }}
+                {{- if and (.Values.inference.gpuNums) (gt (.Values.inference.gpuNums | int) 1) }}
+                --tensor-parallel-size {{ .Values.inference.gpuNums | default 1 }}
                 {{- end }}
                 --task {{ .Values.inference.task }}
                 --tensor-parallel-size {{ .Values.inference.tensorParallelSize }}
