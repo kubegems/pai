@@ -94,10 +94,11 @@ items:
     schema:
       properties:
         inference:
-          description: 采用ktransformers框架单卡部署 DeepSeek R1 Q4_K_M满血版,极致降低本地部署成本
+          description: 采用ktransformers框架单卡部署DeepSeek R1满血量化版,极致降低本地部署成本
           properties:
             model:
               cols: 4
+              default: Q4_K_M
               enum:
               - UD-IQ1_S
               - UD-IQ1_M
@@ -151,6 +152,7 @@ items:
               x-order: 1
             sku:
               title: (必填)SKU规格,务必保证内存容量充足
+              type: string
               x-order: 2
               x-remote-enum:
                 table:
@@ -170,7 +172,7 @@ items:
                     jsonPath: $.data
                     url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
                   key: $.name
-          title: Deepseek(ktransformers版)
+          title: DeepSeek R1(ktransformers版)
           type: object
       type: object
     template: |-
@@ -824,6 +826,8 @@ items:
                 --served-model-name gte-Qwen2-7B
                 {{- else if eq .Values.inference.text_model "xiaobu-embedding-v2"}}
                 --served-model-name xiaobu-embedding-v2
+                {{- else if eq .Values.inference.text_model "bge-large-zh-v1.5" }}
+                --served-model-name bge-large-zh-v1.5
                 {{- end }}
                 {{- if .Values.inference.apiParam.tokenEnabled }}
                 --api-key {{ .Values.inference.apiParam.token }}
