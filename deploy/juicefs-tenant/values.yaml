@@ -96,7 +96,7 @@ gateway:
   image:
     repository: kubegems/juicefs-gateway
     pullPolicy: IfNotPresent
-    tag: v0.0.5
+    tag: v0.0.7
   replicas: 1
   username: root
   password: password
