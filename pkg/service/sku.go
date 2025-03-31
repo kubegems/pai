@@ -355,7 +355,7 @@ func (o *ListSKUOptions) ApplyResourceName(name string) {
 		)
 	case "gpu": // select contains gpu
 		o.IncludeResources = append(o.IncludeResources, NvdiaGPUResourceName, HexaflakeGPUResourceName)
-	case "sgpu": // select contains vgpu
+	case "sgpu", "vgpu": // select contains vgpu
 		o.IncludeResources = append(o.IncludeResources, VolcanoVGPUMemoryResourceName)
 	case "npu":
 		o.IncludeResources = append(o.IncludeResources, HuaweiNPUResourceName310, HuaweiNPUResourceName910)
@@ -404,6 +404,10 @@ func (m *CoreService) ListSKUs(ctx context.Context, region string, opts ListSKUO
 			list = append(list, sku)
 		}
 	}
+	// sort
+	slices.SortFunc(list, func(i, j SKU) int {
+		return strings.Compare(i.Name, j.Name)
+	})
 	return list, nil
 }
 

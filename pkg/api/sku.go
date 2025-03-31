@@ -17,6 +17,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -57,12 +58,15 @@ func (a *API) ListEnabledSkuInfos(resp http.ResponseWriter, req *http.Request) {
 	tenant := request.Path(req, "tenant", "")
 	filterdevice := request.Query(req, "device-name", []string{})
 	resourceName := request.Query(req, "resource-name", "")
+	resourcenames := strings.Split(resourceName, ",")
 
 	filter := service.ListSKUOptions{
 		FilterDeviceNames: filterdevice,
 		Tenant:            tenant,
 	}
-	filter.ApplyResourceName(resourceName)
+	for _, name := range resourcenames {
+		filter.ApplyResourceName(name)
+	}
 
 	list, err := a.service.ListSKUs(req.Context(), region, filter)
 	if err != nil {

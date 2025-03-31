@@ -10,7 +10,7 @@ items:
               enum:
               - whisper-large-v3-turbo
               render: card
-              title: 选择模型
+              title: '选择模型(提示: 以下模型均来自平台模型广场,如提示无数据需在后台初始化模型)'
               type: string
               x-enum:
               - text: |-
@@ -110,7 +110,7 @@ items:
               - Q6_K
               - Q8_0
               render: card
-              title: 模型参数
+              title: '模型参数(提示: 以下模型均来自平台模型广场,如提示无数据需在后台初始化模型)'
               type: string
               x-enum:
               - text: |-
@@ -217,32 +217,8 @@ items:
     schema:
       properties:
         inference:
-          description: 采用Q4量化后的DeepSeep模型,最大支持参数32B以下,适合在单块GPU的环境快速体验模型能力
+          description: 采用Q4量化后的DeepSeek模型,最大支持参数32B以下,适合在单块GPU的环境快速体验模型能力
           properties:
-            model:
-              title: 选择模型集
-              type: string
-              x-order: 3
-              x-remote-enum:
-                table:
-                  columns:
-                  - description: 模型名称
-                    jsonPath: $.displayName
-                    title: 名称
-                    type: string
-                  - description: 模型详情
-                    jsonPath: $.description
-                    title: 描述
-                    type: string
-                  - description: 是否公开
-                    jsonPath: $.public
-                    title: 公开
-                    type: boolean
-                  http:
-                    jsonPath: $.data.list
-                    url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-deepseek
-                      in (true),pai.kubegems.io/tag-gguf in (true)
-                  key: $.name
             params:
               default: 7B
               enum:
@@ -252,7 +228,7 @@ items:
               - 14B
               - 32B
               render: radio
-              title: 模型参数
+              title: '模型参数(提示: 以下模型均来自平台模型广场,如提示无数据需在后台初始化模型)'
               type: string
               x-order: 1
             replicas:
@@ -388,47 +364,53 @@ items:
         inference:
           description: DeepSeek-R1满血版(671B)模型,性能与OpenAI-o1相当
           properties:
-            model:
-              title: 选择模型集
+            gguf:
+              enum:
+              - Q2_K
+              - Q2_K_L
+              - Q2_K_XS
+              - Q3_K_M
+              - Q4_K_M
+              - Q5_K_M
+              - Q6_K
+              - Q8_0
+              hidden:
+                conditions:
+                - path: inference/quantifyParam
+                  value: quantization
+                operator: not
+              render: radio
+              title: 选择量化版本
               type: string
               x-order: 3
-              x-remote-enum:
-                table:
-                  columns:
-                  - description: 模型名称
-                    jsonPath: $.displayName
-                    title: 名称
-                    type: string
-                  - description: 模型详情
-                    jsonPath: $.description
-                    title: 描述
-                    type: string
-                  - description: 是否公开
-                    jsonPath: $.public
-                    title: 公开
-                    type: boolean
-                  http:
-                    jsonPath: $.data.list
-                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-deepseek
-                      in (true),pai.kubegems.io/tag-671b in (true)
-                  key: $.name
+            model:
+              enum:
+              - r1
+              render: card
+              title: '选择模型版本(提示: 以下模型均来自平台模型广场,如提示无数据需在后台初始化模型)'
+              type: string
+              x-enum:
+              - text: DeepSeek R1 模型
+                value: r1
+              x-order: 1
             quantifyParam:
               default: awq
               enum:
-              - none
-              - awq
-              - gguf
+              - raw
+              - quantization
               render: card
               title: 量化设置,开启量化设置在单机上运行 671B 模型
               type: string
               x-enum:
-              - text: 不使用量化模型(满血版)
-                value: none
-              - text: awq(高效、快速、兼容性强)
-                value: awq
-              - text: gguf(通用、优化、广泛支持)
-                value: gguf
-              x-order: 3
+              - text: |-
+                  原生满血版
+                  FP8精度,大约需要671G显存
+                value: raw
+              - text: |-
+                  量化满血版
+                  Q8、Q4、Q2、Q1 精度, Q8大约需要671GB显存
+                value: quantization
+              x-order: 2
             sku:
               title: (必填)SKU规格
               type: string
@@ -569,17 +551,22 @@ items:
               default: 7B
               enum:
               - 7B
+              - 8B
               - 14B
               - 32B
               - 70B
               render: card
-              title: 模型参数
+              title: '模型参数(提示: 以下模型均来自平台模型广场,如提示无数据需在后台初始化模型)'
               type: string
               x-enum:
               - text: |-
                   7B
                   至少需要24GB显存
                 value: 7B
+              - text: |-
+                  8B
+                  至少需要32GB显存
+                value: 8B
               - text: |-
                   14B
                   至少需要48GB显存
@@ -590,7 +577,7 @@ items:
                 value: 32B
               - text: |-
                   70B
-                  至少需要1688GB显存
+                  至少需要168GB显存
                 value: 70B
               x-order: 1
             replicas:
@@ -639,6 +626,8 @@ items:
             volumeMountSets:
               {{- if eq .Values.inference.params "7B" }}
               - name: DeepSeek-R1-Distill-Qwen-7B
+              {{- else if eq .Values.inference.params "8B" }}
+              - name: DeepSeek-R1-Distill-Llama-8B
               {{- else if eq .Values.inference.params "14B" }}
               - name: DeepSeek-R1-Distill-Qwen-14B
               {{- else if eq .Values.inference.params "32B" }}
@@ -664,7 +653,7 @@ items:
                 --gpu_memory_utilization 0.95
                 --max-model-len 32768
                 --dtype auto
-                --served-model-name DeepSeek-R1-Distill-Qwen-{{ .Values.inference.params }}-32k
+                --served-model-name DeepSeek-R1-Distill-{{ .Values.inference.params }}-32k
                 {{- if .Values.inference.apiParam.tokenEnabled }}
                 --api-key {{ .Values.inference.apiParam.token }}
                 {{- end }}
@@ -739,7 +728,7 @@ items:
                   value: text
                 operator: not
               render: card
-              title: 选择文本嵌入模型
+              title: '选择文本嵌入模型(提示: 以下模型均来自平台模型广场,如提示无数据需在后台初始化模型)'
               type: string
               x-enum:
               - text: |-
@@ -773,7 +762,7 @@ items:
                   value: vision
                 operator: not
               render: card
-              title: 选择图像嵌入模型
+              title: '选择图像嵌入模型(提示: 以下模型均来自平台模型广场,如提示无数据需在后台初始化模型)'
               type: string
               x-enum:
               - text: 敬请期待
@@ -1055,7 +1044,7 @@ items:
                     url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/modelset/{.model}/object?prefix={.prefix}
                   key: $.name
             model:
-              title: 选择模型集
+              title: 我的模型
               type: string
               x-order: 1
               x-remote-enum:
@@ -1075,7 +1064,8 @@ items:
                     type: boolean
                   http:
                     jsonPath: $.data.list
-                    url: /api/v1/pai/modelsets?page=1&size=1000
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-gguf
+                      in (true)
                   key: $.name
             sku:
               cols: 6
@@ -1647,7 +1637,7 @@ items:
               type: string
               x-order: 14
             model:
-              title: 模型
+              title: '模型(提示: 除自定义模型外,以下均来自模型广场,如系列无模型需在后台初始化模型数据)'
               type: string
               x-order: 11
               x-remote-enum:
@@ -1664,7 +1654,7 @@ items:
                           type: string
                         http:
                           jsonPath: $.data.list
-                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-deepseek
+                          url: /api/v1/pai/regions/{.region}/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-deepseek
                             in (true),pai.kubegems.io/tag-train in (true)
                         key: $.name
                   - description: LLAMA 系列模型
@@ -1678,7 +1668,7 @@ items:
                           type: string
                         http:
                           jsonPath: $.data.list
-                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-llama
+                          url: /api/v1/pai/regions/{.region}/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-llama
                             in (true),pai.kubegems.io/tag-train in (true)
                         key: $.name
                   - description: 千问系列模型
@@ -1692,7 +1682,7 @@ items:
                           type: string
                         http:
                           jsonPath: $.data.list
-                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-qwen
+                          url: /api/v1/pai/regions/{.region}/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-qwen
                             in (true),pai.kubegems.io/tag-train in (true)
                         key: $.name
                   - description: 千问多模态模型
@@ -1706,7 +1696,7 @@ items:
                           type: string
                         http:
                           jsonPath: $.data.list
-                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-qwen-vl
+                          url: /api/v1/pai/regions/{.region}/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-qwen-vl
                             in (true),pai.kubegems.io/tag-train in (true)
                         key: $.name
                   - title: Custom
@@ -2093,7 +2083,7 @@ items:
               - 7B
               - 72B
               render: card
-              title: 模型参数
+              title: '模型参数(提示: 以下模型均来自平台模型广场,如提示无数据需在后台初始化模型)'
               type: string
               x-enum:
               - text: |-
@@ -2197,7 +2187,7 @@ items:
               - bge-reranker-v2-m3
               - bge-reranker-v2-gemma
               render: card
-              title: 选择排序模型
+              title: '选择排序模型(提示: 以下模型均来自平台模型广场,如提示无数据需在后台初始化模型)'
               type: string
               x-enum:
               - text: |-
@@ -2413,7 +2403,7 @@ items:
                     type: string
                   http:
                     jsonPath: $.data.list
-                    url: /api/v1/pai/modelsets?page=1&size=1000
+                    url: /api/v1/pai/regions/{.region}/modelsets?page=1&size=1000
                   key: $.name
           title: TGI推理配置
           type: object
@@ -3012,7 +3002,7 @@ items:
                     type: string
                   http:
                     jsonPath: $.data.list
-                    url: /api/v1/pai/modelsets?page=1&size=1000
+                    url: /api/v1/pai/regions/{.region}/modelsets?page=1&size=1000
                   key: $.name
           title: vLLM推理服务配置
           type: object
@@ -3197,7 +3187,7 @@ items:
                     url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/datasets?page=1&size=1000
                   key: $.name
             model:
-              title: 模型
+              title: '模型(提示: 除自定义模型外,以下均来自模型广场,如系列无模型需在后台初始化模型数据)'
               type: string
               x-order: 1
               x-remote-enum:
@@ -3214,7 +3204,7 @@ items:
                           type: string
                         http:
                           jsonPath: $.data.list
-                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-deepseek
+                          url: /api/v1/pai/regions/{.region}/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-deepseek
                             in (true),pai.kubegems.io/tag-train in (true)
                         key: $.name
                   - description: LLAMA 系列模型
@@ -3228,7 +3218,7 @@ items:
                           type: string
                         http:
                           jsonPath: $.data.list
-                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-llama
+                          url: /api/v1/pai/regions/{.region}/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-llama
                             in (true),pai.kubegems.io/tag-train in (true)
                         key: $.name
                   - description: 千问系列模型
@@ -3242,7 +3232,7 @@ items:
                           type: string
                         http:
                           jsonPath: $.data.list
-                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-qwen
+                          url: /api/v1/pai/regions/{.region}/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-qwen
                             in (true),pai.kubegems.io/tag-train in (true)
                         key: $.name
                   - description: 千问多模态模型
@@ -3256,7 +3246,7 @@ items:
                           type: string
                         http:
                           jsonPath: $.data.list
-                          url: /api/v1/pai/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-qwen-vl
+                          url: /api/v1/pai/regions/{.region}/modelsets?page=1&size=1000&label-selector=pai.kubegems.io/tag-qwen-vl
                             in (true),pai.kubegems.io/tag-train in (true)
                         key: $.name
                   - title: Custom
