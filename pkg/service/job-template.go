@@ -168,6 +168,7 @@ func (m *CoreService) completeTemplateJob(ctx context.Context, region string, ob
 	if err != nil {
 		return nil, fmt.Errorf("render job from template %s error: %w", template.Name, err)
 	}
+	job.Creator = obj.Creator
 	return job, nil
 }
 
@@ -235,6 +236,7 @@ func (m *CoreService) CreateTemplateJobEvaluation(ctx context.Context, region st
 		return nil, err
 	}
 	evaljob.Config.Kind = "evaluation"
+	evaljob.Creator = job.Creator
 
 	beforeupdate := func(ctx context.Context, evjob *paiv1beta1.Job) error {
 		return controllerutil.SetControllerReference(job.Raw, evjob, controller.GetScheme())

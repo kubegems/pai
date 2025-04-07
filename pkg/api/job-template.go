@@ -169,6 +169,7 @@ func (a *API) CreateTemplateJob(kind string) http.HandlerFunc {
 				return nil, err
 			}
 			data.Kind = kind
+			SetCreatorFromContext(ctx, data)
 			if err := a.service.CreateTemplateJob(ctx, region, data); err != nil {
 				return nil, err
 			}
