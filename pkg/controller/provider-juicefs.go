@@ -405,6 +405,8 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 		// Refer to ["Community Edition document"](https://juicefs.com/docs/community/command_reference#format) or
 		// ["Cloud Service document"](https://juicefs.com/docs/cloud/reference/commands_reference#auth) for more information.
 		formatoptions := []string{}
+		// formatoptions := []string{"trash-days=0"}
+		// setPath(tenantplugin.Spec.Values.Object, "0", "s3", "trashDays")
 		// get number of GiB; 1GiB = 1024 * 1024 * 1024 = 1073741824 = 1 << 30
 		// attention: 2 ^ 30 is not 2^30, it is 2 XOR 30 in golang
 		if storagelimitGB := (paitenant.Spec.Resources.Limits.Storage().Value() / int64(1<<30)); storagelimitGB != 0 {

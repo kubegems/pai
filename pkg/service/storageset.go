@@ -334,7 +334,7 @@ func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet, options
 	}
 	ss.FromWithOptions(storageset, options.WithS3Credential)
 	// remove rw aksk when current user is not the creator
-	if currentUser := UsernameFromContext(ctx); currentUser != ss.Creator {
+	if currentUser := UsernameFromContext(ctx); currentUser != ss.Creator && currentUser != "admin" {
 		ss.Status.ReadWriteUserName, ss.Status.ReadWritePassword = "", ""
 	}
 	// 排除codeset
