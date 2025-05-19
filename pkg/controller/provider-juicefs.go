@@ -505,6 +505,7 @@ type UserPolicy struct {
 	ReadOnly  bool
 }
 
+// nolint cyclop
 func applyUserPolicy(ctx context.Context, cli *madmin.AdminClient, policy UserPolicy) (*UserPolicy, error) {
 	if policy.AccessKey == "" {
 		policy.AccessKey, policy.SecretKey = randS3AccessKey(), randS3SecretKey()
@@ -532,7 +533,10 @@ func applyUserPolicy(ctx context.Context, cli *madmin.AdminClient, policy UserPo
 		policyName = policy.Bucket + "-readwrite"
 		rawPolicy = generateBucketReadWrite(policy.Bucket)
 	}
-	if info.PolicyName == policyName {
+	_ = info
+	// must add policy and set policy to user after gateway restart
+	// otherwise, the policy will not take effect
+	if false && info.PolicyName == policyName {
 		return &policy, nil
 	}
 	// it's ok to add canned policy with same name multiple times
