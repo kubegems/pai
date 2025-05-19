@@ -491,22 +491,58 @@ func TenantGateWayName(tenant string) string {
 func createOrUpdateS3User(ctx context.Context, cli *madmin.AdminClient,
 	bucketName, ak, sk string, readOnly bool,
 ) (string, string, error) {
-	if ak == "" {
-		accessKey, secretKey, err := createS3User(ctx, cli, bucketName, readOnly)
-		if err != nil {
-			return "", "", err
-		}
-		return accessKey, secretKey, nil
-	}
-	_, err := cli.GetUserInfo(ctx, ak)
+	ret, err := applyUserPolicy(ctx, cli, UserPolicy{AccessKey: ak, SecretKey: sk, Bucket: bucketName, ReadOnly: readOnly})
 	if err != nil {
-		accessKey, secretKey, err := createS3User(ctx, cli, bucketName, readOnly)
-		if err != nil {
-			return "", "", err
-		}
-		return accessKey, secretKey, nil
+		return "", "", err
 	}
-	return ak, sk, nil
+	return ret.AccessKey, ret.SecretKey, nil
+}
+
+type UserPolicy struct {
+	AccessKey string
+	SecretKey string
+	Bucket    string
+	ReadOnly  bool
+}
+
+func applyUserPolicy(ctx context.Context, cli *madmin.AdminClient, policy UserPolicy) (*UserPolicy, error) {
+	if policy.AccessKey == "" {
+		policy.AccessKey, policy.SecretKey = randS3AccessKey(), randS3SecretKey()
+	}
+	info, err := cli.GetUserInfo(ctx, policy.AccessKey)
+	if err != nil {
+		if madmin.ToErrorResponse(err).Code != "XMinioAdminNoSuchUser" {
+			return nil, err
+		}
+		if err := cli.AddUser(ctx, policy.AccessKey, policy.SecretKey); err != nil {
+			return nil, err
+		}
+		newinfo, err := cli.GetUserInfo(ctx, policy.AccessKey)
+		if err != nil {
+			return nil, err
+		}
+		info = newinfo
+	}
+	var rawPolicy []byte
+	var policyName string
+	if policy.ReadOnly {
+		policyName = policy.Bucket + "-readonly"
+		rawPolicy = generateBucketReadOnly(policy.Bucket)
+	} else {
+		policyName = policy.Bucket + "-readwrite"
+		rawPolicy = generateBucketReadWrite(policy.Bucket)
+	}
+	if info.PolicyName == policyName {
+		return &policy, nil
+	}
+	// it's ok to add canned policy with same name multiple times
+	if err := cli.AddCannedPolicy(ctx, policyName, rawPolicy); err != nil {
+		return nil, err
+	}
+	if err := cli.SetPolicy(ctx, policyName, policy.AccessKey, false); err != nil {
+		return nil, err
+	}
+	return &policy, nil
 }
 
 // setS3BucketQuota - sets a bucket's quota, if quota is set to '0'
@@ -521,29 +557,6 @@ func setS3BucketQuota(ctx context.Context, cli *madmin.AdminClient, bucket, quot
 		Type:  madmin.HardQuota,
 	}
 	return cli.SetBucketQuota(ctx, bucket, bucketQuota)
-}
-
-func createS3User(ctx context.Context, cli *madmin.AdminClient, bucket string, readOnly bool) (string, string, error) {
-	ak, sk, policyName := randS3AccessKey(), randS3SecretKey(), bucket+"-readwrite"
-	if err := cli.AddUser(ctx, ak, sk); err != nil {
-		return "", "", err
-	}
-	var rawPolicy []byte
-	// 创建读写的policy
-	rawPolicy = generateBucketReadWrite(bucket)
-	if readOnly {
-		// 创建只读的policy
-		policyName = bucket + "-readonly"
-		rawPolicy = generateBucketReadOnly(bucket)
-	}
-	if err := cli.AddCannedPolicy(ctx, policyName, rawPolicy); err != nil {
-		return "", "", err
-	}
-	// 给用户绑定policy
-	if err := cli.SetPolicy(ctx, policyName, ak, false); err != nil {
-		return "", "", err
-	}
-	return ak, sk, nil
 }
 
 var globalTransport = &http.Transport{
