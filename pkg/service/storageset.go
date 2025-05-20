@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
@@ -246,7 +247,10 @@ func (m *CoreService) ListStorageSet(
 	}
 	var statistics map[string]UsageInfo
 	if options.WithStatistics {
-		tenantStatistics, err := getCacheUsageFactory(ctx, cli, transport, region, options.Tenant, "", m.options.Namespace)
+		statisticsctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		tenantStatistics, err := getCacheUsageFactory(statisticsctx,
+			cli, transport, region, options.Tenant, "", m.options.Namespace)
 		if err != nil {
 			// ignore statistics error
 			logr.FromContextOrDiscard(ctx).Error(err, "tenant statistics")
