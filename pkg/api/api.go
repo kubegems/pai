@@ -27,6 +27,7 @@ import (
 	"kubegems.io/pai/pkg/service"
 	"kubegems.io/pai/pkg/storage"
 	"kubegems.io/pai/pkg/version"
+	"xiaoshiai.cn/common/errors"
 	liblog "xiaoshiai.cn/common/log"
 	libpprof "xiaoshiai.cn/common/pprof"
 	"xiaoshiai.cn/common/rest/api"
@@ -143,6 +144,16 @@ type API struct {
 	service *service.CoreService
 }
 
+func (a API) OnRegion(w http.ResponseWriter, r *http.Request, fn func(ctx context.Context, region string) (any, error)) {
+	api.On(w, r, func(ctx context.Context) (any, error) {
+		region := api.Path(r, "region", "")
+		if region == "" {
+			return nil, errors.NewBadRequest("region is required")
+		}
+		return fn(ctx, region)
+	})
+}
+
 func NewAPI(service *service.CoreService) api.Group {
 	return API{service: service}.Group()
 }
@@ -205,6 +216,7 @@ func (a API) Group() api.Group {
 					a.routeRegionStatus(),
 				),
 			a.routeTools(),
+			a.SystemGroup(),
 		)
 }
 

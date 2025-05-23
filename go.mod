@@ -41,7 +41,8 @@ require (
 	sigs.k8s.io/controller-runtime v0.19.0
 	sigs.k8s.io/yaml v1.4.0
 	volcano.sh/apis v1.11.2
-	xiaoshiai.cn/common v0.0.0-20250522102116-71367bf38c0b
+	volcano.sh/volcano v1.11.2
+	xiaoshiai.cn/common v0.0.0-20250523050057-1b4b2da4b6d3
 )
 
 require (

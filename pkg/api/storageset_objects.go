@@ -3,11 +3,9 @@ package api
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"io"
 	"net/http"
 	"path/filepath"
-	"strings"
 
 	"kubegems.io/pai/pkg/service"
 	"xiaoshiai.cn/common/rest/api"
@@ -58,11 +56,7 @@ func (a *API) ListStorageSetObjects(resp http.ResponseWriter, req *http.Request)
 func (a *API) GetPartStorageSetObject(resp http.ResponseWriter, req *http.Request) {
 	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
 		object := api.Path(req, "object", "")
-		rangeList := strings.SplitN(strings.TrimPrefix(api.Header(req, "Range", ""), "bytes="), "-", 2)
-		if len(rangeList) != 2 {
-			return nil, errors.New("invalid range header")
-		}
-		data, err := a.service.PreviewStorageSetObject(req.Context(), ss, object, rangeList)
+		data, err := a.service.PreviewStorageSetObject(req.Context(), ss, object, api.Header(req, "Range", ""))
 		if err != nil {
 			return nil, err
 		}
@@ -81,7 +75,7 @@ func (a *API) GetPartStorageSetObject(resp http.ResponseWriter, req *http.Reques
 func (a *API) PreviewStorageSetObject(resp http.ResponseWriter, req *http.Request) {
 	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
 		object := api.Path(req, "object", "")
-		data, err := a.service.PreviewStorageSetObject(req.Context(), ss, object, nil)
+		data, err := a.service.PreviewStorageSetObject(req.Context(), ss, object, "")
 		if err != nil {
 			return nil, err
 		}

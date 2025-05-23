@@ -1,25 +1,5 @@
+version: "2"
 run:
   tests: false
 linters:
-  disable:
-    - wsl
-    - godot
-    - gochecknoinits
-    - gochecknoglobals
-    - exhaustruct
-    - wrapcheck
-    - nlreturn
-    - forbidigo
-    - nolintlint
-    - gomnd
-    - depguard
-  presets:
-    - complexity
-    - format
-    - import
-    - metalinter
-    - module
-    - performance
-    - style
-    - test
-    - unused
+  default: standard

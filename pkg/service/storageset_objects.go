@@ -70,7 +70,7 @@ type DataManagerAction struct {
 	CacheSize uint64 `json:"cacheSize,omitempty"` // MiB
 	// PreFetch   uint64 `json:"preFetch,omitempty"`   //1
 	WrietCache bool `json:"writeCache,omitempty"` //--writeback
-	Warmup     bool `json:"warmup,omitempty"`     //是否启用数据预热,前提是必须要开启数据缓存
+	Warmup     bool `json:"warmup,omitempty"`     // 是否启用数据预热,前提是必须要开启数据缓存
 }
 
 func (m *CoreService) UpdateDataManager(
@@ -273,7 +273,7 @@ func (m *CoreService) ListStorageSetObjects(
 
 // 预览数据集的对象
 func (m *CoreService) PreviewStorageSetObject(
-	ctx context.Context, ss *StorageSet, object string, offset []string,
+	ctx context.Context, ss *StorageSet, object string, rangeHeader string,
 ) (io.ReadCloser, error) {
 	transport, err := m.c.Transport(ss.Region)
 	if err != nil {
@@ -284,20 +284,9 @@ func (m *CoreService) PreviewStorageSetObject(
 		return nil, err
 	}
 	opt := minio.GetObjectOptions{}
-	if len(offset) == 2 {
-		startLimit, err := strconv.Atoi(offset[0])
-		if err != nil {
-			return nil, err
-		}
-		offsetLimit, err := strconv.Atoi(offset[1])
-		if err != nil {
-			return nil, err
-		}
-		if err := opt.SetRange(int64(startLimit), int64(offsetLimit)); err != nil {
-			return nil, err
-		}
+	if rangeHeader != "" {
+		opt.Set("Range", rangeHeader)
 	}
-
 	reader, err := s3Cli.GetObject(ctx, bucketName, object, opt)
 	if err != nil {
 		return nil, err
@@ -313,7 +302,6 @@ type MoveObjectInfo struct {
 func (m *CoreService) MoveStorageSetObject(
 	ctx context.Context, ss *StorageSet, info *MoveObjectInfo,
 ) error {
-
 	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err

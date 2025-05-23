@@ -194,6 +194,10 @@ func (m *CoreService) Storage() storage.Storage {
 	return m.s
 }
 
+func (m *CoreService) ClientOf(region string) (client.Client, error) {
+	return m.c.ClientOf(region)
+}
+
 func UsernameFromContext(ctx context.Context) string {
 	return api.AuthenticateFromContext(ctx).User.Name
 }
