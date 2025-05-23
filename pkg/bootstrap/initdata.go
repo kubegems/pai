@@ -18,7 +18,6 @@ package bootstrap
 import (
 	"context"
 	"embed"
-	"fmt"
 	"io/fs"
 
 	"github.com/go-logr/logr"
@@ -30,6 +29,15 @@ import (
 
 //go:embed *.yaml
 var datafs embed.FS
+
+func GetVolcanoParametersFile() ([]byte, error) {
+	// Read the file from the embedded filesystem
+	data, err := datafs.ReadFile("volcano-parameters.yaml")
+	if err != nil {
+		return nil, err
+	}
+	return data, nil
+}
 
 func InitData(ctx context.Context, db storage.Storage) error {
 	log := logr.FromContextOrDiscard(ctx)
@@ -113,8 +121,6 @@ func initFromFile(ctx context.Context, db storage.Storage, filename string, data
 				return err
 			}
 		}
-	default:
-		log.Error(fmt.Errorf("unsupported file %s", filename), "unsupported file")
 	}
 	return nil
 }

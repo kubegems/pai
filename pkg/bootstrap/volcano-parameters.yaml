@@ -1,0 +1,58 @@
+actions:
+  - name: enqueue
+    description: Enqueue action筛选符合要求的作业进入待调度队列。当一个Job下的最小资源申请量不能得到满足时，即使为Job下的Pod执行调度动作，Pod也会因为gang约束没有达到而无法进行调度。只有当集群资源满足作业声明的最小资源需求时，Enqueue action才允许该作业入队，使得PodGroup的状态由Pending状态转换为Inqueue状态。这个状态转换是Pod创建的前提，只有PodGroup进入Inqueue状态后，vc-controller才会为该PodGroup创建Pod。这种机制确保了Pod只会在资源满足的情况下被创建，是调度器配置中必不可少的action。
+  - name: allocate
+    description: Allocate action是调度流程中的正常分配步骤，用于处理在待调度Pod列表中具有资源申请量的Pod调度，是调度过程必不可少的action。这个过程包括作业的predicate和prioritize。使用predicateFn预选，过滤掉不能分配作业的node；使用NodeOrderFn打分来找到最适合的分配节点。
+  - name: backfill
+    description: Backfill action是调度流程中处理BestEffort Pod（即没有指定资源申请量的Pod）的调度步骤。与Allocate action类似，Backfill也会遍历所有节点寻找合适的调度位置，主要区别在于它处理的是没有明确资源申请量的Pod。
+  - name: reclaim
+    description: Reclaim action是调度流程中的跨队列资源回收步骤。与Preempt不同，Reclaim专门处理不同Queue之间的资源回收。当某个Queue中的作业需要资源且该Queue未超用时，可以从其他可回收队列中回收资源。
+  - name: preempt
+    description: Preempt action是调度流程中的抢占步骤，用于处理高优先级调度问题。Preempt用于同一个Queue中job之间的抢占，或同一Job下Task之间的抢占。
+  - name: shuffle
+    description: Shuffle action用于在调度过程中动态调整作业的资源分配。调度器会根据当前的资源使用情况和作业的需求，重新分配资源，以提高资源的利用率和作业的调度效率。
+plugins:
+  - name: drf
+    description: DRF调度算法的全称是Dominant Resource Fairness，是基于容器组Dominant Resource的调度算法。volcano-scheduler观察每个Job请求的主导资源，并将其作为对集群资源使用的一种度量，根据Job的主导资源，计算Job的share值，在调度的过程中，具有较低share值的Job将具有更高的调度优先级。这样能够满足更多的作业，不会因为一个胖业务，饿死大批小业务。DRF调度算法能够确保在多种类型资源共存的环境下,尽可能满足分配的公平原则。
+  - name: gang
+    description: Gang调度策略是volcano-scheduler的核心调度算法之一，它满足了调度过程中的“All or nothing”的调度需求，避免Pod的任意调度导致集群资源的浪费。具体算法是，观察Job下的Pod已调度数量是否满足了最小运行数量，当Job的最小运行数量得到满足时，为Job下的所有Pod执行调度动作，否则，不执行。
+  - name: deviceshare
+    description: 设备共享调度插件，用于支持设备资源的共享调度。
+  - name: predicates
+    description: Predicate插件通过pod、nodeInfo作为参数，调用predicateGPU，根据计算结果对作业进行评估预选。
+  - name: priority
+    description: Priority插件提供了job、task排序的实现，以及计算牺牲作业的函数preemptableFn。job的排序根据priorityClassName，task的排序依次根据priorityClassName、createTime、id。
+  - name: nodeorder
+    description: Nodeorder插件是一种调度优选策略：通过模拟分配从各个维度为node打分，找到最适合当前作业的node。打分参数由用户来配置。参数包含了Affinity、reqResource，、LeastReqResource、MostReqResource、balanceReqResouce。
+  - name: conformance
+    description: 一致性调度插件，用于保证调度行为符合预期。
+  - name: binpack
+    description: binpack调度算法的目标是尽量把已有的节点填满（尽量不往空白节点分配）。具体实现上，binpack调度算法是给可以投递的节点打分，分数越高表示节点的资源利用率越高。binpack算法能够尽可能填满节点，将应用负载靠拢在部分节点，这非常有利于K8S集群节点的自动扩缩容功能。
+  - name: tdm
+    description: Tdm的全称是Time Division Multiplexing。在一些场景中，一些节点既属于Kubernetes集群也属于Yarn集群。Tdm插件需要管理员为这些节点标记为revocable node。Tdm插件会在该类节点可被撤销的时间段内尝试把preemptable task调度给revocable node，并在该时间段之外清除revocable node上的preemptable task。Tdm插件提高了volcano在调度过程中节点资源的分时复用能力。
+  - name: overcommit
+    description: 超分调度插件，用于支持节点资源的超额分配，提高资源利用率。
+  - name: sla
+    description: SLA的全称是Service Level agreement。用户向volcano提交job的时候，可能会给job增加特殊的约束，例如最长等待时间(JobWaitingTime)。这些约束条件可以视为用户与volcano之间的服务协议。SLA插件可以为单个作业/整个集群接收或者发送SLA参数。
+  - name: tasktopology
+    description: Task-topology算法是一种根据Job内task之间亲和性和反亲和性配置计算task优先级和Node优先级的算法。通过在Job内配置task之间的亲和性和反亲和性策略，并使用task-topology算法，可优先将具有亲和性配置的task调度到同一个节点上，将具有反亲和性配置的Pod调度到不同的节点上。
+  - name: numaaware
+    description: NUMA感知调度插件，针对多CPU节点，结合Pod的CPU亲和性和调度周期，优化CPU资源分配，提升性能。
+  - name: cdp
+    description: 自定义数据放置调度插件，用于实现数据本地性等高级调度需求。
+  - name: rescheduling
+    description: 重调度插件，用于对已调度Pod进行重新调度以优化资源利用。
+  - name: usage
+    description: 资源使用率调度插件，根据节点或队列的资源使用情况进行调度优化。
+  - name: pdb
+    description: Pod中断预算调度插件，确保Pod的中断不会超过设定的预算。
+  - name: nodegroup
+    description: 节点分组调度插件，支持对节点进行分组管理和调度。
+  - name: proportion
+    description: Proportion调度算法是使用queue的概念，用来控制集群总资源的分配比例。每一个queue分配到的集群资源比例是一定的。举例来说，有3个团队，共享一个集群上的资源池：A团队最多使用总集群的40%，B团队最多使用30%，C团队最多使用30%。如果投递的作业量超过团队最大可用资源，就需要排队。
+  - name: capacity
+    description: 容量调度插件，主要用于队列的容量管理和调度。
+  - name: extender
+    description: 扩展调度插件，支持与外部调度器集成，实现自定义调度逻辑。
+  - name: resourcequota
+    description: 资源配额调度插件，确保队列或命名空间的资源使用不超过设定的配额。

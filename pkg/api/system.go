@@ -8,7 +8,9 @@ import (
 
 	"k8s.io/apimachinery/pkg/types"
 	pluginsv1beta1 "kubegems.io/pai/pkg/apis/plugins/v1beta1"
+	"kubegems.io/pai/pkg/bootstrap"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/yaml"
 	"volcano.sh/volcano/pkg/scheduler/conf"
 	"xiaoshiai.cn/common/openapi"
 	"xiaoshiai.cn/common/rest/api"
@@ -157,139 +159,13 @@ type SchedulerPlugin struct {
 
 func (s *API) GetSchedulerParameters(w http.ResponseWriter, r *http.Request) {
 	s.OnRegion(w, r, func(ctx context.Context, region string) (any, error) {
-		params := SchedulerParameters{
-			Actions: []SchedulerAction{
-				{
-					Name: "reclaim",
-				},
-				{
-					Name: "allocate",
-				},
-				{
-					Name: "backfill",
-				},
-				{
-					Name: "preempt",
-				},
-				{
-					Name: "enqueue",
-				},
-				{
-					Name: "shuffle",
-				},
-			},
-			Plugins: []SchedulerPlugin{
-				{
-					Name:        "drf",
-					Description: "Dominant Resource Fairness scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "gang",
-					Description: "Gang scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "deviceshare",
-					Description: "Device sharing scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "predicates",
-					Description: "Predicates scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "priority",
-					Description: "Priority scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "nodeorder",
-					Description: "Node order scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "conformance",
-					Description: "Conformance scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "binpack",
-					Description: "Binpack scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "tdm",
-					Description: "Topology Domain Management scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "overcommit",
-					Description: "Overcommit scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "sla",
-					Description: "Service Level Agreement scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "tasktopology",
-					Description: "Task topology scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "numaaware",
-					Description: "NUMA aware scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "cdp",
-					Description: "Custom Data Placement scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "rescheduling",
-					Description: "Rescheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "usage",
-					Description: "Usage scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "pdb",
-					Description: "Pod Disruption Budget scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "nodegroup",
-					Description: "Node group scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "proportion",
-					Description: "Proportion scheduling plugin (for queues)",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "capacity",
-					Description: "Capacity scheduling plugin (for queues)",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "extender",
-					Description: "Extender scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-				{
-					Name:        "resourcequota",
-					Description: "Resource quota scheduling plugin",
-					Schema:      openapi.Schema{},
-				},
-			},
+		data, err := bootstrap.GetVolcanoParametersFile()
+		if err != nil {
+			return nil, err
+		}
+		params := SchedulerParameters{}
+		if err := yaml.Unmarshal(data, &params); err != nil {
+			return nil, err
 		}
 		return params, nil
 	})
