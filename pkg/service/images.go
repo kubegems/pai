@@ -18,13 +18,12 @@ package service
 import (
 	"context"
 	"encoding/base64"
-	"net/http"
 
 	"golang.org/x/exp/maps"
 	"k8s.io/apimachinery/pkg/labels"
-	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/apis/pai"
 	"kubegems.io/pai/pkg/storage"
+	"xiaoshiai.cn/common/errors"
 )
 
 type Image struct {
@@ -118,7 +117,7 @@ func (m *CoreService) ApplyImages(ctx context.Context, tenant string, framework 
 	framework.Tenant = tenant
 	if framework.Public {
 		if framework.Config.ImageAuth.Password != "" {
-			return response.NewStatusErrorMessage(http.StatusBadRequest, "public image should not have auth info")
+			return errors.NewBadRequest("public image should not have auth info")
 		}
 		delete(framework.Annotations, pai.AnnotationImageAuth)
 	}

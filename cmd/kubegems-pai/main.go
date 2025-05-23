@@ -23,11 +23,11 @@ import (
 	"syscall"
 
 	"github.com/spf13/cobra"
-	"kubegems.io/library/config"
 	"kubegems.io/pai/pkg/api"
 	"kubegems.io/pai/pkg/controller"
 	"kubegems.io/pai/pkg/node"
 	"kubegems.io/pai/pkg/version"
+	"xiaoshiai.cn/common/config"
 )
 
 const ErrExitCode = 1
@@ -79,7 +79,7 @@ func NewServerCmd() *cobra.Command {
 			return api.Run(ctx, options)
 		},
 	}
-	config.AutoRegisterFlags(cmd.Flags(), "", options)
+	config.RegisterFlags(cmd.Flags(), "", options)
 	return cmd
 }
 
@@ -98,7 +98,7 @@ func NewNodeCmd() *cobra.Command {
 			return node.Run(ctx, options)
 		},
 	}
-	config.AutoRegisterFlags(cmd.Flags(), "", options)
+	config.RegisterFlags(cmd.Flags(), "", options)
 	return cmd
 }
 
@@ -118,6 +118,6 @@ func NewControllerCmd() *cobra.Command {
 			return controller.Run(ctx, options)
 		},
 	}
-	config.AutoRegisterFlags(cmd.Flags(), "", options)
+	config.RegisterFlags(cmd.Flags(), "", options)
 	return cmd
 }

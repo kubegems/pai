@@ -25,10 +25,9 @@ import (
 	"unicode/utf8"
 
 	"k8s.io/apimachinery/pkg/labels"
-	route "kubegems.io/library/rest/api"
-	"kubegems.io/library/rest/request"
-	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
+	"xiaoshiai.cn/common/rest/api"
+	route "xiaoshiai.cn/common/rest/api"
 )
 
 // SystemTenant is the system tenant for share global resources
@@ -42,7 +41,7 @@ type StorageSet = service.StorageSet
 
 func (a *API) ListPublicStorageSet(resp http.ResponseWriter, req *http.Request) {
 	a.listStorageSet(resp, req, ListStorageSetOption{
-		Tenant: request.Query(req, "tenant", ""),
+		Tenant: api.Query(req, "tenant", ""),
 		Shared: true,
 	})
 }
@@ -60,10 +59,10 @@ func (a *API) GetPublicStorageSet(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (a *API) ListStorageSet(resp http.ResponseWriter, req *http.Request) {
-	isSystem := request.Query(req, "is-system", false)
+	isSystem := api.Query(req, "is-system", false)
 	options := ListStorageSetOption{
-		Tenant:   request.Path(req, "tenant", ""),
-		Shared:   request.Query(req, "shared", false),
+		Tenant:   api.Path(req, "tenant", ""),
+		Shared:   api.Query(req, "shared", false),
 		IsSystem: &isSystem,
 	}
 	a.listStorageSet(resp, req, options)
@@ -76,18 +75,18 @@ type ListStorageSetOption struct {
 }
 
 func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request, options ListStorageSetOption) {
-	region := request.Path(req, "region", "")
-	source := request.Query(req, "source", "")
+	region := api.Path(req, "region", "")
+	source := api.Query(req, "source", "")
 
-	raw_kind := strings.TrimSuffix(request.Path(req, "kind", ""), "s")
+	raw_kind := strings.TrimSuffix(api.Path(req, "kind", ""), "s")
 	kind := service.StorageSetKind(raw_kind)
 
-	excludeSources := request.Query(req, "exclude-sources", []string{})
-	labelSelector := request.Query(req, "label-selector", labels.Everything().String())
-	creator := request.Query(req, "creator", "")
+	excludeSources := api.Query(req, "exclude-sources", []string{})
+	labelSelector := api.Query(req, "label-selector", labels.Everything().String())
+	creator := api.Query(req, "creator", "")
 	labelssel, err := labels.Parse(labelSelector)
 	if err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
 	list, err := a.service.ListStorageSet(req.Context(), region, kind,
@@ -101,10 +100,10 @@ func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request, option
 			WithStatistics: options.Tenant != "", // show usage info for tenant
 		})
 	if err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
-	listopts := request.GetListOptions(req)
+	listopts := api.GetListOptions(req)
 	namefunc, timefunc := func(item service.StorageSet) string { return item.Name },
 		func(item service.StorageSet) time.Time { return item.UpdatedAt }
 	pickfunc := func(item service.StorageSet) bool {
@@ -113,11 +112,11 @@ func (a *API) listStorageSet(resp http.ResponseWriter, req *http.Request, option
 		}
 		return listopts.Search == "" || strings.Contains(strings.ToLower(item.Name), strings.ToLower(listopts.Search))
 	}
-	paged := response.PageFrom(list, listopts.Page, listopts.Size,
+	paged := PageFrom(list, listopts.Page, listopts.Size,
 		pickfunc,
-		response.SortByFunc(listopts.Sort, namefunc, timefunc))
+		api.SortByFunc(listopts.Sort, namefunc, timefunc))
 
-	response.OK(resp, paged)
+	api.Success(resp, paged)
 }
 
 func (a *API) CreateStorageSet(resp http.ResponseWriter, req *http.Request) {
@@ -175,10 +174,10 @@ func (a *API) DeleteStorageSet(resp http.ResponseWriter, req *http.Request) {
 func (a *API) onStorageSet(resp http.ResponseWriter, req *http.Request,
 	callback func(ctx context.Context, ss *service.StorageSet) (any, error),
 ) {
-	raw_kind := strings.TrimSuffix(request.Path(req, "kind", ""), "s")
+	raw_kind := strings.TrimSuffix(api.Path(req, "kind", ""), "s")
 	kind := service.StorageSetKind(raw_kind)
-	region, tenant, name := request.Path(req, "region", ""),
-		request.Path(req, "tenant", AdminTenantName), request.Path(req, "name", "")
+	region, tenant, name := api.Path(req, "region", ""),
+		api.Path(req, "tenant", AdminTenantName), api.Path(req, "name", "")
 
 	// if name contains a '/' , front pass it in base64 encoding
 	if b64dec, err := base64.StdEncoding.DecodeString(name); err == nil && utf8.Valid(b64dec) {
@@ -188,120 +187,120 @@ func (a *API) onStorageSet(resp http.ResponseWriter, req *http.Request,
 	ss.Name, ss.Region, ss.Tenant, ss.Kind = name, region, tenant, kind
 	data, err := callback(req.Context(), ss)
 	if err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
 	if data != nil {
-		response.OK(resp, data)
+		api.Success(resp, data)
 	}
 }
 
-func (a *API) routesRegionStoragesets() *route.Group {
-	return route.NewGroup("/{kind}").Tag("Region Storageset").Parameters(
-		route.PathParameter("kind", "storageset kind").
+func (a *API) routesRegionStoragesets() api.Group {
+	return route.NewGroup("/{kind}").Tag("Region Storageset").Param(
+		route.PathParam("kind", "storageset kind").
 			In("datasets", "modelsets", "codesets", "outputs", "wokspaces"),
 	).
-		AddRoutes(
+		Route(
 			route.GET("").Doc("list storageset").To(a.ListPublicStorageSet).
-				Parameters(pagesParams...).
-				Parameters(
-					route.QueryParameter("source", "filter by source").Optional(),
-					route.QueryParameter("tenant", "filter by tenant").Optional(),
-					route.QueryParameter("creator", "filter by creator").Optional(),
-					route.QueryParameter("exclude-sources", "filter out sources, eg. =a,b,c").Optional(),
+				Param(pagesParams...).
+				Param(
+					route.QueryParam("source", "filter by source").Optional(),
+					route.QueryParam("tenant", "filter by tenant").Optional(),
+					route.QueryParam("creator", "filter by creator").Optional(),
+					route.QueryParam("exclude-sources", "filter out sources, eg. =a,b,c").Optional(),
 				).
 				Response([]StorageSet{}),
 			route.GET("/{name}*").Doc("get storageset").
 				To(a.GetPublicStorageSet).
 				Response(StorageSet{}).
-				Parameters(
-					route.PathParameter("dataset", "dataset name"),
+				Param(
+					route.PathParam("dataset", "dataset name"),
 				),
 		)
 }
 
 // nolint: funlen
-func (a *API) routesStoragesets() *route.Group {
+func (a *API) routesStoragesets() api.Group {
 	return route.NewGroup("/{kind}").Tag("Tenant Storageset").
-		Parameters(
-			route.PathParameter("kind", "storageset kind").
+		Param(
+			route.PathParam("kind", "storageset kind").
 				In("datasets", "modelsets", "codesets", "outputs", "wokspaces", "conda"),
 		).
-		AddRoutes(
+		Route(
 			route.GET("").Doc("list storageset").
 				To(a.ListStorageSet).
-				Parameters(pagesParams...).
-				Parameters(
-					route.QueryParameter("search", "search storageset by name").Optional(),
-					route.QueryParameter("shared", "list shared storageset").In(true, false),
-					route.QueryParameter("is-system", "list system storageset").In(true, false),
+				Param(pagesParams...).
+				Param(
+					route.QueryParam("search", "search storageset by name").Optional(),
+					route.QueryParam("shared", "list shared storageset").In(true, false),
+					route.QueryParam("is-system", "list system storageset").In(true, false),
 				).
 				Response([]StorageSet{}),
 			route.GET("/{name}").Doc("get storageset").
 				To(a.GetStorageSet).
-				Parameters(
-					route.PathParameter("storageset", "storageset name")).
+				Param(
+					route.PathParam("storageset", "storageset name")).
 				Response(StorageSet{}),
 			route.POST("").Doc("create storageset").
 				To(a.CreateStorageSet).
-				Parameters(
-					route.BodyParameter("storageset", StorageSet{})).
+				Param(
+					route.BodyParam("storageset", StorageSet{})).
 				Response(StorageSet{}),
 			route.PUT("/{name}").Doc("update storageset").
 				To(a.UpdateStorageSet).
-				Parameters(
-					route.PathParameter("storageset", "codeset name"),
-					route.BodyParameter("storageset", StorageSet{})).
+				Param(
+					route.PathParam("storageset", "codeset name"),
+					route.BodyParam("storageset", StorageSet{})).
 				Response(StorageSet{}),
 			route.DELETE("/{name}").Doc("delete storageset").
 				To(a.DeleteStorageSet).
-				Parameters(
-					route.PathParameter("storageset", "storageset name")),
+				Param(
+					route.PathParam("storageset", "storageset name")),
 		).
-		AddRoutes(
+		Route(
 			route.GET("/{name}/object").Doc("get storageset objects").
 				To(a.ListStorageSetObjects).
-				Parameters(
-					route.QueryParameter("readonly", "operation permission").In(true, false),
-					route.QueryParameter("prefix", "list objects prefix").Optional(),
+				Param(
+					route.QueryParam("readonly", "operation permission").In(true, false),
+					route.QueryParam("prefix", "list objects prefix").Optional(),
 				).
 				Response([]service.StorageSetObject{}),
 			route.GET("/{name}/object/{object}*").Doc("preview storageset object").
 				To(a.PreviewStorageSetObject).
-				Parameters(
-					route.QueryParameter("readonly", "operation permission").In(true, false),
+				Param(
+					route.QueryParam("readonly", "operation permission").In(true, false),
 				),
 
 			route.GET("/{name}/object-preview/{object}*").Doc("get part storageset object").
 				To(a.GetPartStorageSetObject).
-				Parameters(
-					route.QueryParameter("readonly", "operation permission").In(true, false),
+				Param(
+					route.QueryParam("readonly", "operation permission").In(true, false),
 				),
 
 			route.GET("/{name}/download-object/{object}*").Doc("download storageset object").
 				To(a.DownloadStorageSetObject).
-				Parameters(route.QueryParameter("readonly", "operation permission").In(true, false)),
+				Param(route.QueryParam("readonly", "operation permission").In(true, false)),
 
 			route.POST("/{name}/object/move").Doc("move storageset object to another storageset").
 				To(a.MoveStorageSetObject).
-				Parameters(route.BodyParameter("body", service.MoveObjectInfo{})),
+				Param(route.BodyParam("body", service.MoveObjectInfo{})),
 
 			route.PUT("/{name}/object").Doc("put storageset object").
 				To(a.PutStorageSetObject).
-				Parameters(route.QueryParameter("readonly", "operation permission").In(true, false)),
+				Param(route.QueryParam("readonly", "operation permission").In(true, false)),
 			route.DELETE("/{name}/object").Doc("delete storageset objects").
 				To(a.DeleteStorageSetObject).
-				Parameters(
-					route.QueryParameter("readonly", "operation permission").In(true, false),
-					route.QueryParameter("path", "object path"),
-					route.QueryParameter("recursive", "recursive delete").In(true, false),
+				Param(
+					route.QueryParam("readonly", "operation permission").In(true, false),
+					route.QueryParam("path", "object path"),
+					route.QueryParam("recursive", "recursive delete").In(true, false),
 				),
 			route.GET("/{name}/usage").Doc("get storageset usage").
 				To(a.ListStorageSetUsageInfo).
 				Response(service.UsageInfo{}),
 			route.POST("/{name}/data-manager").Doc("update manage data cache").
 				To(a.UpdateDataManager).
-				Parameters(route.BodyParameter("action", service.DataManagerAction{})),
+				Param(route.BodyParam("action", service.DataManagerAction{})),
 			route.GET("/{name}/data-manager").Doc("get manage data cache").
 				To(a.GetDataManager).
 				Response(service.DataManagerAction{}),

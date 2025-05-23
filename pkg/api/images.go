@@ -20,10 +20,9 @@ import (
 	"net/http"
 
 	"k8s.io/apimachinery/pkg/labels"
-	route "kubegems.io/library/rest/api"
-	"kubegems.io/library/rest/request"
-	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
+	"xiaoshiai.cn/common/rest/api"
+	route "xiaoshiai.cn/common/rest/api"
 )
 
 type (
@@ -33,23 +32,23 @@ type (
 
 func (a *API) ListImageSelectors(resp http.ResponseWriter, req *http.Request) {
 	ctx := req.Context()
-	tenant := request.Path(req, "tenant", "")
+	tenant := api.Path(req, "tenant", "")
 	selectors, err := a.service.ListImageSelector(ctx, tenant, service.ListImagesOptions{
 		Public: tenant == "", // only public images allowed to be used by all tenants
 	})
 	if err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
-	response.OK(resp, selectors)
+	api.Success(resp, selectors)
 }
 
 func (a *API) ListImages(resp http.ResponseWriter, req *http.Request) {
-	tenant := request.Path(req, "tenant", "")
-	labelSelector := request.Query(req, "label-selector", labels.Everything().String())
+	tenant := api.Path(req, "tenant", "")
+	labelSelector := api.Query(req, "label-selector", labels.Everything().String())
 	labelssel, err := labels.Parse(labelSelector)
 	if err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
 	list, err := a.service.ListImages(req.Context(), tenant, service.ListImagesOptions{
@@ -57,85 +56,85 @@ func (a *API) ListImages(resp http.ResponseWriter, req *http.Request) {
 		Public:   tenant == "", // only public images allowed to be used by all tenants
 	})
 	if err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
-	response.OK(resp, SortBase(req, list))
+	api.Success(resp, SortBase(req, list))
 }
 
 func (a *API) GetImage(resp http.ResponseWriter, req *http.Request) {
-	tenant, name := request.Path(req, "tenant", ""), request.Path(req, "image", "")
+	tenant, name := api.Path(req, "tenant", ""), api.Path(req, "image", "")
 	image, err := a.service.GetImage(req.Context(), tenant, name)
 	if err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
-	response.OK(resp, image)
+	api.Success(resp, image)
 }
 
 func (a *API) ApplyImage(resp http.ResponseWriter, req *http.Request) {
-	tenant := request.Path(req, "tenant", "")
-	imagename := request.Path(req, "image", "")
+	tenant := api.Path(req, "tenant", "")
+	imagename := api.Path(req, "image", "")
 	framework := &Image{}
-	if err := request.Body(req, framework); err != nil {
-		response.Error(resp, err)
+	if err := api.Body(req, framework); err != nil {
+		api.Error(resp, err)
 		return
 	}
 	if imagename != "" && framework.Name != imagename {
-		response.Error(resp, fmt.Errorf("image name in path [%s] not match with in body [%s]", imagename, framework.Name))
+		api.Error(resp, fmt.Errorf("image name in path [%s] not match with in body [%s]", imagename, framework.Name))
 		return
 	}
 	SetCreatorFromContext(req.Context(), framework)
 	framework.Public = tenant == "" // force to true, since only admin (no tenant) allowed to create public image
 	if err := a.service.ApplyImages(req.Context(), tenant, framework); err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
-	response.OK(resp, framework)
+	api.Success(resp, framework)
 }
 
 func (a *API) DeleteImage(resp http.ResponseWriter, req *http.Request) {
-	tenant, name := request.Path(req, "tenant", ""), request.Path(req, "image", "")
+	tenant, name := api.Path(req, "tenant", ""), api.Path(req, "image", "")
 	if err := a.service.DeleteImages(req.Context(), tenant, name); err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
-	response.OK(resp, "ok")
+	api.Success(resp, "ok")
 }
 
-func (a *API) routesImages() []*route.Group {
-	return []*route.Group{
+func (a *API) routesImages() []api.Group {
+	return []api.Group{
 		route.NewGroup("/images").Tag("Tenant Images").
-			AddRoutes(
+			Route(
 				route.GET("").Doc("list images").
 					To(a.ListImages).
-					Parameters(
-						route.QueryParameter("label-selector", "filter by label selector").Optional(),
+					Param(
+						route.QueryParam("label-selector", "filter by label selector").Optional(),
 					).
 					Response([]Image{}),
 				route.POST("").Doc("create image").
 					To(a.ApplyImage).
 					Response(Image{}).
-					Parameters(
-						route.BodyParameter("image", Image{})),
+					Param(
+						route.BodyParam("image", Image{})),
 				route.GET("/{image}").Doc("get image").
 					To(a.GetImage).
-					Parameters(
-						route.PathParameter("image", "image name")).
+					Param(
+						route.PathParam("image", "image name")).
 					Response(Image{}),
 				route.PUT("/{image}").Doc("update image").
 					To(a.ApplyImage).
 					Response(Image{}).
-					Parameters(
-						route.PathParameter("image", "image name"),
-						route.BodyParameter("image", Image{})),
+					Param(
+						route.PathParam("image", "image name"),
+						route.BodyParam("image", Image{})),
 				route.DELETE("/{image}").Doc("delete Image").
 					To(a.DeleteImage).
-					Parameters(
-						route.PathParameter("image", "image name")),
+					Param(
+						route.PathParam("image", "image name")),
 			),
 		route.NewGroup("/images-selectors").Tag("Tenant Images").
-			AddRoutes(
+			Route(
 				route.GET("").Doc("list image selectors").
 					To(a.ListImageSelectors).
 					Response([]ImageSelector{}),

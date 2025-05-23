@@ -20,28 +20,28 @@ import (
 	"fmt"
 	"time"
 
-	"kubegems.io/library/rest/auth"
 	"kubegems.io/pai/pkg/storage"
+	"xiaoshiai.cn/common/rest/api"
 )
 
-func NewStorageAuditSink(ctx context.Context, s storage.Storage) auth.AuditSink {
+func NewStorageAuditSink(ctx context.Context, s storage.Storage) api.AuditSink {
 	return &StorageAuditSink{s: s, ctx: ctx}
 }
 
 type ReformatedAuditLog struct {
-	Username      string                  `json:"username,omitempty"`
-	Action        string                  `json:"action,omitempty"`
-	Tenant        string                  `json:"tenant,omitempty"`
-	Region        string                  `json:"region,omitempty"`
-	Resource      string                  `json:"resource"`
-	ResourceName  string                  `json:"resourceName"`
-	OperationTime time.Time               `json:"operationTime,omitempty"`
-	Latency       int64                   `json:"latency,omitempty"` // ms
-	Request       auth.AuditRequest       `json:"request,omitempty"`
-	Response      auth.AuditResponse      `json:"response,omitempty"`
-	StatusCode    int                     `json:"statusCode,omitempty"`
-	Metadata      auth.AuditExtraMetadata `json:"metadata,omitempty"`
-	CreatedAt     time.Time               `json:"createdAt,omitempty"`
+	Username      string                 `json:"username,omitempty"`
+	Action        string                 `json:"action,omitempty"`
+	Tenant        string                 `json:"tenant,omitempty"`
+	Region        string                 `json:"region,omitempty"`
+	Resource      string                 `json:"resource"`
+	ResourceName  string                 `json:"resourceName"`
+	OperationTime time.Time              `json:"operationTime,omitempty"`
+	Latency       int64                  `json:"latency,omitempty"` // ms
+	Request       api.AuditRequest       `json:"request,omitempty"`
+	Response      api.AuditResponse      `json:"response,omitempty"`
+	StatusCode    int                    `json:"statusCode,omitempty"`
+	Metadata      api.AuditExtraMetadata `json:"metadata,omitempty"`
+	CreatedAt     time.Time              `json:"createdAt,omitempty"`
 }
 
 // GetTenant implements storage.Object.
@@ -111,7 +111,7 @@ type StorageAuditSink struct {
 	ctx context.Context // nolint: containedctx
 }
 
-func (g *StorageAuditSink) Save(log *auth.AuditLog) error {
+func (g *StorageAuditSink) Save(log *api.AuditLog) error {
 	tenent, region := "", ""
 	for _, parent := range log.Parents {
 		switch parent.Resource {
@@ -130,14 +130,14 @@ func (g *StorageAuditSink) Save(log *auth.AuditLog) error {
 		Action:        log.Action,
 		Tenant:        tenent,
 		Region:        region,
-		Resource:      log.Resource,
-		ResourceName:  log.Name,
+		Resource:      log.ResourceType,
+		ResourceName:  log.ResourceName,
 		OperationTime: log.StartTime,
 		Latency:       log.EndTime.Sub(log.StartTime).Microseconds(),
 		StatusCode:    log.Response.StatusCode,
 		Request:       log.Request,
 		Response:      log.Response,
-		Metadata:      log.Metadata,
+		Metadata:      log.Extra,
 	}
 	return g.s.Create(g.ctx, formatedLog)
 }

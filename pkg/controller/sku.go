@@ -32,7 +32,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
-	"sigs.k8s.io/controller-runtime/pkg/source"
 )
 
 type SkuReconciler struct {
@@ -43,14 +42,14 @@ type SkuReconciler struct {
 func (r *SkuReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.StockKeepingUnit{}).
-		Watches(&source.Kind{Type: &paiv1beta1.Node{}}, r.TriggerByNodeMatchedChange()).
+		Watches(&paiv1beta1.Node{}, r.TriggerByNodeMatchedChange()).
 		Complete(
 			NewBetterReconciler[*paiv1beta1.StockKeepingUnit](r, mgr),
 		)
 }
 
 func (r *SkuReconciler) TriggerByNodeMatchedChange() handler.EventHandler {
-	return handler.EnqueueRequestsFromMapFunc(func(o client.Object) []reconcile.Request {
+	return handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []reconcile.Request {
 		node, ok := o.(*paiv1beta1.Node)
 		if !ok {
 			return nil

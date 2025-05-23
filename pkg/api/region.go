@@ -18,10 +18,9 @@ package api
 import (
 	"net/http"
 
-	route "kubegems.io/library/rest/api"
-	"kubegems.io/library/rest/request"
-	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
+	"xiaoshiai.cn/common/rest/api"
+	route "xiaoshiai.cn/common/rest/api"
 )
 
 type (
@@ -33,43 +32,43 @@ type (
 func (a *API) ListRegions(w http.ResponseWriter, r *http.Request) {
 	regions, err := a.service.ListRegions(r.Context())
 	if err != nil {
-		response.Error(w, err)
+		api.Error(w, err)
 		return
 	}
-	response.OK(w, SortBase(r, regions))
+	api.Success(w, SortBase(r, regions))
 }
 
 func (a *API) CreateRegion(resp http.ResponseWriter, req *http.Request) {
 	region := &Region{}
 	if err := ReadEntityWithValidateCtx(req, region); err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
 	SetCreatorFromContext(req.Context(), region)
 	if err := a.service.CreateRegion(req.Context(), region); err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
-	response.OK(resp, region)
+	api.Success(resp, region)
 }
 
 func (a *API) GetRegion(resp http.ResponseWriter, req *http.Request) {
-	name := request.Path(req, "region", "")
+	name := api.Path(req, "region", "")
 	region, err := a.service.GetRegionWithDetails(req.Context(), name)
 	if err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
-	response.OK(resp, region)
+	api.Success(resp, region)
 }
 
 func (a *API) RemoveRegion(resp http.ResponseWriter, req *http.Request) {
-	name := request.Path(req, "region", "")
+	name := api.Path(req, "region", "")
 	if err := a.service.RemoveRegion(req.Context(), name); err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
-	response.OK(resp, "ok")
+	api.Success(resp, "ok")
 }
 
 type RegionStatus struct {
@@ -77,89 +76,101 @@ type RegionStatus struct {
 }
 
 func (a *API) GetRegionTenantStatus(resp http.ResponseWriter, req *http.Request) {
-	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
+	region, tenant := api.Path(req, "region", ""), api.Path(req, "tenant", "")
 	enabled, err := a.service.CheckEnabled(req.Context(), region, tenant)
 	if err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
-	response.OK(resp, RegionStatus{Enabled: enabled})
+	api.Success(resp, RegionStatus{Enabled: enabled})
 }
 
 func (a *API) LabelRegionNode(resp http.ResponseWriter, req *http.Request) {
-	region, node := request.Path(req, "region", ""), request.Path(req, "node", "")
+	region, node := api.Path(req, "region", ""), api.Path(req, "node", "")
 
 	labels := map[string]string{}
-	if err := request.Body(req, labels); err != nil {
-		response.Error(resp, err)
+	if err := api.Body(req, labels); err != nil {
+		api.Error(resp, err)
 		return
 	}
 	if err := a.service.LabelNode(req.Context(), region, node, labels); err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
-	response.OK(resp, "ok")
+	api.Success(resp, "ok")
 }
 
 func (a *API) ListRegionNodePods(resp http.ResponseWriter, req *http.Request) {
-	region, node := request.Path(req, "region", ""), request.Path(req, "node", "")
+	region, node := api.Path(req, "region", ""), api.Path(req, "node", "")
 	pods, err := a.service.ListRegionNodePods(req.Context(), region, service.ListNodePodOptions{
 		Node:   node,
-		Tenant: request.Query(req, "tenant", ""),
-		Queue:  request.Query(req, "queue", ""),
-		SKU:    request.Query(req, "sku", ""),
-		Phase:  request.Query(req, "phase", ""),
+		Tenant: api.Query(req, "tenant", ""),
+		Queue:  api.Query(req, "queue", ""),
+		SKU:    api.Query(req, "sku", ""),
+		Phase:  api.Query(req, "phase", ""),
 	})
 	if err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
-	response.OK(resp, pods)
+	api.Success(resp, pods)
 }
 
-func (a *API) routeRegionStatus() *route.Group {
-	return route.NewGroup("/region-status").Tag("Tenant Region Enable").AddRoutes(
+func (a *API) routeRegionStatus() api.Group {
+	return route.NewGroup("/region-status").Tag("Tenant Region Enable").Route(
 		route.GET("/{region}").Doc("check region enabled status").
 			To(a.GetRegionTenantStatus).
-			Parameters(
-				route.PathParameter("region", "region name"),
+			Param(
+				route.PathParam("region", "region name"),
 			).Response(RegionStatus{}),
 	)
 }
 
-func (a *API) routeRegionNodes() *route.Group {
-	return route.NewGroup("/nodes").Tag("Region Node").AddSubGroup(
-		route.NewGroup("/{node}/pods").Tag("Region Node Pod").
-			Parameters(route.PathParameter("node", "node name")).
-			AddRoutes(
-				route.GET("").Doc("list pods on node").
-					Parameters(
-						route.QueryParameter("tenant", "filter by tenant").Optional(),
-						route.QueryParameter("queue", "filter by queue").Optional(),
-						route.QueryParameter("sku", "filter by  sku").Optional(),
-					).
-					To(a.ListRegionNodePods),
-			),
-	)
+func (a *API) routeRegionNodes() api.Group {
+	return route.
+		NewGroup("/nodes").
+		Tag("Region Node").
+		SubGroup(
+			route.NewGroup("/{node}/pods").Tag("Region Node Pod").
+				Param(route.PathParam("node", "node name")).
+				Route(
+					route.GET("").Doc("list pods on node").
+						Param(
+							route.QueryParam("tenant", "filter by tenant").Optional(),
+							route.QueryParam("queue", "filter by queue").Optional(),
+							route.QueryParam("sku", "filter by  sku").Optional(),
+						).
+						To(a.ListRegionNodePods),
+				),
+		)
 }
 
-func (a *API) routeRegions() *route.Group {
-	return route.NewGroup("/regions").Tag("Region").AddRoutes(
-		route.GET("").Doc("list regions").To(a.ListRegions).
-			Response([]Region{}),
-		route.POST("").Doc("create region").To(a.CreateRegion).
-			Parameters(route.BodyParameter("region", Region{})).
-			Response(Region{}),
-		route.GET("/{region}").Doc("get region").
-			To(a.GetRegion).
-			Response(RegionWithDetail{}).
-			Parameters(
-				route.PathParameter("region", "region name"),
-			),
-		route.DELETE("/{region}").Doc("delete region").
-			To(a.RemoveRegion).
-			Parameters(
-				route.PathParameter("region", "region name"),
-			),
-	)
+func (a *API) routeRegions() api.Group {
+	return route.
+		NewGroup("/regions").
+		Tag("Region").
+		Route(
+			route.GET("").
+				Doc("list regions").
+				To(a.ListRegions).
+				Response([]Region{}),
+			route.POST("").
+				Doc("create region").
+				To(a.CreateRegion).
+				Param(route.BodyParam("region", Region{})).
+				Response(Region{}),
+			route.GET("/{region}").
+				Doc("get region").
+				To(a.GetRegion).
+				Response(RegionWithDetail{}).
+				Param(
+					route.PathParam("region", "region name"),
+				),
+			route.DELETE("/{region}").
+				Doc("delete region").
+				To(a.RemoveRegion).
+				Param(
+					route.PathParam("region", "region name"),
+				),
+		)
 }

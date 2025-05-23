@@ -30,7 +30,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
-	"sigs.k8s.io/controller-runtime/pkg/source"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
 type NodeReconciler struct {
@@ -46,14 +46,14 @@ func (r *NodeReconciler) SetupController(ctx context.Context, mgr ctrl.Manager) 
 	})
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Node{}).
-		Watches(&source.Kind{Type: &corev1.Node{}}, &handler.EnqueueRequestForObject{}).
-		Watches(&source.Kind{Type: &corev1.Pod{}}, r.TriggerByPodChange()).
+		Watches(&corev1.Node{}, &handler.EnqueueRequestForObject{}).
+		Watches(&corev1.Pod{}, r.TriggerByPodChange()).
 		Complete(r)
 }
 
 func (r *NodeReconciler) TriggerByPodChange() handler.EventHandler {
 	return &handler.Funcs{
-		UpdateFunc: func(ue event.UpdateEvent, rli workqueue.RateLimitingInterface) {
+		UpdateFunc: func(ctx context.Context, ue event.UpdateEvent, rli workqueue.TypedRateLimitingInterface[reconcile.Request]) {
 			pod, ok := ue.ObjectOld.(*corev1.Pod)
 			newPod, okn := ue.ObjectNew.(*corev1.Pod)
 			if !ok || !okn {
@@ -65,7 +65,7 @@ func (r *NodeReconciler) TriggerByPodChange() handler.EventHandler {
 			}
 			rli.Add(ctrl.Request{NamespacedName: client.ObjectKey{Name: newPod.Spec.NodeName}})
 		},
-		DeleteFunc: func(de event.DeleteEvent, rli workqueue.RateLimitingInterface) {
+		DeleteFunc: func(ctx context.Context, de event.DeleteEvent, rli workqueue.TypedRateLimitingInterface[reconcile.Request]) {
 			pod, ok := de.Object.(*corev1.Pod)
 			if !ok {
 				return

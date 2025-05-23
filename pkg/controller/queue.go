@@ -28,7 +28,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
-	"sigs.k8s.io/controller-runtime/pkg/source"
 	schedulingv1beta1 "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
 )
 
@@ -46,13 +45,16 @@ const GPUResourceName = corev1.ResourceName("nvidia.com/gpu")
 func (r *QueueReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Queue{}).
-		Watches(&source.Kind{Type: &schedulingv1beta1.Queue{}}, handler.EnqueueRequestsFromMapFunc(r.mapQueueTofunc)).
+		Watches(
+			&schedulingv1beta1.Queue{},
+			handler.EnqueueRequestsFromMapFunc(r.mapQueueTofunc),
+		).
 		Complete(
 			NewBetterReconciler[*paiv1beta1.Queue](r, mgr, WithFinalizer(QueueFinalizer)),
 		)
 }
 
-func (r *QueueReconciler) mapQueueTofunc(obj client.Object) []reconcile.Request {
+func (r *QueueReconciler) mapQueueTofunc(ctx context.Context, obj client.Object) []reconcile.Request {
 	queue, ok := obj.(*schedulingv1beta1.Queue)
 	if !ok {
 		return nil

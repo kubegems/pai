@@ -25,15 +25,15 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
-	pluginsv1beta1 "kubegems.io/kubegems/pkg/apis/plugins/v1beta1"
-	"kubegems.io/library/net/httpproxy"
-	"kubegems.io/library/rest/response"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
+	pluginsv1beta1 "kubegems.io/pai/pkg/apis/plugins/v1beta1"
 	"kubegems.io/pai/pkg/regions"
 	"kubegems.io/pai/pkg/storage"
+	"kubegems.io/pai/pkg/tools/httpproxy"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	batch "volcano.sh/apis/pkg/apis/batch/v1alpha1"
 	vschd "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
+	"xiaoshiai.cn/common/errors"
 )
 
 var LocalScheme = runtime.NewScheme()
@@ -128,14 +128,17 @@ func (k *KubegemsClients) ListClusters(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, response.NewStatusErrorMessage(resp.StatusCode, http.StatusText(resp.StatusCode))
+		return nil, errors.NewCustomError(resp.StatusCode, errors.StatusReasonUnknown, http.StatusText(resp.StatusCode))
 	}
-	var clusters []string
-	body := &response.Response{Data: &clusters}
+	body := &Response[[]string]{}
 	if err := json.NewDecoder(resp.Body).Decode(body); err != nil {
 		return nil, fmt.Errorf("decode clusters response body: %w", err)
 	}
-	return clusters, err
+	return body.Data, err
+}
+
+type Response[T any] struct {
+	Data T `json:"data"`
 }
 
 func (k *KubegemsClients) Transport(region string) (http.RoundTripper, error) {

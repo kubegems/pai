@@ -24,9 +24,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/client-go/tools/clientcmd"
-	liblog "kubegems.io/library/log"
 	"kubegems.io/pai/pkg/apis/pai"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	liblog "xiaoshiai.cn/common/log"
 )
 
 type Options struct {
@@ -55,7 +55,7 @@ func (f NodeAnnotatorFunc) Process(ctx context.Context, update chan<- Annotation
 }
 
 func Run(ctx context.Context, options *Options) error {
-	ctx = logr.NewContext(ctx, liblog.Logger)
+	ctx = logr.NewContext(ctx, liblog.DefaultLogger)
 	if options.NodeName == "" {
 		return fmt.Errorf("nodename is empty")
 	}

@@ -27,16 +27,18 @@ import (
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
-	pluginsv1beta1 "kubegems.io/kubegems/pkg/apis/plugins/v1beta1"
-	liblog "kubegems.io/library/log"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
+	pluginsv1beta1 "kubegems.io/pai/pkg/apis/plugins/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
+	"sigs.k8s.io/controller-runtime/pkg/metrics/server"
+	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 	batchv1alpha1 "volcano.sh/apis/pkg/apis/batch/v1alpha1"
 	schedulingv1beta1 "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
+	liblog "xiaoshiai.cn/common/log"
 )
 
 const ControllerConcurrency = 3
@@ -114,20 +116,24 @@ func NewDefaultOptions() *Options {
 }
 
 func Run(ctx context.Context, options *Options) error {
-	ctrl.SetLogger(liblog.Logger)
+	ctrl.SetLogger(liblog.DefaultLogger)
 	setupLog := ctrl.Log.WithName("setup")
 
 	ctrloptions := ctrl.Options{
 		Scheme:                 GetScheme(),
-		MetricsBindAddress:     options.MetricsAddr,
+		Metrics:                server.Options{BindAddress: options.MetricsAddr},
 		HealthProbeBindAddress: options.ProbeAddr,
 		LeaderElection:         options.LeaderElection,
 		LeaderElectionID:       pai.GroupName,
 	}
 	if options.EnebleWebhook {
 		webhookHost, webhookportstr, _ := net.SplitHostPort(options.WebhookAddr)
-		ctrloptions.Host = webhookHost
-		ctrloptions.Port, _ = strconv.Atoi(webhookportstr)
+		webhookport, err := strconv.Atoi(webhookportstr)
+		if err != nil {
+			return fmt.Errorf("failed to parse webhook port: %w", err)
+		}
+		webhookoptions := webhook.Options{Host: webhookHost, Port: webhookport}
+		ctrloptions.WebhookServer = webhook.NewServer(webhookoptions)
 	}
 	cfg, err := ctrl.GetConfig()
 	if err != nil {
@@ -178,10 +184,7 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 	} else {
 		storageprovider = NewJuiceFSStorageProvider(cli, StorageJuiceFSNamespace, ingressoptions)
 	}
-	dec, err := admission.NewDecoder(cli.Scheme())
-	if err != nil {
-		return err
-	}
+
 	mgr.GetLogger()
 	reconcilers := []SetupController{
 		&StorageSetReconciler{
@@ -198,7 +201,7 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 		),
 		&QueueReconciler{Client: cli, PaiNamespace: options.Namespace},
 		&SkuReconciler{Client: cli, RequestPercentage: options.RequestPercentage},
-		&QuotaReconciler{Client: cli, AdminssionDec: dec},
+		&QuotaReconciler{Client: cli, AdminssionDec: admission.NewDecoder(cli.Scheme())},
 		&NodeReconciler{Client: cli},
 		&VisualConfigReconciler{
 			Client:         cli,

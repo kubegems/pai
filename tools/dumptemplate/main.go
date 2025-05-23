@@ -14,11 +14,11 @@ import (
 	"github.com/go-logr/logr"
 	"github.com/spf13/cobra"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"kubegems.io/library/config"
 	"kubegems.io/pai/pkg/api"
 	"kubegems.io/pai/pkg/bootstrap"
 	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/yaml"
+	"xiaoshiai.cn/common/config"
 )
 
 func main() {
@@ -40,7 +40,7 @@ func NewDumpCmd() *cobra.Command {
 			return Dump(ctx, options)
 		},
 	}
-	config.AutoRegisterFlags(cmd.Flags(), "", options)
+	config.RegisterFlags(cmd.Flags(), "", options)
 	return cmd
 }
 

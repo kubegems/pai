@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"k8s.io/apimachinery/pkg/labels"
-	"kubegems.io/library/rest/request"
+	"xiaoshiai.cn/common/rest/api"
 )
 
 // nolint interfacebloat
@@ -115,7 +115,7 @@ func WithSearch(search string) ListOption {
 	}
 }
 
-func RawListOptions(opt request.ListOptions) ListOption {
+func RawListOptions(opt api.ListOptions) ListOption {
 	return func(o *ListOptions) {
 		o.Page = opt.Page
 		o.Size = opt.Size
@@ -136,7 +136,7 @@ func WithFields(fields ...string) ListOption {
 	}
 }
 
-func WithListOptions(opt request.ListOptions) []ListOption {
+func WithListOptions(opt api.ListOptions) []ListOption {
 	var ret []ListOption
 	if opt.Page > 0 && opt.Size > 0 {
 		ret = append(ret, WithPageSize(opt.Page, opt.Size))

@@ -18,31 +18,29 @@ package api
 import (
 	"net/http"
 
-	route "kubegems.io/library/rest/api"
-	"kubegems.io/library/rest/request"
-	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
+	"xiaoshiai.cn/common/rest/api"
 )
 
 type Queue = service.Queue
 
 func (a *API) GetRegionQueue(resp http.ResponseWriter, req *http.Request) {
-	region, name := request.Path(req, "region", ""), request.Path(req, "queue", "")
+	region, name := api.Path(req, "region", ""), api.Path(req, "queue", "")
 	queue, err := a.service.GetQueue(req.Context(), region, name)
 	if err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
-	response.OK(resp, queue)
+	api.Success(resp, queue)
 }
 
-func (a *API) routeQueue() *route.Group {
-	return route.NewGroup("/queues").Tag("Region Queue").
-		AddRoutes(
-			route.GET("/{queue}").Doc("get queue").
+func (a *API) routeQueue() api.Group {
+	return api.NewGroup("/queues").Tag("Region Queue").
+		Route(
+			api.GET("/{queue}").Doc("get queue").
 				To(a.GetRegionQueue).
-				Parameters(
-					route.PathParameter("queue", "queue name")).
+				Param(
+					api.PathParam("queue", "queue name")).
 				Response(Queue{}),
 		)
 }

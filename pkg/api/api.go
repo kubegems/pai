@@ -18,26 +18,27 @@ package api
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"time"
 
 	"github.com/go-logr/logr"
 	"golang.org/x/sync/errgroup"
-	liblog "kubegems.io/library/log"
-	libpprof "kubegems.io/library/pprof"
-	route "kubegems.io/library/rest/api"
-	"kubegems.io/library/rest/auth"
 	"kubegems.io/pai/pkg/bootstrap"
 	"kubegems.io/pai/pkg/service"
 	"kubegems.io/pai/pkg/storage"
 	"kubegems.io/pai/pkg/version"
+	liblog "xiaoshiai.cn/common/log"
+	libpprof "xiaoshiai.cn/common/pprof"
+	"xiaoshiai.cn/common/rest/api"
 )
 
 type Options struct {
-	Listen           string            `json:"listen,omitempty" description:"listen address"`
-	Database         *storage.Options  `json:"database,omitempty" description:"database options"`
-	Kubegems         *Kubegems         `json:"kubegems,omitempty" description:"kubegems options"`
-	OIDC             *auth.OIDCOptions `json:"oidc,omitempty" description:"oidc options"`
-	Namespace        string            `json:"namespace,omitempty" description:"current namespace"`
-	StorageNamespace string            `json:"storageNamespace,omitempty" description:"tenant storage namespace"`
+	Listen           string           `json:"listen,omitempty" description:"listen address"`
+	Database         *storage.Options `json:"database,omitempty" description:"database options"`
+	Kubegems         *Kubegems        `json:"kubegems,omitempty" description:"kubegems options"`
+	OIDC             *api.OIDCOptions `json:"oidc,omitempty" description:"oidc options"`
+	Namespace        string           `json:"namespace,omitempty" description:"current namespace"`
+	StorageNamespace string           `json:"storageNamespace,omitempty" description:"tenant storage namespace"`
 }
 
 func NewDefaultOptions() *Options {
@@ -47,9 +48,9 @@ func NewDefaultOptions() *Options {
 		Kubegems: &Kubegems{
 			Addr: "http://kubegems-api.kubegems",
 		},
-		OIDC: &auth.OIDCOptions{
-			Issuer:   "",
-			Insecure: true,
+		OIDC: &api.OIDCOptions{
+			Insecure:       true,
+			UsernameClaims: []string{"name", "sub"},
 		},
 		Namespace:        "kubegems-pai",
 		StorageNamespace: "juicefs-system",
@@ -61,10 +62,23 @@ type Kubegems struct {
 	Token string `json:"token,omitempty" description:"kubegems token"`
 }
 
+type ResponseWrapper struct {
+	Data any `json:"data,omitempty"`
+}
+
+func init() {
+	api.WrapOK = func(data any) any {
+		return ResponseWrapper{Data: data}
+	}
+	api.ValidateBody = func(r *http.Request, data any) error {
+		return Validate(r.Context(), data)
+	}
+}
+
 // nolint: funlen
 func Run(ctx context.Context, options *Options) error {
-	ctx = logr.NewContext(ctx, liblog.Logger)
-	logger := liblog.Logger.WithName("api")
+	ctx = logr.NewContext(ctx, liblog.DefaultLogger)
+	logger := liblog.DefaultLogger.WithName("api")
 	store, err := storage.NewGormStorage(ctx, options.Database)
 	if err != nil {
 		return fmt.Errorf("failed to create storage: %w", err)
@@ -74,30 +88,45 @@ func Run(ctx context.Context, options *Options) error {
 			return fmt.Errorf("failed to init datas: %w", err)
 		}
 	}
-	api := NewAPI(service.NewService(store, &service.Options{
+	group := NewAPI(service.NewService(store, &service.Options{
 		Namespace:       options.Namespace,
 		StoragNamespace: options.StorageNamespace,
 		RegionsAddr:     options.Kubegems.Addr,
 	}))
 
-	routerapi := route.NewAPI().
-		APIDoc(nil).
-		HealthCheck(nil).
-		Version(version.Get()).
-		Register("/v1", api).
-		Filter("",
-			route.LoggingFilter(logger),
-			route.CORSFilter(),
+	auditsink := NewStorageAuditSink(ctx, store)
+	auditsink = api.NewCachedAuditSink(ctx, auditsink, api.DefaultAuditLogCacheSize)
+
+	finalauthn, err := api.NewOIDCAuthenticator(ctx, options.OIDC)
+	if err != nil {
+		return fmt.Errorf("failed to create oidc authenticator: %w", err)
+	}
+	authn := api.TokenAuthenticatorChain{
+		finalauthn,
+	}
+
+	apiprefix := "/v1"
+
+	routerapi := api.New().
+		Plugin(
+			api.VersionPlugin{Version: version.Get()},
+			api.HealthCheckPlugin{},
+			api.NewAPIDocPlugin("/docs", nil),
 		).
-		Filter("/v1",
-			route.OIDCAuthFilter(ctx, &route.OIDCClientOptions{
-				Issuer:         options.OIDC.Issuer,
-				Audience:       options.OIDC.Audience,
-				NoAuthPatterns: []string{"login"},
-			}),
-			auth.HTTPAuditorFilter(ctx, "/v1",
-				auth.NewDefaultAuditOptions(),
-				auth.NewCachedAuditSink(ctx, NewStorageAuditSink(ctx, store), -1)),
+		Filter(
+			api.LoggingFilter(logger),
+			api.NewSimpleAuditFilter(auditsink, api.NewDefaultAuditOptions()),
+			api.NewCORSFilter(),
+			api.NewAttributeFilter(
+				api.PrefixedAttributesExtractor(apiprefix),
+			),
+		).
+		Group(
+			api.NewGroup(apiprefix).
+				Filter(
+					api.NewBearerTokenAuthenticationFilter(authn),
+				).
+				SubGroup(group),
 		)
 
 	eg := errgroup.Group{}
@@ -114,33 +143,33 @@ type API struct {
 	service *service.CoreService
 }
 
-func NewAPI(service *service.CoreService) *API {
-	return &API{service: service}
+func NewAPI(service *service.CoreService) api.Group {
+	return API{service: service}.Group()
 }
 
-var pagesParams = []route.Param{
-	route.QueryParameter("page", "page number").Optional(),
-	route.QueryParameter("size", "page size").Optional(),
-	route.QueryParameter("sort", "sort by field").Optional(),
-	route.QueryParameter("order", "sort order").Optional(),
-	route.QueryParameter("search", "search by name").Optional(),
-	route.QueryParameter("label-selector", "filter by label selector").Optional(),
+var pagesParams = []api.Param{
+	api.QueryParam("page", "page number").Optional(),
+	api.QueryParam("size", "page size").Optional(),
+	api.QueryParam("sort", "sort by field").Optional(),
+	api.QueryParam("order", "sort order").Optional(),
+	api.QueryParam("search", "search by name").Optional(),
+	api.QueryParam("label-selector", "filter by label selector").Optional(),
 }
 
 // nolint: funlen,maintidx
-func (a *API) RegisterRoute(r *route.Group) {
-	r.
-		AddSubGroup(a.routesImages()...).
-		AddSubGroup(a.routeStorageSetTemplateGroups()...).
-		AddSubGroup(a.routeJobTemplateGroups()...).
-		AddSubGroup(
+func (a API) Group() api.Group {
+	return api.NewGroup("").
+		SubGroup(a.routesImages()...).
+		SubGroup(a.routeStorageSetTemplateGroups()...).
+		SubGroup(a.routeJobTemplateGroups()...).
+		SubGroup(
 			a.routeRegions(),
-			route.NewGroup("/regions/{region}").
-				Parameters(
-					route.PathParameter("region", "region name"),
+			api.NewGroup("/regions/{region}").
+				Param(
+					api.PathParam("region", "region name"),
 				).
-				AddSubGroup(a.routesSkus()...).
-				AddSubGroup(
+				SubGroup(a.routesSkus()...).
+				SubGroup(
 					a.routesRegionStoragesets(),
 					a.routeQueue(),
 					a.routePriority(),
@@ -150,31 +179,52 @@ func (a *API) RegisterRoute(r *route.Group) {
 					a.routeRegionCapacity(),
 					a.routeRegionNodes(),
 				),
-			route.NewGroup("/tenants/{tenant}/regions/{region}").
-				Parameters(
-					route.PathParameter("region", "region name"),
-					route.PathParameter("tenant", "tenant name"),
+			api.NewGroup("/tenants/{tenant}/regions/{region}").
+				Param(
+					api.PathParam("region", "region name"),
+					api.PathParam("tenant", "tenant name"),
 				).
-				AddSubGroup(a.routesTenantSkus()).
-				AddSubGroup(
+				SubGroup(a.routesTenantSkus()).
+				SubGroup(
 					a.routesStoragesets(),
 					a.routeTenantSummary(),
 					a.routeJobs(),
 					a.routeVisualConfig(),
 					a.routeStoragesetJobs(),
 				).
-				AddSubGroup(
+				SubGroup(
 					a.routeTenantRegionTemplateJobGroups()...,
 				),
 			a.routesTenants(),
-			route.NewGroup("/tenants/{tenant}").
-				Parameters(
-					route.PathParameter("tenant", "tenant name"),
+			api.NewGroup("/tenants/{tenant}").
+				Param(
+					api.PathParam("tenant", "tenant name"),
 				).
-				AddSubGroup(a.routesImages()...).
-				AddSubGroup(
+				SubGroup(a.routesImages()...).
+				SubGroup(
 					a.routeRegionStatus(),
 				),
 			a.routeTools(),
 		)
+}
+
+type Page[T any] struct {
+	Total int64 `json:"total"`
+	List  []T   `json:"list"`
+	Page  int64 `json:"page"`
+	Size  int64 `json:"size"`
+}
+
+func PageFrom[T any](list []T, page, size int, pickfun func(item T) bool, sortfun func(a, b T) int) Page[T] {
+	paged := api.PageFrom(list, page, size, pickfun, sortfun)
+	return Page[T]{
+		Total: paged.Total,
+		List:  paged.Items,
+		Page:  paged.Page,
+		Size:  paged.Size,
+	}
+}
+
+func PageFromListOptions[T any](list []T, opts api.ListOptions, namefunc func(item T) string, timefunc func(a T) time.Time) Page[T] {
+	return PageFrom(list, opts.Page, opts.Size, api.SearchNameFunc(opts.Search, namefunc), api.SortByFunc(opts.Sort, namefunc, timefunc))
 }

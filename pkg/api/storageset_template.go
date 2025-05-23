@@ -6,11 +6,10 @@ import (
 	"net/http"
 
 	"k8s.io/apimachinery/pkg/labels"
-	route "kubegems.io/library/rest/api"
-	"kubegems.io/library/rest/request"
-	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
 	"kubegems.io/pai/pkg/storage"
+	"xiaoshiai.cn/common/rest/api"
+	route "xiaoshiai.cn/common/rest/api"
 )
 
 type StorageSetTemplate = service.StorageSetTemplate
@@ -23,7 +22,7 @@ type StorageSetwithStatus struct {
 func (a *API) ListStorageSetTemplate(kind service.StorageSetKind) http.HandlerFunc {
 	return func(resp http.ResponseWriter, req *http.Request) {
 		a.on(resp, req, func(ctx context.Context) (any, error) {
-			labelssel, err := labels.Parse(request.Query(req, "label-selector", labels.Everything().String()))
+			labelssel, err := labels.Parse(api.Query(req, "label-selector", labels.Everything().String()))
 			if err != nil {
 				return nil, err
 			}
@@ -32,7 +31,7 @@ func (a *API) ListStorageSetTemplate(kind service.StorageSetKind) http.HandlerFu
 				storage.WithLabelSelector(labelssel),
 				storage.WithTotal(&total),
 			}
-			listopts := request.GetListOptions(req)
+			listopts := api.GetListOptions(req)
 			opts = append(opts, storage.WithListOptions(listopts)...)
 			list := []StorageSetTemplate{}
 			if err := a.service.Storage().
@@ -40,9 +39,9 @@ func (a *API) ListStorageSetTemplate(kind service.StorageSetKind) http.HandlerFu
 				List(req.Context(), &list, opts...); err != nil {
 				return nil, err
 			}
-			region := request.Query(req, "region", "")
+			region := api.Query(req, "region", "")
 			if region == "" {
-				paged := response.Page[StorageSetTemplate]{
+				paged := Page[StorageSetTemplate]{
 					List:  list,
 					Total: total,
 					Page:  int64(listopts.Page),
@@ -54,7 +53,7 @@ func (a *API) ListStorageSetTemplate(kind service.StorageSetKind) http.HandlerFu
 				if err != nil {
 					return nil, err
 				}
-				return response.Page[StorageSetwithStatus]{
+				return Page[StorageSetwithStatus]{
 					List:  items,
 					Total: total,
 					Page:  int64(listopts.Page),
@@ -69,7 +68,7 @@ func (a *API) CreateStorageSetTemplate(kind service.StorageSetKind) http.Handler
 	return func(w http.ResponseWriter, r *http.Request) {
 		a.on(w, r, func(ctx context.Context) (any, error) {
 			obj := &StorageSetTemplate{}
-			if err := request.Body(r, obj); err != nil {
+			if err := api.Body(r, obj); err != nil {
 				return nil, err
 			}
 			setSystemPublic(obj)
@@ -92,7 +91,7 @@ func (a *API) UpdateStorageSetTemplate(kind service.StorageSetKind) http.Handler
 	return func(w http.ResponseWriter, r *http.Request) {
 		a.onStorageSet(w, r, func(ctx context.Context, ss *StorageSet) (any, error) {
 			obj := &StorageSetTemplate{}
-			if err := request.Body(r, obj); err != nil {
+			if err := api.Body(r, obj); err != nil {
 				return nil, err
 			}
 			if ss.Name != obj.GetName() {
@@ -161,7 +160,7 @@ func (a *API) fillStorageSetTemplateStatus(
 	return result, nil
 }
 
-func (a *API) routeStorageSetTemplateGroups() []*route.Group {
+func (a *API) routeStorageSetTemplateGroups() []api.Group {
 	allowdStoragestKinds := map[string]service.StorageSetKind{
 		"codesets":   service.StorageSetKindCodeset,
 		"datasets":   service.StorageSetKindDataset,
@@ -169,40 +168,40 @@ func (a *API) routeStorageSetTemplateGroups() []*route.Group {
 		"modelsets":  service.StorageSetKindModelset,
 		"condas":     service.StorageSetKindConda,
 	}
-	groups := make([]*route.Group, 0, len(allowdStoragestKinds))
+	groups := make([]api.Group, 0, len(allowdStoragestKinds))
 	for routeKind, kind := range allowdStoragestKinds {
 		groups = append(groups, a.routeStorageSetTemplatesForKind(routeKind, kind))
 	}
 	return groups
 }
 
-func (a *API) routeStorageSetTemplatesForKind(routeKind string, kind service.StorageSetKind) *route.Group {
+func (a *API) routeStorageSetTemplatesForKind(routeKind string, kind service.StorageSetKind) api.Group {
 	return route.NewGroup("/"+routeKind).Tag("StorageSetTemplate").
-		AddRoutes(
+		Route(
 			route.GET("").Doc("list StorageSetTemplate").
-				Parameters(pagesParams...).
-				Parameters(route.QueryParameter("region", "include status in region").Optional()).
+				Param(pagesParams...).
+				Param(route.QueryParam("region", "include status in region").Optional()).
 				To(a.ListStorageSetTemplate(kind)).
 				Response([]StorageSetwithStatus{}),
 			route.POST("").Doc("create StorageSetTemplate").
 				To(a.CreateStorageSetTemplate(kind)).
-				Parameters(
-					route.BodyParameter("body", StorageSetTemplate{})).
+				Param(
+					route.BodyParam("body", StorageSetTemplate{})).
 				Response(StorageSetTemplate{}),
 			route.GET("/{name}").Doc("get StorageSetTemplate").
 				To(a.GetStorageSetTemplate(kind)).
-				Parameters(
-					route.PathParameter("name", "StorageSetTemplate name")).
+				Param(
+					route.PathParam("name", "StorageSetTemplate name")).
 				Response(StorageSetTemplate{}),
 			route.DELETE("/{name}").Doc("delete StorageSet").
 				To(a.DeleteStorageSetTemplate(kind)).
-				Parameters(
-					route.PathParameter("name", "StorageSetTemplate name")),
+				Param(
+					route.PathParam("name", "StorageSetTemplate name")),
 			route.PUT("/{name}").Doc("update StorageSet").
 				To(a.UpdateStorageSetTemplate(kind)).
-				Parameters(
-					route.PathParameter("name", "StorageSetTemplate name"),
-					route.BodyParameter("body", StorageSetTemplate{}),
+				Param(
+					route.PathParam("name", "StorageSetTemplate name"),
+					route.BodyParam("body", StorageSetTemplate{}),
 				).
 				Response(StorageSetTemplate{}),
 		)

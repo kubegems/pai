@@ -29,7 +29,7 @@ import (
 	ut "github.com/go-playground/universal-translator"
 	"github.com/go-playground/validator/v10"
 	transzh "github.com/go-playground/validator/v10/translations/zh"
-	"kubegems.io/library/rest/request"
+	"xiaoshiai.cn/common/rest/api"
 )
 
 var (
@@ -74,7 +74,7 @@ func Validate(ctx context.Context, v any) error {
 }
 
 func ReadEntityWithValidateCtx(req *http.Request, v any) error {
-	if e := request.Body(req, v); e != nil {
+	if e := api.Body(req, v); e != nil {
 		return e
 	}
 	if e := validateIns.StructCtx(req.Context(), v); e != nil {

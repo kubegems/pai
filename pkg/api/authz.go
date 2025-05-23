@@ -6,8 +6,9 @@ import (
 	"path"
 	"strings"
 
-	"kubegems.io/library/rest/api"
-	"kubegems.io/library/rest/response"
+	"kubegems.io/pai/pkg/service"
+	"xiaoshiai.cn/common/errors"
+	"xiaoshiai.cn/common/rest/api"
 )
 
 type PermissionAction string
@@ -103,7 +104,7 @@ type AuthortizationFilterOptions struct {
 
 func DefaultSubjectExtractor() SubjectExtractor {
 	return func(r *http.Request) (string, error) {
-		return api.UsernameFromContext(r.Context()), nil
+		return service.UsernameFromContext(r.Context()), nil
 	}
 }
 
@@ -119,7 +120,7 @@ func NewAuthortizationFilter(options AuthortizationFilterOptions) api.Filter {
 			return true, nil
 		}
 	}
-	return func(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	return api.FilterFunc(func(w http.ResponseWriter, r *http.Request, next http.Handler) {
 		for _, pattern := range options.NoAuthPatterns {
 			if match, _ := path.Match(pattern, r.URL.Path); match {
 				next.ServeHTTP(w, r)
@@ -128,18 +129,22 @@ func NewAuthortizationFilter(options AuthortizationFilterOptions) api.Filter {
 		}
 		attr, err := options.ResourceExtractor(r)
 		if err != nil {
-			response.InternalServerError(w, err)
+			InternalServerError(w, err)
 			return
 		}
 		subject, err := options.SubjectExtractor(r)
 		if err != nil {
-			response.InternalServerError(w, err)
+			InternalServerError(w, err)
 			return
 		}
 		if ok, err := options.PermissionChecker(r.Context(), subject, attr); err != nil {
-			response.InternalServerError(w, err)
+			InternalServerError(w, err)
 		} else if !ok {
-			response.Forbidden(w, "no permission")
+			api.Forbidden(w, "no permission")
 		}
-	}
+	})
+}
+
+func InternalServerError(w http.ResponseWriter, err error) {
+	api.Error(w, errors.NewInternalError(err))
 }

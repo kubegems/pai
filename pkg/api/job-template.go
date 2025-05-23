@@ -7,12 +7,11 @@ import (
 	"net/http"
 
 	"k8s.io/apimachinery/pkg/labels"
-	route "kubegems.io/library/rest/api"
-	"kubegems.io/library/rest/request"
-	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/apis/pai"
 	"kubegems.io/pai/pkg/service"
 	"kubegems.io/pai/pkg/storage"
+	"xiaoshiai.cn/common/rest/api"
+	route "xiaoshiai.cn/common/rest/api"
 )
 
 type JobTemplate = service.JobTemplate
@@ -20,7 +19,7 @@ type JobTemplate = service.JobTemplate
 func (a *API) ListJobTemplate(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a.on(w, r, func(ctx context.Context) (any, error) {
-			labelssel, err := labels.Parse(request.Query(r, "label-selector", labels.Everything().String()))
+			labelssel, err := labels.Parse(api.Query(r, "label-selector", labels.Everything().String()))
 			if err != nil {
 				return nil, err
 			}
@@ -29,7 +28,7 @@ func (a *API) ListJobTemplate(kind string) http.HandlerFunc {
 				storage.WithLabelSelector(labelssel),
 				storage.WithTotal(&total),
 			}
-			listopts := request.GetListOptions(r)
+			listopts := api.GetListOptions(r)
 			opts = append(opts, storage.WithListOptions(listopts)...)
 			list := []JobTemplate{}
 			if err := a.service.Storage().
@@ -37,7 +36,7 @@ func (a *API) ListJobTemplate(kind string) http.HandlerFunc {
 				List(r.Context(), &list, opts...); err != nil {
 				return nil, err
 			}
-			paged := response.Page[JobTemplate]{
+			paged := Page[JobTemplate]{
 				List:  list,
 				Total: total,
 				Page:  int64(listopts.Page),
@@ -51,7 +50,7 @@ func (a *API) ListJobTemplate(kind string) http.HandlerFunc {
 func (a *API) GetJobTemplate(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a.on(w, r, func(ctx context.Context) (any, error) {
-			return a.service.GetJobTemplate(ctx, kind, request.Path(r, "name", ""))
+			return a.service.GetJobTemplate(ctx, kind, api.Path(r, "name", ""))
 		})
 	}
 }
@@ -60,7 +59,7 @@ func (a *API) CreateJobTemplate(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a.on(w, r, func(ctx context.Context) (any, error) {
 			obj := &JobTemplate{}
-			if err := request.Body(r, obj); err != nil {
+			if err := api.Body(r, obj); err != nil {
 				return nil, err
 			}
 			if err := a.service.Storage().
@@ -76,12 +75,12 @@ func (a *API) CreateJobTemplate(kind string) http.HandlerFunc {
 func (a *API) UpdateJobTemplate(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a.on(w, r, func(ctx context.Context) (any, error) {
-			name := request.Path(r, "name", "")
+			name := api.Path(r, "name", "")
 			if name == "" {
 				return nil, errors.New("name is required")
 			}
 			obj := &JobTemplate{}
-			if err := request.Body(r, obj); err != nil {
+			if err := api.Body(r, obj); err != nil {
 				return nil, err
 			}
 			if name != obj.GetName() {
@@ -99,7 +98,7 @@ func (a *API) DeleteJobTemplate(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a.on(w, r, func(ctx context.Context) (any, error) {
 			obj := &JobTemplate{}
-			name := request.Path(r, "name", "")
+			name := api.Path(r, "name", "")
 			if name == "" {
 				return nil, errors.New("name is required")
 			}
@@ -122,40 +121,40 @@ var AllowdTemplateJobKinds = []string{
 	pai.JobsKindLabeling,
 }
 
-func (a *API) routeJobTemplateGroups() []*route.Group {
-	groups := make([]*route.Group, 0, len(AllowdTemplateJobKinds))
+func (a *API) routeJobTemplateGroups() []api.Group {
+	groups := make([]api.Group, 0, len(AllowdTemplateJobKinds))
 	for _, kind := range AllowdTemplateJobKinds {
 		groups = append(groups, a.routeJobTemplateForKind(kind))
 	}
 	return groups
 }
 
-func (a *API) routeJobTemplateForKind(kind string) *route.Group {
+func (a *API) routeJobTemplateForKind(kind string) api.Group {
 	return route.NewGroup("/"+kind).Tag("Job Template").
-		AddRoutes(
+		Route(
 			route.GET("").Doc("list JobTemplate").
-				Parameters(pagesParams...).
+				Param(pagesParams...).
 				To(a.ListJobTemplate(kind)).
 				Response([]JobTemplate{}),
 			route.POST("").Doc("create JobTemplate").
 				To(a.CreateJobTemplate(kind)).
-				Parameters(
-					route.BodyParameter("body", JobTemplate{})).
+				Param(
+					route.BodyParam("body", JobTemplate{})).
 				Response(JobTemplate{}),
 			route.GET("/{name}").Doc("get JobTemplate").
 				To(a.GetJobTemplate(kind)).
-				Parameters(
-					route.PathParameter("name", "JobTemplate name")).
+				Param(
+					route.PathParam("name", "JobTemplate name")).
 				Response(JobTemplate{}),
 			route.DELETE("/{name}").Doc("delete JobTemplate").
 				To(a.DeleteJobTemplate(kind)).
-				Parameters(
-					route.PathParameter("name", "JobTemplate name")),
+				Param(
+					route.PathParam("name", "JobTemplate name")),
 			route.PUT("/{name}").Doc("update JobTemplate").
 				To(a.UpdateJobTemplate(kind)).
-				Parameters(
-					route.PathParameter("name", "JobTemplate name"),
-					route.BodyParameter("body", JobTemplate{}),
+				Param(
+					route.PathParam("name", "JobTemplate name"),
+					route.BodyParam("body", JobTemplate{}),
 				).
 				Response(JobTemplate{}),
 		)
@@ -165,7 +164,7 @@ func (a *API) CreateTemplateJob(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a.onTenantRegion(w, r, func(ctx context.Context, tenant, region string) (any, error) {
 			data := &TemplateJob{}
-			if err := request.Body(r, data); err != nil {
+			if err := api.Body(r, data); err != nil {
 				return nil, err
 			}
 			data.Kind = kind
@@ -182,10 +181,10 @@ func (a *API) UpdateTemplateJob(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a.onTenantRegion(w, r, func(ctx context.Context, tenant, region string) (any, error) {
 			data := &TemplateJob{}
-			if err := request.Body(r, data); err != nil {
+			if err := api.Body(r, data); err != nil {
 				return nil, err
 			}
-			name := request.Path(r, "name", "")
+			name := api.Path(r, "name", "")
 			if data.Name != name {
 				return nil, fmt.Errorf("name in path [%s] not equal to name in body [%s]", name, data.Name)
 			}
@@ -201,7 +200,7 @@ func (a *API) UpdateTemplateJob(kind string) http.HandlerFunc {
 func (a *API) GetTemplateJob(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a.onTenantRegion(w, r, func(ctx context.Context, tenant, region string) (any, error) {
-			name := request.Path(r, "name", "")
+			name := api.Path(r, "name", "")
 			return a.service.GetTemplateJob(ctx, region, tenant, name)
 		})
 	}
@@ -210,7 +209,7 @@ func (a *API) GetTemplateJob(kind string) http.HandlerFunc {
 func (a *API) CreateTemplateJobEvaluation(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a.onTenantRegion(w, r, func(ctx context.Context, tenant, region string) (any, error) {
-			name := request.Path(r, "name", "")
+			name := api.Path(r, "name", "")
 			job, err := a.service.GetJob(ctx, region, tenant, name)
 			if err != nil {
 				return nil, err
@@ -223,7 +222,7 @@ func (a *API) CreateTemplateJobEvaluation(kind string) http.HandlerFunc {
 func (a *API) GetTemplateJobEvaluation(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a.onTenantRegion(w, r, func(ctx context.Context, tenant, region string) (any, error) {
-			name := request.Path(r, "name", "")
+			name := api.Path(r, "name", "")
 			job, err := a.service.GetJob(ctx, region, tenant, name)
 			if err != nil {
 				return nil, err
@@ -240,7 +239,7 @@ func (a *API) GetTemplateJobEvaluation(kind string) http.HandlerFunc {
 func (a *API) DeleteTemplateJobEvaluation(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a.onTenantRegion(w, r, func(ctx context.Context, tenant, region string) (any, error) {
-			name := request.Path(r, "name", "")
+			name := api.Path(r, "name", "")
 			job, err := a.service.GetJob(ctx, region, tenant, name)
 			if err != nil {
 				return nil, err
@@ -255,28 +254,28 @@ func (a *API) DeleteTemplateJobEvaluation(kind string) http.HandlerFunc {
 
 type TemplateJob = service.TemplateJob
 
-func (a *API) routeTenantRegionTemplateJobGroups() []*route.Group {
-	groups := make([]*route.Group, 0, len(AllowdTemplateJobKinds))
+func (a *API) routeTenantRegionTemplateJobGroups() []api.Group {
+	groups := make([]api.Group, 0, len(AllowdTemplateJobKinds))
 	for _, kind := range AllowdTemplateJobKinds {
 		groups = append(groups, a.routeTemplateJob(kind))
 	}
 	return groups
 }
 
-func (a *API) routeTemplateJob(kind string) *route.Group {
+func (a *API) routeTemplateJob(kind string) api.Group {
 	return route.NewGroup("/"+kind+"-jobs").
 		Tag("Create Job from JobTemplate").
-		AddRoutes(
+		Route(
 			route.POST("").Doc("create job from JobTemplate").
 				To(a.CreateTemplateJob(kind)).
-				Parameters(
-					route.BodyParameter("body", TemplateJob{}),
+				Param(
+					route.BodyParam("body", TemplateJob{}),
 				).
 				Response(TemplateJob{}),
 			route.PUT("/{name}").Doc("create job from JobTemplate").
 				To(a.UpdateTemplateJob(kind)).
-				Parameters(
-					route.BodyParameter("body", TemplateJob{}),
+				Param(
+					route.BodyParam("body", TemplateJob{}),
 				).
 				Response(TemplateJob{}),
 			route.GET("/{name}").Doc("get job template").

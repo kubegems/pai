@@ -36,7 +36,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
-	"sigs.k8s.io/controller-runtime/pkg/source"
 	schedulingv1beta1 "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
 )
 
@@ -70,12 +69,14 @@ func (r *VisualConfigReconciler) SetupController(_ context.Context, mgr ctrl.Man
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.VisualConfig{}).
 		// 监听deployment状态变化，更新visualconfig的状态
-		Watches(&source.Kind{Type: &schedulingv1beta1.PodGroup{}}, &handler.EnqueueRequestForOwner{
-			IsController: true,
-			OwnerType:    &paiv1beta1.VisualConfig{},
-		}).
+		Watches(&schedulingv1beta1.PodGroup{}, handler.EnqueueRequestForOwner(
+			mgr.GetScheme(),
+			mgr.GetRESTMapper(),
+			&paiv1beta1.VisualConfig{},
+			handler.OnlyControllerOwner(),
+		)).
 		// 监听pai job 的变化，更新visualconfig的状态
-		Watches(&source.Kind{Type: &paiv1beta1.Job{}}, handler.EnqueueRequestsFromMapFunc(r.mapJobFn)).
+		Watches(&paiv1beta1.Job{}, handler.EnqueueRequestsFromMapFunc(r.mapJobFn)).
 		Complete(
 			NewBetterReconciler[*paiv1beta1.VisualConfig](r, mgr, func(bro *BetterReconcilerOptions) {
 				bro.skipSetMessage = true
@@ -83,7 +84,7 @@ func (r *VisualConfigReconciler) SetupController(_ context.Context, mgr ctrl.Man
 		)
 }
 
-func (r *VisualConfigReconciler) mapJobFn(obj client.Object) []reconcile.Request {
+func (r *VisualConfigReconciler) mapJobFn(ctx context.Context, obj client.Object) []reconcile.Request {
 	job, ok := obj.(*paiv1beta1.Job)
 	if !ok {
 		return nil

@@ -33,7 +33,7 @@ import (
 
 type QuotaReconciler struct {
 	Client        client.Client
-	AdminssionDec *admission.Decoder
+	AdminssionDec admission.Decoder
 }
 
 func (r *QuotaReconciler) SetupWebhook(mgr ctrl.Manager) error {

@@ -37,7 +37,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
-	"sigs.k8s.io/controller-runtime/pkg/source"
 	batchv1alpha1 "volcano.sh/apis/pkg/apis/batch/v1alpha1"
 	schedulingv1beta1 "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
 )
@@ -84,9 +83,11 @@ func (r *JobReconciler) SetupController(_ context.Context, mgr ctrl.Manager) err
 		Owns(&batchv1alpha1.Job{}, builder.WithPredicates(r.volcanoJobChanges())).
 		// we enqueue the volcano job name/namespace when the podgroup phase changes
 		// it is just ok when pai job name is same as volcano job name
-		Watches(&source.Kind{Type: &schedulingv1beta1.PodGroup{}},
-			&handler.EnqueueRequestForOwner{OwnerType: &batchv1alpha1.Job{}, IsController: true},
-			builder.WithPredicates(r.volcanoPodGroupPhaseChanges())).
+		Watches(&schedulingv1beta1.PodGroup{},
+			handler.EnqueueRequestForOwner(mgr.GetScheme(),
+				mgr.GetRESTMapper(), &paiv1beta1.Job{}, handler.OnlyControllerOwner()),
+			builder.WithPredicates(r.volcanoPodGroupPhaseChanges()),
+		).
 		Complete(
 			NewBetterReconciler(r, mgr,
 				WithFinalizer(JobFinalizer),

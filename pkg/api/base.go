@@ -21,10 +21,8 @@ import (
 	"time"
 
 	"golang.org/x/exp/slices"
-	"kubegems.io/library/rest/api"
-	"kubegems.io/library/rest/request"
-	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
+	"xiaoshiai.cn/common/rest/api"
 )
 
 const DefaultSort = "time-"
@@ -38,40 +36,40 @@ func SetCreatorFromContext(ctx context.Context, into any) {
 		}
 	}
 	if setter, ok := into.(interface{ SetCreator(name string) }); ok {
-		setter.SetCreator(api.UsernameFromContext(ctx))
+		setter.SetCreator(service.UsernameFromContext(ctx))
 	}
 }
 
 type NameTimed = service.NameTimed
 
-func PageBase[T NameTimed](r *http.Request, list []T) response.Page[T] {
-	options := request.GetListOptions(r)
+func PageBase[T NameTimed](r *http.Request, list []T) Page[T] {
+	options := api.GetListOptions(r)
 	if options.Sort == "" {
 		options.Sort = DefaultSort
 	}
-	return response.PageFromListOptions(list, options,
+	return PageFromListOptions(list, options,
 		func(t T) string { return t.GetName() },
 		func(t T) time.Time { return t.GetCreatedAt() })
 }
 
-func PageBaseOptions[T NameTimed](list []T, options request.ListOptions) response.Page[T] {
-	return response.PageFromListOptions(list, options,
+func PageBaseOptions[T NameTimed](list []T, options api.ListOptions) Page[T] {
+	return PageFromListOptions(list, options,
 		func(t T) string { return t.GetName() },
 		func(t T) time.Time { return t.GetCreatedAt() })
 }
 
-func PageBaseSort[T NameTimed](list []T, options request.ListOptions, sortfun func(a, b T) int) response.Page[T] {
+func PageBaseSort[T NameTimed](list []T, options api.ListOptions, sortfun func(a, b T) int) Page[T] {
 	getname := func(job T) string { return job.GetName() }
-	filter := response.SearchNameFunc(options.Search, getname)
-	return response.PageFrom(list, options.Page, options.Size, filter, sortfun)
+	filter := api.SearchNameFunc(options.Search, getname)
+	return PageFrom(list, options.Page, options.Size, filter, sortfun)
 }
 
 func SortBase[T NameTimed](r *http.Request, list []T) []T {
-	options := request.GetListOptions(r)
+	options := api.GetListOptions(r)
 	if options.Sort == "" {
 		options.Sort = DefaultSort
 	}
-	slices.SortFunc(list, response.SortByFunc(options.Sort,
+	slices.SortFunc(list, api.SortByFunc(options.Sort,
 		func(t T) string { return t.GetName() },
 		func(t T) time.Time { return t.GetCreatedAt() }))
 	return list
@@ -80,11 +78,11 @@ func SortBase[T NameTimed](r *http.Request, list []T) []T {
 func (a *API) on(resp http.ResponseWriter, req *http.Request, fun func(ctx context.Context) (any, error)) {
 	data, err := fun(req.Context())
 	if err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
 	if data != nil {
-		response.OK(resp, data)
+		api.Success(resp, data)
 	}
 }
 
@@ -92,7 +90,7 @@ func (a *API) onTenantRegion(resp http.ResponseWriter, req *http.Request,
 	fun func(ctx context.Context, tenant, region string) (any, error),
 ) {
 	a.on(resp, req, func(ctx context.Context) (any, error) {
-		region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
+		region, tenant := api.Path(req, "region", ""), api.Path(req, "tenant", "")
 		return fun(ctx, tenant, region)
 	})
 }

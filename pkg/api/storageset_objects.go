@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"kubegems.io/library/rest/request"
 	"kubegems.io/pai/pkg/service"
+	"xiaoshiai.cn/common/rest/api"
 )
 
 func (a *API) GetDataManager(resp http.ResponseWriter, req *http.Request) {
@@ -45,7 +45,7 @@ func (a *API) ListStorageSetUsageInfo(resp http.ResponseWriter, req *http.Reques
 // 列举对象列表
 func (a *API) ListStorageSetObjects(resp http.ResponseWriter, req *http.Request) {
 	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
-		prefix := request.Query(req, "prefix", "")
+		prefix := api.Query(req, "prefix", "")
 		if err := a.service.GetStorageSet(ctx, ss, service.GetStorageSetOptions{}); err != nil {
 			return nil, err
 		}
@@ -57,8 +57,8 @@ func (a *API) ListStorageSetObjects(resp http.ResponseWriter, req *http.Request)
 
 func (a *API) GetPartStorageSetObject(resp http.ResponseWriter, req *http.Request) {
 	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
-		object := request.Path(req, "object", "")
-		rangeList := strings.SplitN(strings.TrimPrefix(request.Header(req, "Range", ""), "bytes="), "-", 2)
+		object := api.Path(req, "object", "")
+		rangeList := strings.SplitN(strings.TrimPrefix(api.Header(req, "Range", ""), "bytes="), "-", 2)
 		if len(rangeList) != 2 {
 			return nil, errors.New("invalid range header")
 		}
@@ -80,7 +80,7 @@ func (a *API) GetPartStorageSetObject(resp http.ResponseWriter, req *http.Reques
 // 预览对象
 func (a *API) PreviewStorageSetObject(resp http.ResponseWriter, req *http.Request) {
 	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
-		object := request.Path(req, "object", "")
+		object := api.Path(req, "object", "")
 		data, err := a.service.PreviewStorageSetObject(req.Context(), ss, object, nil)
 		if err != nil {
 			return nil, err
@@ -118,7 +118,7 @@ func (a *API) MoveStorageSetObject(resp http.ResponseWriter, req *http.Request) 
 // 下载对象
 func (a *API) DownloadStorageSetObject(resp http.ResponseWriter, req *http.Request) {
 	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
-		object := request.Path(req, "object", "")
+		object := api.Path(req, "object", "")
 		err := a.service.DownloadStorageSetObject(ctx, ss, object, resp)
 		if err != nil {
 			return nil, err
@@ -142,8 +142,8 @@ func (a *API) DeleteStorageSetObject(resp http.ResponseWriter, req *http.Request
 	a.onStorageSet(resp, req, func(ctx context.Context, ss *service.StorageSet) (any, error) {
 		deletes := []service.DeleteStorageSetObjects{
 			{
-				Path:      request.Query(req, "path", ""),
-				Recursive: request.Query(req, "recursive", false),
+				Path:      api.Query(req, "path", ""),
+				Recursive: api.Query(req, "recursive", false),
 			},
 		}
 		if err := a.service.DeleteStorageSetObject(req.Context(), ss, deletes); err != nil {

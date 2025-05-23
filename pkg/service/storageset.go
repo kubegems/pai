@@ -18,7 +18,6 @@ package service
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,7 +30,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
-	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/controller"
@@ -443,24 +441,23 @@ func (m *CoreService) DeleteStorageSet(ctx context.Context, ss *StorageSet) erro
 
 func staticCheckStorageSet(ss *StorageSet) error {
 	if ss == nil {
-		return response.NewStatusErrorMessage(http.StatusBadRequest, "storageset is required")
+		return errors.NewBadRequest("storageset is required")
 	}
 	region, tenant, kind, name := ss.Region, ss.Tenant, ss.Kind, ss.Name
 	if kind == "" {
-		return response.NewStatusErrorMessage(http.StatusBadRequest, "storageset kind is required")
+		return errors.NewBadRequest("storageset kind is required")
 	}
 	if region == "" {
-		return response.NewStatusErrorMessage(http.StatusBadRequest, "storageset region is required")
+		return errors.NewBadRequest("storageset region is required")
 	}
 	if tenant == "" {
-		return response.NewStatusErrorMessage(http.StatusBadRequest, "storageset tenant is required")
+		return errors.NewBadRequest("storageset tenant is required")
 	}
 	if name == "" {
-		return response.NewStatusErrorMessage(http.StatusBadRequest, "storageset name is required")
+		return errors.NewBadRequest("storageset name is required")
 	}
 	if !slices.Contains([]string{"default", "system", "public"}, tenant) && ss.IsSystem {
-		return response.NewStatusErrorMessage(http.StatusBadRequest,
-			"system storageset set can only be created in default tenant")
+		return errors.NewBadRequest("system storageset set can only be created in default tenant")
 	}
 	return nil
 }

@@ -69,6 +69,21 @@ type TypedClient struct {
 	HTTPClient    *http.Client
 }
 
+// GroupVersionKindFor implements client.WithWatch.
+func (c TypedClient) GroupVersionKindFor(obj runtime.Object) (schema.GroupVersionKind, error) {
+	panic("unimplemented")
+}
+
+// IsObjectNamespaced implements client.WithWatch.
+func (c TypedClient) IsObjectNamespaced(obj runtime.Object) (bool, error) {
+	panic("unimplemented")
+}
+
+// SubResource implements client.WithWatch.
+func (c TypedClient) SubResource(subResource string) client.SubResourceClient {
+	panic("unimplemented")
+}
+
 var _ client.WithWatch = TypedClient{}
 
 func (c TypedClient) RESTMapper() meta.RESTMapper {
@@ -87,15 +102,19 @@ type StatusTypedClient struct {
 	c TypedClient
 }
 
-func (c *StatusTypedClient) Update(ctx context.Context, obj client.Object, opts ...client.UpdateOption) error {
+func (c *StatusTypedClient) Create(ctx context.Context, obj client.Object, subResource client.Object, opts ...client.SubResourceCreateOption) error {
+	return errors.NewBadRequest("not implemented")
+}
+
+func (c *StatusTypedClient) Update(ctx context.Context, obj client.Object, opts ...client.SubResourceUpdateOption) error {
 	queries := map[string]string{"subresource": "true"}
 	return c.c.request(ctx, http.MethodPut, jsonContentType, obj, obj.GetNamespace(), obj.GetName(), queries, nil)
 }
 
 func (c *StatusTypedClient) Patch(ctx context.Context, obj client.Object,
-	patch client.Patch, opts ...client.PatchOption,
+	patch client.Patch, opts ...client.SubResourcePatchOption,
 ) error {
-	options := client.PatchOptions{}
+	options := client.SubResourcePatchOptions{}
 	options.ApplyOptions(opts)
 
 	queries := map[string]string{"subresource": "true"}

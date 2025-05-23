@@ -22,12 +22,11 @@ import (
 	"time"
 
 	"golang.org/x/exp/slices"
-	"kubegems.io/library/rest/api"
-	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/apis/pai"
 	"kubegems.io/pai/pkg/controller"
 	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"xiaoshiai.cn/common/rest/api"
 )
 
 type Base struct {
@@ -121,7 +120,7 @@ type NameTimed interface {
 }
 
 func SortBase[T NameTimed](list []T) {
-	slices.SortFunc(list, response.SortByFunc("time-",
+	slices.SortFunc(list, api.SortByFunc("time-",
 		func(t T) string { return t.GetName() },
 		func(t T) time.Time { return t.GetCreatedAt() }))
 }
@@ -195,7 +194,9 @@ func (m *CoreService) Storage() storage.Storage {
 	return m.s
 }
 
-var UsernameFromContext = api.UsernameFromContext
+func UsernameFromContext(ctx context.Context) string {
+	return api.AuthenticateFromContext(ctx).User.Name
+}
 
 var (
 	CondEqual = storage.CondEqual

@@ -21,10 +21,9 @@ import (
 	"strings"
 	"time"
 
-	route "kubegems.io/library/rest/api"
-	"kubegems.io/library/rest/request"
-	"kubegems.io/library/rest/response"
 	"kubegems.io/pai/pkg/service"
+	"xiaoshiai.cn/common/rest/api"
+	route "xiaoshiai.cn/common/rest/api"
 )
 
 type (
@@ -37,7 +36,7 @@ func (a *API) ListVisualConfig(resp http.ResponseWriter, req *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		options := request.GetListOptions(req)
+		options := api.GetListOptions(req)
 		if options.Sort == "" {
 			options.Sort = DefaultSort
 		}
@@ -46,12 +45,12 @@ func (a *API) ListVisualConfig(resp http.ResponseWriter, req *http.Request) {
 		}
 		namefunc := func(t *VisualConfig) string { return t.GetName() }
 		timefunc := func(t *VisualConfig) time.Time { return t.GetCreatedAt() }
-		paged := response.PageFrom(
+		paged := PageFrom(
 			list,
 			options.Page,
 			options.Size,
 			pickfunc,
-			response.SortByFunc(options.Sort, namefunc, timefunc))
+			api.SortByFunc(options.Sort, namefunc, timefunc))
 		return paged, nil
 	})
 }
@@ -108,22 +107,22 @@ func (a *API) VisualConfigFunc(resp http.ResponseWriter, req *http.Request,
 	fn func(ctx context.Context, region, tenant, name string) (any, error),
 ) {
 	ctx := req.Context()
-	region, tenant := request.Path(req, "region", ""), request.Path(req, "tenant", "")
-	name := request.Path(req, "name", "")
+	region, tenant := api.Path(req, "region", ""), api.Path(req, "tenant", "")
+	name := api.Path(req, "name", "")
 	val, err := fn(ctx, region, tenant, name)
 	if err != nil {
-		response.Error(resp, err)
+		api.Error(resp, err)
 		return
 	}
-	response.OK(resp, val)
+	api.Success(resp, val)
 }
 
-func (a *API) routeVisualConfig() *route.Group {
+func (a *API) routeVisualConfig() api.Group {
 	return route.NewGroup("/visualconfig").Tag("VisualConfig").
-		AddRoutes(
+		Route(
 			route.GET("").Doc("list visualconfig").
 				To(a.ListVisualConfig).
-				Parameters(pagesParams...).
+				Param(pagesParams...).
 				Response(VisualConfig{}),
 			route.GET("/{name}").Doc("get visualconfig").
 				To(a.GetVisualConfig).

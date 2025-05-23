@@ -30,7 +30,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
-	"sigs.k8s.io/controller-runtime/pkg/source"
 )
 
 const (
@@ -47,14 +46,19 @@ type StorageSetReconciler struct {
 func (r *StorageSetReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.StorageSet{}).
-		Watches(&source.Kind{Type: &paiv1beta1.Tenant{}}, UpdateStorageSetOnTenantUpdate(mgr.GetClient())).
+		Watches(&paiv1beta1.Tenant{}, UpdateStorageSetOnTenantUpdate(mgr.GetClient())).
 		Watches(
-			&source.Kind{Type: &corev1.Pod{}},
-			&handler.EnqueueRequestForOwner{OwnerType: &paiv1beta1.StorageSet{}, IsController: true},
+			&corev1.Pod{},
+			handler.EnqueueRequestForOwner(
+				mgr.GetScheme(),
+				mgr.GetRESTMapper(),
+				&paiv1beta1.StorageSet{},
+				handler.OnlyControllerOwner(),
+			),
 			builder.WithPredicates(r.UpdateByJobPodStatucChanges()),
 		).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.StorageSet](r, mgr,
+			NewBetterReconciler(r, mgr,
 				WithFinalizer(StorageSetFinalizer),
 				// forground delete, so that we can remove pvc before storage set
 				WithInjectFinalizers(metav1.FinalizerDeleteDependents),
@@ -64,9 +68,8 @@ func (r *StorageSetReconciler) SetupController(_ context.Context, mgr ctrl.Manag
 }
 
 func UpdateStorageSetOnTenantUpdate(cli client.Client) handler.EventHandler {
-	ctx := context.Background()
 	return handler.Funcs{
-		UpdateFunc: func(e event.UpdateEvent, q workqueue.RateLimitingInterface) {
+		UpdateFunc: func(ctx context.Context, e event.UpdateEvent, q workqueue.TypedRateLimitingInterface[reconcile.Request]) {
 			tenant, ok := e.ObjectNew.(*paiv1beta1.Tenant)
 			if !ok {
 				return
