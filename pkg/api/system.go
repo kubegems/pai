@@ -17,8 +17,10 @@ import (
 )
 
 const (
-	PluginsNamespace    = "kubegems-installer"
-	PluginSchedulerName = "xpai-scheduler"
+	PluginsNamespace = "kubegems-installer"
+
+	PluginSchedulerName   = "xpai-scheduler"
+	PluginDeschedulerName = "xpai-descheduler"
 )
 
 var _ conf.SchedulerConfiguration
@@ -334,6 +336,14 @@ func (s *API) SetSchedulerConfig(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func MergePatchFromMap(kvs map[string]any) client.Patch {
+	data, err := json.Marshal(kvs)
+	if err != nil {
+		panic(err)
+	}
+	return client.RawPatch(types.MergePatchType, data)
+}
+
 type SchedulerActionParams struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -375,20 +385,50 @@ func (s *API) GetSchedulerParams(ctx context.Context) (SchedulerParameters, erro
 	return params, nil
 }
 
-func MergePatchFromMap(kvs map[string]any) client.Patch {
-	data, err := json.Marshal(kvs)
-	if err != nil {
-		panic(err)
-	}
-	return client.RawPatch(types.MergePatchType, data)
+type DeschedulerConfig map[string]any
+
+func (s *API) GetDeschedulerConfig(w http.ResponseWriter, r *http.Request) {
+	s.OnRegion(w, r, func(ctx context.Context, region string) (any, error) {
+		cli, err := s.service.ClientOf(region)
+		if err != nil {
+			return nil, err
+		}
+		schedulerplugin := pluginsv1beta1.Plugin{}
+		if err := cli.Get(ctx, client.ObjectKey{Name: PluginDeschedulerName, Namespace: PluginsNamespace}, &schedulerplugin); err != nil {
+			return nil, err
+		}
+		return schedulerplugin.Spec.Values.Object, nil
+	})
+}
+
+func (s *API) SetDeschedulerConfig(w http.ResponseWriter, r *http.Request) {
+	s.OnRegion(w, r, func(ctx context.Context, region string) (any, error) {
+		config := DeschedulerConfig{}
+		if err := api.Body(r, &config); err != nil {
+			return nil, err
+		}
+		cli, err := s.service.ClientOf(region)
+		if err != nil {
+			return nil, err
+		}
+		schedulerplugin := pluginsv1beta1.Plugin{}
+		schedulerplugin.Name = PluginDeschedulerName
+		schedulerplugin.Namespace = PluginsNamespace
+
+		patch := MergePatchFromMap(map[string]any{"values": config})
+		if err := cli.Patch(ctx, &schedulerplugin, patch); err != nil {
+			return nil, err
+		}
+		return config, nil
+	})
 }
 
 func (s *API) SystemGroup() api.Group {
 	return api.
 		NewGroup("/regions/{region}").
+		Tag("Schedulers").
 		SubGroup(
-			api.NewGroup("/deschedulers/default").
-				Tag("Schedulers").
+			api.NewGroup("/schedulers/default").
 				Route(
 					api.GET("/parameters").
 						To(s.GetSchedulerParameters).
@@ -407,24 +447,18 @@ func (s *API) SystemGroup() api.Group {
 							api.BodyParam("config", SchedulerConfig{}),
 						),
 				),
-			api.NewGroup("/schedulers/default").
-				Tag("Schedulers").
+			api.NewGroup("/schedulers/descheduler").
 				Route(
-					api.GET("/parameters").
-						To(s.GetSchedulerParameters).
-						Response(SchedulerParameters{}).
-						Operation("get scheduler parameters"),
-
 					api.GET("/config").
-						To(s.GetSchedulerConfig).
-						Response(SchedulerConfig{}).
+						To(s.GetDeschedulerConfig).
+						Response(DeschedulerConfig{}).
 						Operation("get scheduler config"),
 
 					api.PUT("/config").
 						Operation("set scheduler config").
-						To(s.SetSchedulerConfig).
+						To(s.SetDeschedulerConfig).
 						Param(
-							api.BodyParam("config", SchedulerConfig{}),
+							api.BodyParam("config", DeschedulerConfig{}),
 						),
 				),
 		)
