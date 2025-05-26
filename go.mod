@@ -42,7 +42,7 @@ require (
 	sigs.k8s.io/yaml v1.4.0
 	volcano.sh/apis v1.11.2
 	volcano.sh/volcano v1.11.2
-	xiaoshiai.cn/common v0.0.0-20250523050057-1b4b2da4b6d3
+	xiaoshiai.cn/common v0.0.0-20250526061248-5a908dfc763a
 )
 
 require (

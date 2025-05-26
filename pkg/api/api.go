@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
+	"github.com/go-openapi/spec"
 	"golang.org/x/sync/errgroup"
 	"kubegems.io/pai/pkg/bootstrap"
 	"kubegems.io/pai/pkg/service"
@@ -112,7 +113,7 @@ func Run(ctx context.Context, options *Options) error {
 		Plugin(
 			api.VersionPlugin{Version: version.Get()},
 			api.HealthCheckPlugin{},
-			api.NewAPIDocPlugin("/docs", nil),
+			api.NewAPIDocPlugin("/docs", completeOpenapi),
 		).
 		Filter(
 			api.LoggingFilter(logger),
@@ -138,6 +139,23 @@ func Run(ctx context.Context, options *Options) error {
 		return libpprof.Run(ctx)
 	})
 	return eg.Wait()
+}
+
+func completeOpenapi(swagger *spec.Swagger) {
+	swagger.SecurityDefinitions = map[string]*spec.SecurityScheme{
+		"token": {
+			SecuritySchemeProps: spec.SecuritySchemeProps{
+				Type: "apiKey",
+				Description: "Use the token from kubegems to access the API. " +
+					"Please login to kubegems and get the token from your profile page.",
+				Name: "Authorization",
+				In:   "header",
+			},
+		},
+	}
+	swagger.Security = append(swagger.Security, map[string][]string{
+		"token": {},
+	})
 }
 
 type API struct {

@@ -662,5 +662,5 @@ volcano.sh/apis v1.11.2 h1:Vz8NzP0af8vyxRccrEUt6/FikD5eeEOnCZRolVzZvK8=
 volcano.sh/apis v1.11.2/go.mod h1:FOdmG++9+8lgENJ9XXDh+O3Jcb9YVRnlMSpgIh3NSVI=
 volcano.sh/volcano v1.11.2 h1:ZEBV7GnVG1TIxyIQjej3t29oV1PPhwPRrx0b/7Cxypo=
 volcano.sh/volcano v1.11.2/go.mod h1:ESFF+JTHmjSP0GbQLCNIPcHhI6I/cvEagbFc+DcFlsI=
-xiaoshiai.cn/common v0.0.0-20250523050057-1b4b2da4b6d3 h1:ySQSzLvJi8eHyM6ROJC2NX4fMiyLNKD0UL+fY8QRRd4=
-xiaoshiai.cn/common v0.0.0-20250523050057-1b4b2da4b6d3/go.mod h1:s3xykTtxWTJX9nZuSVyoMLPI70bg/Un/b4lkJdHSfOU=
+xiaoshiai.cn/common v0.0.0-20250526061248-5a908dfc763a h1:jRTmwgxnXqUiHh6j1yHcvnUWuJweG4O6jiDXjINQ0kk=
+xiaoshiai.cn/common v0.0.0-20250526061248-5a908dfc763a/go.mod h1:s3xykTtxWTJX9nZuSVyoMLPI70bg/Un/b4lkJdHSfOU=

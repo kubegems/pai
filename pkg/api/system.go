@@ -17,61 +17,294 @@ import (
 )
 
 const (
-	PluginsNamespace  = "kubegems-installer"
-	PluginVolcanoName = "volcano"
+	PluginsNamespace    = "kubegems-installer"
+	PluginSchedulerName = "xpai-scheduler"
 )
 
+var _ conf.SchedulerConfiguration
+
+// SchedulerConfig is frontend friendly version of [conf.SchedulerConfiguration].
 type SchedulerConfig struct {
-	// Actions defines the actions list of scheduler in order
-	Actions []string `json:"actions"`
-	// Tiers defines plugins in different tiers
-	Tiers []conf.Tier `json:"tiers"`
-	// Configurations is configuration for actions
-	Configurations       []conf.Configuration `yaml:"configurations"`
-	MetricsConfiguration map[string]string    `yaml:"metrics"`
+	Actions              []string               `json:"actions"`
+	Tiers                []SchedulerConfigTier  `json:"tiers"`
+	Configurations       []VolcanoConfiguration `json:"configurations,omitempty"`
+	MetricsConfiguration map[string]string      `json:"metrics,omitempty"`
 }
 
-func SchedulerConfigFromSchedulerConfiguration(config conf.SchedulerConfiguration) SchedulerConfig {
+func (s SchedulerConfig) ToSchedulerConfSchedulerConfiguration() VolcanoSchedulerConfiguration {
+	tiers := make([]VolcanoTier, len(s.Tiers))
+	for i, tier := range s.Tiers {
+		plugins := make([]VolcanoPluginOption, len(tier.Plugins))
+		for j, plugin := range tier.Plugins {
+			plugins[j] = plugin.ToVolcanoPluginOption()
+		}
+		tiers[i] = VolcanoTier{Plugins: plugins}
+	}
+	return VolcanoSchedulerConfiguration{
+		Actions:              strings.Join(s.Actions, ","),
+		Tiers:                tiers,
+		Configurations:       s.Configurations,
+		MetricsConfiguration: s.MetricsConfiguration,
+	}
+}
+
+type SchedulerConfigTier struct {
+	Plugins []SchedulerConfigPlugin `json:"plugins"`
+}
+
+type SchedulerConfigPlugin struct {
+	Name      string         `json:"name"`
+	Arguments map[string]any `json:"arguments,omitempty"`
+}
+
+func (s SchedulerConfigPlugin) ToVolcanoPluginOption() VolcanoPluginOption {
+	toBoolPtr := func(v any) *bool {
+		if b, ok := v.(bool); ok {
+			return &b
+		}
+		return nil
+	}
+	ret := VolcanoPluginOption{
+		Name:      s.Name,
+		Arguments: make(map[string]any, len(s.Arguments)),
+	}
+	for k, v := range s.Arguments {
+		switch k {
+		case "enableJobOrder":
+			ret.EnabledJobOrder = toBoolPtr(v)
+		case "enablePreemptable":
+			ret.EnabledPreemptable = toBoolPtr(v)
+		case "enableHierarchy":
+			ret.EnabledHierarchy = toBoolPtr(v)
+		case "enableJobReady":
+			ret.EnabledJobReady = toBoolPtr(v)
+		case "enableJobPipelined":
+			ret.EnabledJobPipelined = toBoolPtr(v)
+		case "enableTaskOrder":
+			ret.EnabledTaskOrder = toBoolPtr(v)
+		case "enableReclaimable":
+			ret.EnabledReclaimable = toBoolPtr(v)
+		case "enablePreemptive":
+			ret.EnablePreemptive = toBoolPtr(v)
+		case "enableQueueOrder":
+			ret.EnabledQueueOrder = toBoolPtr(v)
+		case "enableClusterOrder":
+			ret.EnabledClusterOrder = toBoolPtr(v)
+		case "enablePredicate":
+			ret.EnabledPredicate = toBoolPtr(v)
+		case "enableBestNode":
+			ret.EnabledBestNode = toBoolPtr(v)
+		case "enableNodeOrder":
+			ret.EnabledNodeOrder = toBoolPtr(v)
+		case "enableTargetJob":
+			ret.EnabledTargetJob = toBoolPtr(v)
+		case "enableReservedNodes":
+			ret.EnabledReservedNodes = toBoolPtr(v)
+		case "enableJobEnqueued":
+			ret.EnabledJobEnqueued = toBoolPtr(v)
+		case "enabledVictim":
+			ret.EnabledVictim = toBoolPtr(v)
+		case "enableJobStarving":
+			ret.EnabledJobStarving = toBoolPtr(v)
+		case "enabledOverused":
+			ret.EnabledOverused = toBoolPtr(v)
+		case "enabledAllocatable":
+			ret.EnabledAllocatable = toBoolPtr(v)
+		default:
+			// other arguments are passed as-is
+			ret.Arguments[k] = v
+		}
+	}
+	return ret
+}
+
+// SchedulerConfConfiguration is [conf.SchedulerConfiguration] for scheduler
+type VolcanoSchedulerConfiguration struct {
+	Actions              string                 `json:"actions"`
+	Tiers                []VolcanoTier          `json:"tiers"`
+	Configurations       []VolcanoConfiguration `json:"configurations,omitempty"`
+	MetricsConfiguration map[string]string      `json:"metrics,omitempty"`
+}
+
+// VolcanoConfiguration is [conf.Configuration]
+type VolcanoConfiguration struct {
+	Name      string         `json:"name"`
+	Arguments map[string]any `json:"arguments"`
+}
+
+// VolcanoTier is [conf.Tier]
+type VolcanoTier struct {
+	Plugins []VolcanoPluginOption `json:"plugins"`
+}
+
+// PluginOption is [conf.PluginOption]
+type VolcanoPluginOption struct {
+	Name                 string         `json:"name"`
+	EnabledJobOrder      *bool          `json:"enableJobOrder,omitempty"`
+	EnabledPreemptable   *bool          `json:"enablePreemptable,omitempty"`
+	EnabledHierarchy     *bool          `json:"enableHierarchy,omitempty"`
+	EnabledJobReady      *bool          `json:"enableJobReady,omitempty"`
+	EnabledJobPipelined  *bool          `json:"enableJobPipelined,omitempty"`
+	EnabledTaskOrder     *bool          `json:"enableTaskOrder,omitempty"`
+	EnabledReclaimable   *bool          `json:"enableReclaimable,omitempty"`
+	EnablePreemptive     *bool          `json:"enablePreemptive,omitempty"`
+	EnabledQueueOrder    *bool          `json:"enableQueueOrder,omitempty"`
+	EnabledClusterOrder  *bool          `json:"enableClusterOrder,omitempty"`
+	EnabledPredicate     *bool          `json:"enablePredicate,omitempty"`
+	EnabledBestNode      *bool          `json:"enableBestNode,omitempty"`
+	EnabledNodeOrder     *bool          `json:"enableNodeOrder,omitempty"`
+	EnabledTargetJob     *bool          `json:"enableTargetJob,omitempty"`
+	EnabledReservedNodes *bool          `json:"enableReservedNodes,omitempty"`
+	EnabledJobEnqueued   *bool          `json:"enableJobEnqueued,omitempty"`
+	EnabledVictim        *bool          `json:"enabledVictim,omitempty"`
+	EnabledJobStarving   *bool          `json:"enableJobStarving,omitempty"`
+	EnabledOverused      *bool          `json:"enabledOverused,omitempty"`
+	EnabledAllocatable   *bool          `json:"enabledAllocatable,omitempty"`
+	Arguments            map[string]any `json:"arguments,omitempty"`
+}
+
+func SchedulerConfigPluginFrom(plugin VolcanoPluginOption) SchedulerConfigPlugin {
+	setMapValue := func(m map[string]any, key string, value *bool) {
+		if value != nil {
+			m[key] = *value
+		}
+	}
+	ret := SchedulerConfigPlugin{
+		Name:      plugin.Name,
+		Arguments: make(map[string]any, len(plugin.Arguments)),
+	}
+	setMapValue(ret.Arguments, "enableJobOrder", plugin.EnabledJobOrder)
+	setMapValue(ret.Arguments, "enablePreemptable", plugin.EnabledPreemptable)
+	setMapValue(ret.Arguments, "enableHierarchy", plugin.EnabledHierarchy)
+	setMapValue(ret.Arguments, "enableJobReady", plugin.EnabledJobReady)
+	setMapValue(ret.Arguments, "enableJobPipelined", plugin.EnabledJobPipelined)
+	setMapValue(ret.Arguments, "enableTaskOrder", plugin.EnabledTaskOrder)
+	setMapValue(ret.Arguments, "enableReclaimable", plugin.EnabledReclaimable)
+	setMapValue(ret.Arguments, "enablePreemptive", plugin.EnablePreemptive)
+	setMapValue(ret.Arguments, "enableQueueOrder", plugin.EnabledQueueOrder)
+	setMapValue(ret.Arguments, "enableClusterOrder", plugin.EnabledClusterOrder)
+	setMapValue(ret.Arguments, "enablePredicate", plugin.EnabledPredicate)
+	setMapValue(ret.Arguments, "enableBestNode", plugin.EnabledBestNode)
+	setMapValue(ret.Arguments, "enableNodeOrder", plugin.EnabledNodeOrder)
+	setMapValue(ret.Arguments, "enableTargetJob", plugin.EnabledTargetJob)
+	setMapValue(ret.Arguments, "enableReservedNodes", plugin.EnabledReservedNodes)
+	setMapValue(ret.Arguments, "enableJobEnqueued", plugin.EnabledJobEnqueued)
+	setMapValue(ret.Arguments, "enabledVictim", plugin.EnabledVictim)
+	setMapValue(ret.Arguments, "enableJobStarving", plugin.EnabledJobStarving)
+	setMapValue(ret.Arguments, "enabledOverused", plugin.EnabledOverused)
+	setMapValue(ret.Arguments, "enabledAllocatable", plugin.EnabledAllocatable)
+	for k, v := range plugin.Arguments {
+		ret.Arguments[k] = v
+	}
+	return ret
+}
+
+func SchedulerConfigFromSchedulerConfiguration(config VolcanoSchedulerConfiguration) SchedulerConfig {
+	tiers := make([]SchedulerConfigTier, len(config.Tiers))
+	for i, tier := range config.Tiers {
+		plugins := make([]SchedulerConfigPlugin, len(tier.Plugins))
+		for j, plugin := range tier.Plugins {
+			plugins[j] = SchedulerConfigPluginFrom(plugin)
+		}
+		tiers[i] = SchedulerConfigTier{Plugins: plugins}
+	}
 	return SchedulerConfig{
 		Actions:              strings.Split(config.Actions, ","),
-		Tiers:                config.Tiers,
+		Tiers:                tiers,
 		Configurations:       config.Configurations,
 		MetricsConfiguration: config.MetricsConfiguration,
 	}
 }
 
-func (c SchedulerConfig) ToSchedulerConfiguration() conf.SchedulerConfiguration {
-	return conf.SchedulerConfiguration{
+func (c SchedulerConfig) ToVolcanoSchedulerConfiguration() VolcanoSchedulerConfiguration {
+	tiers := make([]VolcanoTier, len(c.Tiers))
+	for i, tier := range c.Tiers {
+		plugins := make([]VolcanoPluginOption, len(tier.Plugins))
+		for j, plugin := range tier.Plugins {
+			plugins[j] = plugin.ToVolcanoPluginOption()
+		}
+		tiers[i] = VolcanoTier{Plugins: plugins}
+	}
+	return VolcanoSchedulerConfiguration{
 		Actions:              strings.Join(c.Actions, ","),
-		Tiers:                c.Tiers,
+		Tiers:                tiers,
 		Configurations:       c.Configurations,
 		MetricsConfiguration: c.MetricsConfiguration,
 	}
 }
 
+var DefaultSchedulerConfig = SchedulerConfig{
+	Actions: []string{
+		"enqueue",
+		"allocate",
+		"reclaim",
+		"preempt",
+		"backfill",
+	},
+	Tiers: []SchedulerConfigTier{
+		{
+			Plugins: []SchedulerConfigPlugin{
+				{Name: "priority"},
+				{Name: "gang", Arguments: map[string]any{"enablePreemptable": true}},
+				{Name: "conformance"},
+			},
+		},
+		{
+			Plugins: []SchedulerConfigPlugin{
+				{
+					Name: "overcommit",
+					Arguments: map[string]any{
+						"overcommit-factor": 2.0,
+					},
+				},
+				{Name: "drf", Arguments: map[string]any{"enablePreemptable": true}},
+				{Name: "predicates"},
+				{Name: "deviceshare"},
+				{Name: "proportion"},
+				{Name: "nodeorder"},
+				{
+					Name: "binpack",
+					Arguments: map[string]any{
+						"binpack.cpu":                              5,
+						"binpack.weight":                           10,
+						"binpack.resources.nvidia.com/gpu":         10,
+						"binpack.resources.volcano.sh/vgpu-number": 10,
+					},
+				},
+				{
+					Name: "numa-aware",
+					Arguments: map[string]any{
+						"weight": 10,
+					},
+				},
+			},
+		},
+	},
+}
+
+type PartialSchedulerPluginValues struct {
+	SchedulerConfig VolcanoSchedulerConfiguration `json:"schedulerConfig"`
+}
+
 func (s *API) GetSchedulerConfig(w http.ResponseWriter, r *http.Request) {
 	s.OnRegion(w, r, func(ctx context.Context, region string) (any, error) {
-		config := SchedulerConfig{}
-		if err := api.Body(r, &config); err != nil {
-			return nil, err
-		}
 		cli, err := s.service.ClientOf(region)
 		if err != nil {
 			return nil, err
 		}
-		volcanoplugin := pluginsv1beta1.Plugin{}
-		if err := cli.Get(ctx, client.ObjectKey{Name: PluginVolcanoName, Namespace: PluginsNamespace}, &volcanoplugin); err != nil {
+		schedulerplugin := pluginsv1beta1.Plugin{}
+		if err := cli.Get(ctx, client.ObjectKey{Name: PluginSchedulerName, Namespace: PluginsNamespace}, &schedulerplugin); err != nil {
 			return nil, err
 		}
-		type FullPluginValues struct {
-			Config conf.SchedulerConfiguration `json:"config"`
-		}
-		typevalues := &FullPluginValues{}
-		if json.Unmarshal(volcanoplugin.Spec.Values.Raw, &typevalues) != nil {
+		typevalues := &PartialSchedulerPluginValues{}
+		if json.Unmarshal(schedulerplugin.Spec.Values.Raw, &typevalues) != nil {
 			return nil, err
 		}
-		existsConfig := SchedulerConfigFromSchedulerConfiguration(typevalues.Config)
-		return existsConfig, nil
+		// no custom actions defined, use default config
+		if typevalues.SchedulerConfig.Actions == "" {
+			return DefaultSchedulerConfig, nil
+		}
+		return SchedulerConfigFromSchedulerConfiguration(typevalues.SchedulerConfig), nil
 	})
 }
 
@@ -85,90 +318,61 @@ func (s *API) SetSchedulerConfig(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		volcanoplugin := pluginsv1beta1.Plugin{}
-		volcanoplugin.Name = PluginVolcanoName
-		volcanoplugin.Namespace = PluginsNamespace
+		schedulerplugin := pluginsv1beta1.Plugin{}
+		schedulerplugin.Name = PluginSchedulerName
+		schedulerplugin.Namespace = PluginsNamespace
 
 		patch := MergePatchFromMap(map[string]any{
-			"values": map[string]any{
-				"config": config.ToSchedulerConfiguration(),
+			"values": PartialSchedulerPluginValues{
+				SchedulerConfig: config.ToVolcanoSchedulerConfiguration(),
 			},
 		})
-		if err := cli.Patch(ctx, &volcanoplugin, patch); err != nil {
+		if err := cli.Patch(ctx, &schedulerplugin, patch); err != nil {
 			return nil, err
 		}
 		return config, nil
 	})
 }
 
-type PresetSchedulerConfig struct {
-	Name            string `json:"name"`
-	Description     string `json:"description"`
-	SchedulerConfig `json:",inline"`
-}
-
-func (s *API) ListSchedulerPresetConfigs(w http.ResponseWriter, r *http.Request) {
-	s.OnRegion(w, r, func(ctx context.Context, region string) (any, error) {
-		presets := []PresetSchedulerConfig{
-			{
-				Name:        "Default",
-				Description: "Default scheduler config",
-				SchedulerConfig: SchedulerConfig{
-					Actions: []string{"enqueue", "allocate", "backfill"},
-					Tiers: []conf.Tier{
-						{
-							Plugins: []conf.PluginOption{
-								{Name: "priority"},
-								{Name: "gang", EnabledPreemptable: new(bool)},
-								{Name: "conformance"},
-							},
-						},
-						{
-							Plugins: []conf.PluginOption{
-								{Name: "overcommit"},
-								{Name: "drf", EnabledPreemptable: new(bool)},
-								{Name: "predicates"},
-								{Name: "proportion"},
-								{Name: "nodeorder"},
-								{Name: "binpack"},
-							},
-						},
-					},
-				},
-			},
-		}
-		return presets, nil
-	})
-}
-
-type SchedulerParameters struct {
-	Actions []SchedulerAction `json:"actions"`
-	Plugins []SchedulerPlugin `json:"plugins"`
-}
-
-type SchedulerAction struct {
+type SchedulerActionParams struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 }
 
-type SchedulerPlugin struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	Schema      openapi.Schema `json:"schema"`
+type SchedulerPluginParams struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Schema      *openapi.Schema `json:"schema"`
 }
 
 func (s *API) GetSchedulerParameters(w http.ResponseWriter, r *http.Request) {
 	s.OnRegion(w, r, func(ctx context.Context, region string) (any, error) {
-		data, err := bootstrap.GetVolcanoParametersFile()
-		if err != nil {
-			return nil, err
-		}
-		params := SchedulerParameters{}
-		if err := yaml.Unmarshal(data, &params); err != nil {
-			return nil, err
-		}
-		return params, nil
+		return s.GetSchedulerParams(ctx)
 	})
+}
+
+type SchedulerParameters struct {
+	Actions []SchedulerActionParams `json:"actions"`
+	Plugins []SchedulerPluginParams `json:"plugins"`
+	Presets []PresetSchedulerConfig `json:"presets"`
+}
+
+type PresetSchedulerConfig struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Config      SchedulerConfig `json:"config"`
+}
+
+func (s *API) GetSchedulerParams(ctx context.Context) (SchedulerParameters, error) {
+	params := SchedulerParameters{}
+	data, err := bootstrap.GetVolcanoParametersFile()
+	if err != nil {
+		return params, err
+	}
+	if err := yaml.Unmarshal(data, &params); err != nil {
+		return params, err
+	}
+	return params, nil
 }
 
 func MergePatchFromMap(kvs map[string]any) client.Patch {
@@ -183,9 +387,14 @@ func (s *API) SystemGroup() api.Group {
 	return api.
 		NewGroup("/regions/{region}").
 		SubGroup(
-			api.NewGroup("/schedulers/default").
+			api.NewGroup("/deschedulers/default").
 				Tag("Schedulers").
 				Route(
+					api.GET("/parameters").
+						To(s.GetSchedulerParameters).
+						Response(SchedulerParameters{}).
+						Operation("get scheduler parameters"),
+
 					api.GET("/config").
 						To(s.GetSchedulerConfig).
 						Response(SchedulerConfig{}).
@@ -197,16 +406,26 @@ func (s *API) SystemGroup() api.Group {
 						Param(
 							api.BodyParam("config", SchedulerConfig{}),
 						),
-
+				),
+			api.NewGroup("/schedulers/default").
+				Tag("Schedulers").
+				Route(
 					api.GET("/parameters").
 						To(s.GetSchedulerParameters).
 						Response(SchedulerParameters{}).
 						Operation("get scheduler parameters"),
 
-					api.GET("/preset-configs").
-						To(s.ListSchedulerPresetConfigs).
-						Response([]PresetSchedulerConfig{}).
-						Operation("list scheduler presets"),
+					api.GET("/config").
+						To(s.GetSchedulerConfig).
+						Response(SchedulerConfig{}).
+						Operation("get scheduler config"),
+
+					api.PUT("/config").
+						Operation("set scheduler config").
+						To(s.SetSchedulerConfig).
+						Param(
+							api.BodyParam("config", SchedulerConfig{}),
+						),
 				),
 		)
 }
