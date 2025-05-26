@@ -4,14 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	pluginsv1beta1 "kubegems.io/pai/pkg/apis/plugins/v1beta1"
 	"kubegems.io/pai/pkg/bootstrap"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/yaml"
+	hypernodev1alpha1 "volcano.sh/apis/pkg/apis/topology/v1alpha1"
 	"volcano.sh/volcano/pkg/scheduler/conf"
+	"xiaoshiai.cn/common/errors"
 	"xiaoshiai.cn/common/openapi"
 	"xiaoshiai.cn/common/rest/api"
 )
@@ -423,12 +427,144 @@ func (s *API) SetDeschedulerConfig(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *API) GetNodeTopology(w http.ResponseWriter, r *http.Request) {
+	s.OnRegion(w, r, func(ctx context.Context, region string) (any, error) {
+		cli, err := s.service.ClientOf(region)
+		if err != nil {
+			return nil, err
+		}
+		nodelist := hypernodev1alpha1.HyperNodeList{}
+		if err := cli.List(ctx, &nodelist); err != nil {
+			return nil, err
+		}
+		return HyperNodeListToNodeTopology(nodelist.Items), nil
+	})
+}
+
+func (s *API) SetNodeTopology(w http.ResponseWriter, r *http.Request) {
+	s.OnRegion(w, r, func(ctx context.Context, region string) (any, error) {
+		nodes := []NodeTopology{}
+		if err := api.Body(r, &nodes); err != nil {
+			return nil, err
+		}
+		cli, err := s.service.ClientOf(region)
+		if err != nil {
+			return nil, err
+		}
+		return nil, ApplyNodeTopology(ctx, cli, nodes)
+	})
+}
+
+func ApplyNodeTopology(ctx context.Context, cli client.Client, topology []NodeTopology) error {
+	// Get existing nodes
+	existingNodes := hypernodev1alpha1.HyperNodeList{}
+	if err := cli.List(ctx, &existingNodes); err != nil {
+		return err
+	}
+	diff := DiffGraph(existingNodes.Items, NodeTopologyToHyperNodeList(topology))
+	var errs []error
+	for _, node := range diff.Created {
+		if err := cli.Create(ctx, &node); err != nil {
+			errs = append(errs, err)
+			continue // continue to apply other changes even if one fails
+		}
+	}
+	for _, update := range diff.Updated {
+		patch := client.MergeFrom(&update.Old)
+		if err := cli.Patch(ctx, &update.New, patch); err != nil {
+			errs = append(errs, err)
+			continue // continue to apply other changes even if one fails
+		}
+	}
+	for _, node := range diff.Deleted {
+		if err := cli.Delete(ctx, &node); err != nil {
+			errs = append(errs, err)
+			continue // continue to apply other changes even if one fails
+		}
+	}
+	return errors.NewAggregate(errs)
+}
+
+type NodeTopology struct {
+	Name   string   `json:"name"`
+	Parent string   `json:"parent,omitempty"`
+	Nodes  []string `json:"nodes,omitempty"`
+}
+
+func HyperNodeListToNodeTopology(nodes []hypernodev1alpha1.HyperNode) []NodeTopology {
+	topology := make([]NodeTopology, 0, len(nodes))
+	for _, node := range nodes {
+		topology = append(topology, NodeTopology{
+			Name: node.Name,
+		})
+	}
+	return topology
+}
+
+func NodeTopologyToHyperNodeList(topology []NodeTopology) []hypernodev1alpha1.HyperNode {
+	nodes := make([]hypernodev1alpha1.HyperNode, 0, len(topology))
+	for _, node := range topology {
+		if node.Name == "" {
+			continue // skip empty nodes
+		}
+		hnode := hypernodev1alpha1.HyperNode{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: node.Name,
+			},
+			Spec: hypernodev1alpha1.HyperNodeSpec{},
+		}
+		nodes = append(nodes, hnode)
+	}
+	return nodes
+}
+
+type GraphDiff struct {
+	Created []hypernodev1alpha1.HyperNode `json:"created,omitempty"`
+	Updated []GraphDiffUpdate             `json:"updated,omitempty"`
+	Deleted []hypernodev1alpha1.HyperNode `json:"deleted,omitempty"`
+}
+
+type GraphDiffUpdate struct {
+	Old hypernodev1alpha1.HyperNode `json:"old"`
+	New hypernodev1alpha1.HyperNode `json:"new"`
+}
+
+func DiffGraph(old, new []hypernodev1alpha1.HyperNode) GraphDiff {
+	diff := GraphDiff{
+		Created: []hypernodev1alpha1.HyperNode{},
+		Updated: []GraphDiffUpdate{},
+		Deleted: []hypernodev1alpha1.HyperNode{},
+	}
+	oldMap := make(map[string]hypernodev1alpha1.HyperNode)
+	for _, node := range old {
+		oldMap[node.GetName()] = node
+	}
+	newMap := make(map[string]hypernodev1alpha1.HyperNode)
+	for _, node := range new {
+		newMap[node.GetName()] = node
+	}
+	for _, node := range new {
+		if oldNode, exists := oldMap[node.GetName()]; exists {
+			if reflect.DeepEqual(oldNode.Spec, node.Spec) {
+				diff.Updated = append(diff.Updated, GraphDiffUpdate{Old: oldNode, New: node})
+			}
+			delete(oldMap, node.GetName())
+		} else {
+			diff.Created = append(diff.Created, node)
+		}
+	}
+	for _, node := range oldMap {
+		diff.Deleted = append(diff.Deleted, node)
+	}
+	return diff
+}
+
 func (s *API) SystemGroup() api.Group {
 	return api.
 		NewGroup("/regions/{region}").
-		Tag("Schedulers").
 		SubGroup(
 			api.NewGroup("/schedulers/default").
+				Tag("Schedulers").
 				Route(
 					api.GET("/parameters").
 						To(s.GetSchedulerParameters).
@@ -448,6 +584,7 @@ func (s *API) SystemGroup() api.Group {
 						),
 				),
 			api.NewGroup("/schedulers/descheduler").
+				Tag("Schedulers").
 				Route(
 					api.GET("/config").
 						To(s.GetDeschedulerConfig).
@@ -459,6 +596,21 @@ func (s *API) SystemGroup() api.Group {
 						To(s.SetDeschedulerConfig).
 						Param(
 							api.BodyParam("config", DeschedulerConfig{}),
+						),
+				),
+			api.NewGroup("/nodes").
+				Tag("Node").
+				Route(
+					api.GET("/topology").
+						To(s.GetNodeTopology).
+						Response([]NodeTopology{}).
+						Operation("get node topology"),
+
+					api.PUT("/topology").
+						Operation("set node topology").
+						To(s.SetNodeTopology).
+						Param(
+							api.BodyParam("nodes", []NodeTopology{}),
 						),
 				),
 		)

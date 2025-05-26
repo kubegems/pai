@@ -38,6 +38,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 	batchv1alpha1 "volcano.sh/apis/pkg/apis/batch/v1alpha1"
 	schedulingv1beta1 "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
+	hypernodev1alpha1 "volcano.sh/apis/pkg/apis/topology/v1alpha1"
 	liblog "xiaoshiai.cn/common/log"
 )
 
@@ -51,6 +52,7 @@ func GetScheme() *runtime.Scheme {
 	utilruntime.Must(paiv1beta1.AddToScheme(scheme))
 	utilruntime.Must(batchv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(schedulingv1beta1.AddToScheme(scheme))
+	utilruntime.Must(hypernodev1alpha1.AddToScheme(scheme))
 	return scheme
 }
 
