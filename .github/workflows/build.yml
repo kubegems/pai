@@ -19,6 +19,7 @@ on:
   push:
     branches:
       - main
+      - develop
       - "release-*"
     # Publish semver tags as releases.
     tags: ["v*.*.*"]
