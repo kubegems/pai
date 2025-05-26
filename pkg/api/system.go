@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -15,6 +17,7 @@ import (
 	"sigs.k8s.io/yaml"
 	hypernodev1alpha1 "volcano.sh/apis/pkg/apis/topology/v1alpha1"
 	"volcano.sh/volcano/pkg/scheduler/conf"
+	"xiaoshiai.cn/common/collections"
 	"xiaoshiai.cn/common/errors"
 	"xiaoshiai.cn/common/openapi"
 	"xiaoshiai.cn/common/rest/api"
@@ -443,7 +446,7 @@ func (s *API) GetNodeTopology(w http.ResponseWriter, r *http.Request) {
 
 func (s *API) SetNodeTopology(w http.ResponseWriter, r *http.Request) {
 	s.OnRegion(w, r, func(ctx context.Context, region string) (any, error) {
-		nodes := []NodeTopology{}
+		nodes := []collections.Tree[NodeTopology]{}
 		if err := api.Body(r, &nodes); err != nil {
 			return nil, err
 		}
@@ -455,13 +458,13 @@ func (s *API) SetNodeTopology(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func ApplyNodeTopology(ctx context.Context, cli client.Client, topology []NodeTopology) error {
+func ApplyNodeTopology(ctx context.Context, cli client.Client, topology []collections.Tree[NodeTopology]) error {
 	// Get existing nodes
 	existingNodes := hypernodev1alpha1.HyperNodeList{}
 	if err := cli.List(ctx, &existingNodes); err != nil {
 		return err
 	}
-	diff := DiffGraph(existingNodes.Items, NodeTopologyToHyperNodeList(topology))
+	diff := DiffHyperNodes(existingNodes.Items, NodeTopologyToHyperNodeList(topology))
 	var errs []error
 	for _, node := range diff.Created {
 		if err := cli.Create(ctx, &node); err != nil {
@@ -470,8 +473,8 @@ func ApplyNodeTopology(ctx context.Context, cli client.Client, topology []NodeTo
 		}
 	}
 	for _, update := range diff.Updated {
-		patch := client.MergeFrom(&update.Old)
-		if err := cli.Patch(ctx, &update.New, patch); err != nil {
+		patch := MergePatchFromMap(map[string]any{"spec": update.Spec})
+		if err := cli.Patch(ctx, &update, patch); err != nil {
 			errs = append(errs, err)
 			continue // continue to apply other changes even if one fails
 		}
@@ -486,53 +489,108 @@ func ApplyNodeTopology(ctx context.Context, cli client.Client, topology []NodeTo
 }
 
 type NodeTopology struct {
-	Name   string   `json:"name"`
-	Parent string   `json:"parent,omitempty"`
-	Nodes  []string `json:"nodes,omitempty"`
+	Nodes []hypernodev1alpha1.MemberSelector `json:"nodes,omitempty"`
 }
 
-func HyperNodeListToNodeTopology(nodes []hypernodev1alpha1.HyperNode) []NodeTopology {
-	topology := make([]NodeTopology, 0, len(nodes))
-	for _, node := range nodes {
-		topology = append(topology, NodeTopology{
-			Name: node.Name,
-		})
+func HyperNodeListToNodeTopology(items []hypernodev1alpha1.HyperNode) []collections.Tree[NodeTopology] {
+	treesmap := make(map[string]collections.Tree[NodeTopology], len(items))
+	for {
+		if len(items) == 0 {
+			break
+		}
+		items = buildChildren(items[0], treesmap, items[1:])
 	}
-	return topology
+	return slices.Collect(maps.Values(treesmap))
 }
 
-func NodeTopologyToHyperNodeList(topology []NodeTopology) []hypernodev1alpha1.HyperNode {
-	nodes := make([]hypernodev1alpha1.HyperNode, 0, len(topology))
-	for _, node := range topology {
-		if node.Name == "" {
-			continue // skip empty nodes
+func buildChildren(root hypernodev1alpha1.HyperNode, treemap map[string]collections.Tree[NodeTopology], items []hypernodev1alpha1.HyperNode) []hypernodev1alpha1.HyperNode {
+	tree := collections.Tree[NodeTopology]{
+		Name:  root.GetName(),
+		Value: NodeTopology{},
+	}
+	for _, member := range root.Spec.Members {
+		switch member.Type {
+		case hypernodev1alpha1.MemberTypeNode:
+			tree.Value.Nodes = append(tree.Value.Nodes, member.Selector)
+		case hypernodev1alpha1.MemberTypeHyperNode:
+			if member.Selector.ExactMatch != nil && member.Selector.ExactMatch.Name != "" {
+				childrenname := member.Selector.ExactMatch.Name
+				// find the child in items
+				children, leftitems, ok := popItem(items, childrenname)
+				if ok {
+					items = buildChildren(children, treemap, leftitems)
+				}
+				if existschild, ok := treemap[childrenname]; ok {
+					// if the child already exists, append it to the children
+					tree.Children = append(tree.Children, existschild)
+					delete(treemap, childrenname)
+				}
+			}
 		}
-		hnode := hypernodev1alpha1.HyperNode{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: node.Name,
-			},
-			Spec: hypernodev1alpha1.HyperNodeSpec{},
+	}
+	treemap[root.GetName()] = tree
+	return items
+}
+
+func popItem(items []hypernodev1alpha1.HyperNode, name string) (hypernodev1alpha1.HyperNode, []hypernodev1alpha1.HyperNode, bool) {
+	for i, item := range items {
+		if item.GetName() == name {
+			return item, slices.Delete(items, i, i+1), true
 		}
-		nodes = append(nodes, hnode)
+	}
+	return hypernodev1alpha1.HyperNode{}, items, false
+}
+
+type NodeTopologyList []NodeTopology
+
+type NodeTree struct {
+	Name     string     `json:"name"`
+	Nodes    []string   `json:"nodes,omitempty"`
+	Children []NodeTree `json:"children,omitempty"`
+}
+
+func NodeTopologyToHyperNodeList(trees []collections.Tree[NodeTopology]) []hypernodev1alpha1.HyperNode {
+	nodes := make([]hypernodev1alpha1.HyperNode, 0, len(trees))
+	for _, tree := range trees {
+		_, hnodes := walkTree(tree)
+		nodes = append(nodes, hnodes...)
 	}
 	return nodes
 }
 
+func walkTree(tree collections.Tree[NodeTopology]) (int, []hypernodev1alpha1.HyperNode) {
+	hnode := hypernodev1alpha1.HyperNode{
+		ObjectMeta: metav1.ObjectMeta{Name: tree.Name},
+		Spec: hypernodev1alpha1.HyperNodeSpec{
+			Tier: 1, // default tier, can be customized
+		},
+	}
+	for _, n := range tree.Value.Nodes {
+		hnode.Spec.Members = append(hnode.Spec.Members, hypernodev1alpha1.MemberSpec{Type: hypernodev1alpha1.MemberTypeNode, Selector: n})
+	}
+	ret := []hypernodev1alpha1.HyperNode{}
+	for _, child := range tree.Children {
+		hnode.Spec.Members = append(hnode.Spec.Members, hypernodev1alpha1.MemberSpec{
+			Type:     hypernodev1alpha1.MemberTypeHyperNode,
+			Selector: hypernodev1alpha1.MemberSelector{ExactMatch: &hypernodev1alpha1.ExactMatch{Name: child.Name}},
+		})
+		childTier, childNodes := walkTree(child)
+		hnode.Spec.Tier = max(hnode.Spec.Tier, childTier+1)
+		ret = append(ret, childNodes...)
+	}
+	return hnode.Spec.Tier, append(ret, hnode)
+}
+
 type GraphDiff struct {
 	Created []hypernodev1alpha1.HyperNode `json:"created,omitempty"`
-	Updated []GraphDiffUpdate             `json:"updated,omitempty"`
+	Updated []hypernodev1alpha1.HyperNode `json:"updated,omitempty"`
 	Deleted []hypernodev1alpha1.HyperNode `json:"deleted,omitempty"`
 }
 
-type GraphDiffUpdate struct {
-	Old hypernodev1alpha1.HyperNode `json:"old"`
-	New hypernodev1alpha1.HyperNode `json:"new"`
-}
-
-func DiffGraph(old, new []hypernodev1alpha1.HyperNode) GraphDiff {
+func DiffHyperNodes(old, new []hypernodev1alpha1.HyperNode) GraphDiff {
 	diff := GraphDiff{
 		Created: []hypernodev1alpha1.HyperNode{},
-		Updated: []GraphDiffUpdate{},
+		Updated: []hypernodev1alpha1.HyperNode{},
 		Deleted: []hypernodev1alpha1.HyperNode{},
 	}
 	oldMap := make(map[string]hypernodev1alpha1.HyperNode)
@@ -545,8 +603,8 @@ func DiffGraph(old, new []hypernodev1alpha1.HyperNode) GraphDiff {
 	}
 	for _, node := range new {
 		if oldNode, exists := oldMap[node.GetName()]; exists {
-			if reflect.DeepEqual(oldNode.Spec, node.Spec) {
-				diff.Updated = append(diff.Updated, GraphDiffUpdate{Old: oldNode, New: node})
+			if !reflect.DeepEqual(oldNode.Spec, node.Spec) {
+				diff.Updated = append(diff.Updated, node)
 			}
 			delete(oldMap, node.GetName())
 		} else {
@@ -589,28 +647,28 @@ func (s *API) SystemGroup() api.Group {
 					api.GET("/config").
 						To(s.GetDeschedulerConfig).
 						Response(DeschedulerConfig{}).
-						Operation("get scheduler config"),
+						Operation("get descheduler config"),
 
 					api.PUT("/config").
-						Operation("set scheduler config").
+						Operation("set descheduler config").
 						To(s.SetDeschedulerConfig).
 						Param(
 							api.BodyParam("config", DeschedulerConfig{}),
 						),
 				),
-			api.NewGroup("/nodes").
-				Tag("Node").
+			api.NewGroup("/node-topology").
+				Tag("NodeTopology").
 				Route(
-					api.GET("/topology").
+					api.GET("").
 						To(s.GetNodeTopology).
-						Response([]NodeTopology{}).
+						Response([]collections.Tree[NodeTopology]{}).
 						Operation("get node topology"),
 
-					api.PUT("/topology").
+					api.PUT("").
 						Operation("set node topology").
 						To(s.SetNodeTopology).
 						Param(
-							api.BodyParam("nodes", []NodeTopology{}),
+							api.BodyParam("topology", []collections.Tree[NodeTopology]{}),
 						),
 				),
 		)

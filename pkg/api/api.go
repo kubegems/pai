@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"reflect"
 	"time"
 
 	"github.com/go-logr/logr"
@@ -73,6 +74,15 @@ func init() {
 		return ResponseWrapper{Data: data}
 	}
 	api.ValidateBody = func(r *http.Request, data any) error {
+		val := reflect.Indirect(reflect.ValueOf(data))
+		if val.Kind() == reflect.Slice {
+			for i := range val.Len() {
+				if err := Validate(r.Context(), val.Index(i).Interface()); err != nil {
+					return fmt.Errorf("validate item %d: %w", i, err)
+				}
+			}
+			return nil
+		}
 		return Validate(r.Context(), data)
 	}
 }

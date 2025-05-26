@@ -23,32 +23,13 @@ import (
 	"net/url"
 	"sync"
 
-	"k8s.io/apimachinery/pkg/runtime"
-	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
-	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
-	pluginsv1beta1 "kubegems.io/pai/pkg/apis/plugins/v1beta1"
+	"kubegems.io/pai/pkg/controller"
 	"kubegems.io/pai/pkg/regions"
 	"kubegems.io/pai/pkg/storage"
 	"kubegems.io/pai/pkg/tools/httpproxy"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	batch "volcano.sh/apis/pkg/apis/batch/v1alpha1"
-	vschd "volcano.sh/apis/pkg/apis/scheduling/v1beta1"
 	"xiaoshiai.cn/common/errors"
 )
-
-var LocalScheme = runtime.NewScheme()
-
-func AddToschema(schema *runtime.Scheme) {
-	_ = clientgoscheme.AddToScheme(schema)
-	_ = pluginsv1beta1.AddToScheme(schema)
-	_ = batch.AddToScheme(schema)
-	_ = vschd.AddToScheme(schema)
-	_ = paiv1beta1.AddToScheme(schema)
-}
-
-func init() {
-	AddToschema(LocalScheme)
-}
 
 type RegionClients interface {
 	ClientOf(region string) (client.Client, error)
@@ -96,7 +77,7 @@ func (k *KubegemsClients) RawClientOf(clusterName string) (client.Client, error)
 	if err != nil {
 		return nil, err
 	}
-	cli := regions.NewTypedClient(&regions.ClientOptions{Addr: u}, LocalScheme)
+	cli := regions.NewTypedClient(&regions.ClientOptions{Addr: u}, controller.GetScheme())
 	return cli, nil
 }
 
