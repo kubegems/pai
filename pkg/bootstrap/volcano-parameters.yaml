@@ -1,11 +1,34 @@
 presets:
-  - name: Default
+  - name: 默认策略
+    description: 适用于大多数场景，包含了常用的调度插件和动作。
     config:
       actions:
         - enqueue
-        - reclaim
         - allocate
         - backfill
+      tiers:
+        - plugins:
+            - name: priority
+            - name: gang
+              enablePreemptable: false
+            - name: conformance
+            - name: sla
+        - plugins:
+            - name: drf
+              enablePreemptable: false
+            - name: predicates
+            - name: proportion
+            - name: nodeorder
+            - name: binpack
+
+  - name: Binpack 优先
+    description: 优先使用Binpack调度算法，充分利用节点资源，适用于资源密集型应用。
+    config:
+      actions:
+        - enqueue
+        - allocate
+        - backfill
+        - reclaim
         - preempt
       tiers:
         - plugins:
@@ -15,8 +38,6 @@ presets:
             - name: conformance
         - plugins:
             - name: overcommit
-              arguments:
-                overcommit-factor: 2.0
             - name: drf
               enablePreemptable: false
             - name: predicates
@@ -25,8 +46,10 @@ presets:
             - name: nodeorder
             - name: binpack
               arguments:
+                binpack.weight: 20
                 binpack.cpu: 5
-                binpack.weight: 10
+                binpack.memory: 1
+                binpack.resources: nvidia.com/gpu, volcano.sh/vgpu-number
                 binpack.resources.nvidia.com/gpu: 10
                 binpack.resources.volcano.sh/vgpu-number: 10
             - name: numa-aware
