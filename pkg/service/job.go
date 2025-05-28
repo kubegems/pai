@@ -126,14 +126,15 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 						}
 						return ""
 					}(),
-					Annotations: pai.MergeMap(r.Annotations, map[string]string{RawSKUName: r.SKU}),
-					Labels:      r.Labels,
-					SHMSize:     r.SHMSize,
-					Env:         r.Env,
-					Affinity:    r.Affinity,
-					Resources:   resources,
-					Ports:       r.Ports,
-					Configs:     r.Configs,
+					Annotations:   pai.MergeMap(r.Annotations, map[string]string{RawSKUName: r.SKU}),
+					Labels:        r.Labels,
+					SHMSize:       r.SHMSize,
+					Env:           r.Env,
+					Affinity:      r.Affinity,
+					Resources:     resources,
+					Ports:         r.Ports,
+					Configs:       r.Configs,
+					RestartPolicy: r.RestartPolicy,
 					Mounts: func() []paiv1beta1.StorageSetMount {
 						mounts := []paiv1beta1.StorageSetMount{}
 						for _, v := range r.VolumeMountSets {
@@ -190,21 +191,22 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 	j.Config.Roles = []JobRole{}
 	for _, r := range paijob.Spec.Roles {
 		role := JobRole{
-			Name:         r.Name,
-			Image:        r.Image,
-			Replicas:     r.Replicas,
-			SKU:          r.StockKeepingUnitName,
-			Command:      r.Command,
-			Args:         r.Args,
-			Env:          r.Env,
-			WorkingDir:   r.WorkingDir,
-			Affinity:     r.Affinity,
-			Labels:       r.Labels,
-			Annotations:  r.Annotations,
-			SHMSize:      r.SHMSize,
-			Ports:        r.Ports,
-			Configs:      r.Configs,
-			NodeSelector: r.NodeSelector,
+			Name:          r.Name,
+			Image:         r.Image,
+			Replicas:      r.Replicas,
+			SKU:           r.StockKeepingUnitName,
+			Command:       r.Command,
+			Args:          r.Args,
+			Env:           r.Env,
+			WorkingDir:    r.WorkingDir,
+			Affinity:      r.Affinity,
+			Labels:        r.Labels,
+			Annotations:   r.Annotations,
+			SHMSize:       r.SHMSize,
+			Ports:         r.Ports,
+			Configs:       r.Configs,
+			NodeSelector:  r.NodeSelector,
+			RestartPolicy: r.RestartPolicy,
 			VolumeMountSets: func() []VolumeMountSet {
 				sets := []VolumeMountSet{}
 				for _, ss := range r.Mounts {
@@ -257,6 +259,7 @@ type JobRole struct {
 	WorkingDir      string                   `json:"workingDir"`
 	Affinity        *v1.Affinity             `json:"affinity"`
 	Lifecycle       *v1.Lifecycle            `json:"lifecycle"`
+	RestartPolicy   v1.RestartPolicy         `json:"restartPolicy"`
 }
 
 type VolumeMountSet struct {
