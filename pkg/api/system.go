@@ -331,8 +331,10 @@ func (s *API) SetSchedulerConfig(w http.ResponseWriter, r *http.Request) {
 		schedulerplugin.Namespace = PluginsNamespace
 
 		patch := MergePatchFromMap(map[string]any{
-			"values": PartialSchedulerPluginValues{
-				SchedulerConfig: config.ToVolcanoSchedulerConfiguration(),
+			"spec": map[string]any{
+				"values": PartialSchedulerPluginValues{
+					SchedulerConfig: config.ToVolcanoSchedulerConfiguration(),
+				},
 			},
 		})
 		if err := cli.Patch(ctx, &schedulerplugin, patch); err != nil {
