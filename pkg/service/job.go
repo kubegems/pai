@@ -90,6 +90,9 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 	}
 	paijob.Labels[pai.LabelTenant] = j.Tenant
 	paijob.Labels[pai.LabelJobKind] = string(j.Config.Kind)
+	if j.Config.Deschedule {
+		paijob.Labels[pai.LabelDescheduler] = "true"
+	}
 	paijob.Spec = paiv1beta1.JobSpec{
 		PriorityName: func() string {
 			if j.Config.Preempt {
@@ -176,6 +179,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 		if kind := paijob.Labels[pai.LabelJobKind]; kind != "" {
 			j.Config.Kind = kind
 		}
+		j.Config.Deschedule = paijob.Labels[pai.LabelDescheduler] == "true"
 	}
 	j.Name = strings.TrimPrefix(paijob.Name, fmt.Sprintf("%s-", j.Tenant))
 	j.DisplayName = strings.TrimPrefix(j.DisplayName, fmt.Sprintf("%s-", j.Tenant))
@@ -235,6 +239,7 @@ type JobConfig struct {
 	Kind        string           `json:"kind"`
 	Preempt     bool             `json:"preempt"`
 	Priority    string           `json:"priority"`
+	Deschedule  bool             `json:"deschedule"` // allow deschedule
 	Queue       string           `json:"queue"`
 	Paused      bool             `json:"paused"`
 	TTL         *metav1.Duration `json:"ttl"`

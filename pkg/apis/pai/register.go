@@ -87,7 +87,7 @@ const (
 	AnnotationIngressClassName       = "kubernetes.io/ingress.class"
 
 	// AnnotationCreateOutPut is create a output storage set for the job
-	AnnotationCreateOutPut           = "pai.kubegems.io/create-output"
+	AnnotationCreateOutPut = "pai.kubegems.io/create-output"
 
 	// LabelDisplayName is used to display the name of the resource
 	// and it can be changed by user
@@ -116,6 +116,8 @@ const (
 
 	LabelJobTemplateName        = "pai.kubegems.io/job-template-name"
 	AnnotationJobTemplateValues = "pai.kubegems.io/job-template-values"
+
+	LabelDescheduler = "pai.kubegems.io/descheudler" // 是否允许调度到其他节点，默认不允许
 )
 
 type DatasetType string
