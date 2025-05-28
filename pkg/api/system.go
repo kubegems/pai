@@ -432,9 +432,13 @@ func (s *API) SetDeschedulerConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 type NodeTopology struct {
-	Trees  []collections.Tree[NodeTopologyValue] `json:"trees"`
-	Nodes  []corev1.Node                         `json:"nodes"`
-	Unused []corev1.Node                         `json:"unused"`
+	Trees []collections.Tree[NodeTopologyValue] `json:"trees"`
+	Nodes []NodeTopologyNode                    `json:"nodes"`
+}
+
+type NodeTopologyNode struct {
+	corev1.Node `json:",inline"`
+	Used        bool `json:"used"` // whether the node is used in the topology
 }
 
 func (s *API) GetNodeTopology(w http.ResponseWriter, r *http.Request) {
@@ -505,9 +509,9 @@ type NodeTopologyValue struct {
 }
 
 func BuildNodeTopology(hypernodes []hypernodev1alpha1.HyperNode, nodes []corev1.Node) NodeTopology {
-	nodesmap := make(map[string]corev1.Node, len(nodes))
+	nodesmap := make(map[string]NodeTopologyNode, len(nodes))
 	for _, node := range nodes {
-		nodesmap[node.Name] = node
+		nodesmap[node.Name] = NodeTopologyNode{Node: node, Used: false}
 	}
 	// filter out not exists nodes
 	for i, hypernode := range hypernodes {
@@ -518,19 +522,19 @@ func BuildNodeTopology(hypernodes []hypernodev1alpha1.HyperNode, nodes []corev1.
 			if member.Selector.ExactMatch == nil || member.Selector.ExactMatch.Name == "" {
 				return false
 			}
-			_, exists := nodesmap[member.Selector.ExactMatch.Name]
+			node, exists := nodesmap[member.Selector.ExactMatch.Name]
 			if !exists {
 				return true // remove this member if the node does not exist
 			}
 			// mark the node as used
-			delete(nodesmap, member.Selector.ExactMatch.Name)
+			node.Used = true
+			nodesmap[member.Selector.ExactMatch.Name] = node
 			return false
 		})
 	}
 	return NodeTopology{
-		Trees:  HyperNodeListToNodeTopology(hypernodes),
-		Nodes:  nodes,
-		Unused: slices.Collect(maps.Values(nodesmap)),
+		Trees: HyperNodeListToNodeTopology(hypernodes),
+		Nodes: slices.Collect(maps.Values(nodesmap)),
 	}
 }
 
