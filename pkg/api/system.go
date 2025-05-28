@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	pluginsv1beta1 "kubegems.io/pai/pkg/apis/plugins/v1beta1"
@@ -202,9 +203,7 @@ func SchedulerConfigPluginFrom(plugin VolcanoPluginOption) SchedulerConfigPlugin
 	setMapValue(ret.Arguments, "enableJobStarving", plugin.EnabledJobStarving)
 	setMapValue(ret.Arguments, "enabledOverused", plugin.EnabledOverused)
 	setMapValue(ret.Arguments, "enabledAllocatable", plugin.EnabledAllocatable)
-	for k, v := range plugin.Arguments {
-		ret.Arguments[k] = v
-	}
+	maps.Copy(ret.Arguments, plugin.Arguments)
 	return ret
 }
 
@@ -430,35 +429,46 @@ func (s *API) SetDeschedulerConfig(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type NodeTopology struct {
+	Trees  []collections.Tree[NodeTopologyValue] `json:"trees"`
+	Nodes  []corev1.Node                         `json:"nodes"`
+	Unused []corev1.Node                         `json:"unused"`
+}
+
 func (s *API) GetNodeTopology(w http.ResponseWriter, r *http.Request) {
 	s.OnRegion(w, r, func(ctx context.Context, region string) (any, error) {
 		cli, err := s.service.ClientOf(region)
 		if err != nil {
 			return nil, err
 		}
-		nodelist := hypernodev1alpha1.HyperNodeList{}
+		hypernodelist := hypernodev1alpha1.HyperNodeList{}
+		if err := cli.List(ctx, &hypernodelist); err != nil {
+			return nil, err
+		}
+		nodelist := corev1.NodeList{}
 		if err := cli.List(ctx, &nodelist); err != nil {
 			return nil, err
 		}
-		return HyperNodeListToNodeTopology(nodelist.Items), nil
+		ret := BuildNodeTopology(hypernodelist.Items, nodelist.Items)
+		return ret, nil
 	})
 }
 
 func (s *API) SetNodeTopology(w http.ResponseWriter, r *http.Request) {
 	s.OnRegion(w, r, func(ctx context.Context, region string) (any, error) {
-		nodes := []collections.Tree[NodeTopology]{}
-		if err := api.Body(r, &nodes); err != nil {
+		topo := NodeTopology{}
+		if err := api.Body(r, &topo); err != nil {
 			return nil, err
 		}
 		cli, err := s.service.ClientOf(region)
 		if err != nil {
 			return nil, err
 		}
-		return nil, ApplyNodeTopology(ctx, cli, nodes)
+		return nil, ApplyNodeTopology(ctx, cli, topo.Trees)
 	})
 }
 
-func ApplyNodeTopology(ctx context.Context, cli client.Client, topology []collections.Tree[NodeTopology]) error {
+func ApplyNodeTopology(ctx context.Context, cli client.Client, topology []collections.Tree[NodeTopologyValue]) error {
 	// Get existing nodes
 	existingNodes := hypernodev1alpha1.HyperNodeList{}
 	if err := cli.List(ctx, &existingNodes); err != nil {
@@ -488,12 +498,42 @@ func ApplyNodeTopology(ctx context.Context, cli client.Client, topology []collec
 	return errors.NewAggregate(errs)
 }
 
-type NodeTopology struct {
+type NodeTopologyValue struct {
 	Nodes []hypernodev1alpha1.MemberSelector `json:"nodes,omitempty"`
 }
 
-func HyperNodeListToNodeTopology(items []hypernodev1alpha1.HyperNode) []collections.Tree[NodeTopology] {
-	treesmap := make(map[string]collections.Tree[NodeTopology], len(items))
+func BuildNodeTopology(hypernodes []hypernodev1alpha1.HyperNode, nodes []corev1.Node) NodeTopology {
+	nodesmap := make(map[string]corev1.Node, len(nodes))
+	for _, node := range nodes {
+		nodesmap[node.Name] = node
+	}
+	// filter out not exists nodes
+	for i, hypernode := range hypernodes {
+		hypernodes[i].Spec.Members = slices.DeleteFunc(hypernode.Spec.Members, func(member hypernodev1alpha1.MemberSpec) bool {
+			if member.Type != hypernodev1alpha1.MemberTypeNode {
+				return false
+			}
+			if member.Selector.ExactMatch == nil || member.Selector.ExactMatch.Name == "" {
+				return false
+			}
+			_, exists := nodesmap[member.Selector.ExactMatch.Name]
+			if !exists {
+				return true // remove this member if the node does not exist
+			}
+			// mark the node as used
+			delete(nodesmap, member.Selector.ExactMatch.Name)
+			return false
+		})
+	}
+	return NodeTopology{
+		Trees:  HyperNodeListToNodeTopology(hypernodes),
+		Nodes:  nodes,
+		Unused: slices.Collect(maps.Values(nodesmap)),
+	}
+}
+
+func HyperNodeListToNodeTopology(items []hypernodev1alpha1.HyperNode) []collections.Tree[NodeTopologyValue] {
+	treesmap := make(map[string]collections.Tree[NodeTopologyValue], len(items))
 	for {
 		if len(items) == 0 {
 			break
@@ -503,10 +543,10 @@ func HyperNodeListToNodeTopology(items []hypernodev1alpha1.HyperNode) []collecti
 	return slices.Collect(maps.Values(treesmap))
 }
 
-func buildChildren(root hypernodev1alpha1.HyperNode, treemap map[string]collections.Tree[NodeTopology], items []hypernodev1alpha1.HyperNode) []hypernodev1alpha1.HyperNode {
-	tree := collections.Tree[NodeTopology]{
+func buildChildren(root hypernodev1alpha1.HyperNode, treemap map[string]collections.Tree[NodeTopologyValue], items []hypernodev1alpha1.HyperNode) []hypernodev1alpha1.HyperNode {
+	tree := collections.Tree[NodeTopologyValue]{
 		Name:  root.GetName(),
-		Value: NodeTopology{},
+		Value: NodeTopologyValue{},
 	}
 	for _, member := range root.Spec.Members {
 		switch member.Type {
@@ -541,7 +581,7 @@ func popItem(items []hypernodev1alpha1.HyperNode, name string) (hypernodev1alpha
 	return hypernodev1alpha1.HyperNode{}, items, false
 }
 
-type NodeTopologyList []NodeTopology
+type NodeTopologyList []NodeTopologyValue
 
 type NodeTree struct {
 	Name     string     `json:"name"`
@@ -549,7 +589,7 @@ type NodeTree struct {
 	Children []NodeTree `json:"children,omitempty"`
 }
 
-func NodeTopologyToHyperNodeList(trees []collections.Tree[NodeTopology]) []hypernodev1alpha1.HyperNode {
+func NodeTopologyToHyperNodeList(trees []collections.Tree[NodeTopologyValue]) []hypernodev1alpha1.HyperNode {
 	nodes := make([]hypernodev1alpha1.HyperNode, 0, len(trees))
 	for _, tree := range trees {
 		_, hnodes := walkTree(tree)
@@ -558,7 +598,7 @@ func NodeTopologyToHyperNodeList(trees []collections.Tree[NodeTopology]) []hyper
 	return nodes
 }
 
-func walkTree(tree collections.Tree[NodeTopology]) (int, []hypernodev1alpha1.HyperNode) {
+func walkTree(tree collections.Tree[NodeTopologyValue]) (int, []hypernodev1alpha1.HyperNode) {
 	hnode := hypernodev1alpha1.HyperNode{
 		ObjectMeta: metav1.ObjectMeta{Name: tree.Name},
 		Spec: hypernodev1alpha1.HyperNodeSpec{
@@ -661,14 +701,14 @@ func (s *API) SystemGroup() api.Group {
 				Route(
 					api.GET("").
 						To(s.GetNodeTopology).
-						Response([]collections.Tree[NodeTopology]{}).
+						Response(NodeTopology{}).
 						Operation("get node topology"),
 
 					api.PUT("").
 						Operation("set node topology").
 						To(s.SetNodeTopology).
 						Param(
-							api.BodyParam("topology", []collections.Tree[NodeTopology]{}),
+							api.BodyParam("topology", NodeTopology{}),
 						),
 				),
 		)
