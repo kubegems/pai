@@ -216,6 +216,11 @@ plugins:
     schema:
       type: object
       properties:
+        enablePredicate:
+          type: boolean
+          description: |
+            是否启用资源使用率调度插件的预选功能。如果设置为false，则在节点负载达到阈值时不会禁用新Pod的调度。如果设置为true或不设置，则会禁用新Pod的调度。
+          default: true
         usage.weight:
           type: integer
           default: 5
@@ -232,15 +237,19 @@ plugins:
           type: object
           additionalProperties: true
           description: |
-            节点资源使用率的阈值配置，支持对不同资源类型设置不同的阈值。
+            节点资源使用率的阈值配置(0-100)，支持对不同资源类型设置不同的阈值。
           properties:
             cpu:
               type: number
-              default: 0.8
+              default: 80
+              minimum: 0
+              maximum: 100
               description: CPU资源使用率的阈值，超过该值的节点将不会被考虑调度。
-            memory:
+            mem:
               type: number
-              default: 0.8
+              default: 80
+              minimum: 0
+              maximum: 100
               description: 内存资源使用率的阈值，超过该值的节点将不会被考虑调度。
 
   - name: pdb
