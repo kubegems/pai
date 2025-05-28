@@ -408,6 +408,7 @@ func (m *CoreService) applyJob(ctx context.Context,
 		job.Config.Queue = tenant // tenant queue
 		job.Config.Priority = controller.LowPriorityClassName
 		applyJobAffinityPreferLabel(job, pai.LabelNodeRoleCompute)
+		applyJobRoleRestartPolicy(job, v1.RestartPolicyAlways)
 		// do not specify working dir if empty
 		// some times user want to use default working dir of image
 		// applyJobWorkingDir(job)
@@ -429,6 +430,7 @@ func (m *CoreService) applyJob(ctx context.Context,
 			job.Config.Priority = controller.PreemptPriorityClassName
 		}
 		applyJobAffinityPreferLabel(job, pai.LabelNodeRoleApp)
+		applyJobRoleRestartPolicy(job, v1.RestartPolicyAlways)
 	default:
 		job.Config.Queue = tenant // tenant queue
 	}
@@ -527,6 +529,14 @@ func applyJobAffinityPreferLabel(job *Job, labelName string) {
 		})
 		val.NodeAffinity.PreferredDuringSchedulingIgnoredDuringExecution = updated
 		job.Config.Roles[i].Affinity = val
+	}
+}
+
+func applyJobRoleRestartPolicy(job *Job, policy v1.RestartPolicy) {
+	for i := range job.Config.Roles {
+		if job.Config.Roles[i].RestartPolicy == "" {
+			job.Config.Roles[i].RestartPolicy = policy
+		}
 	}
 }
 
