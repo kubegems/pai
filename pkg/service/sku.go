@@ -32,6 +32,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
+const MB = 1024 * 1024
+
 const SKUPricePrecision = 10000
 
 // SKU 为平台预设的资源单元
@@ -133,6 +135,7 @@ type SKUResource struct {
 	ResourceRequest  resource.Quantity   `json:"resourceRequest"`  //
 	ResourceName     corev1.ResourceName `json:"resourceName"`     // cpu, memory, gpu
 	Labels           map[string]string   `json:"labels"`           // node selector labels
+	Annotations      map[string]string   `json:"annotations"`      // node annotations
 }
 
 type SKUConfig struct {
@@ -255,6 +258,9 @@ func GetSGPUMemoryResources(node corev1.Node) []SKUResource {
 			Name:             gpu.Type,
 			ResourceQuantity: *resource.NewQuantity(int64(gpu.Memory), resource.DecimalSI),
 			ResourceName:     VolcanoVGPUMemoryResourceName,
+			Annotations: map[string]string{
+				AnnotationVMemorySize: strconv.FormatInt(128*MB, 10),
+			},
 		}
 		if labels := node.Labels; labels != nil {
 			if product, ok := labels[LabelNvdiaGPUProductName]; ok {

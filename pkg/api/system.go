@@ -532,10 +532,11 @@ func BuildNodeTopology(hypernodes []hypernodev1alpha1.HyperNode, nodes []corev1.
 			return false
 		})
 	}
-	return NodeTopology{
-		Trees: HyperNodeListToNodeTopology(hypernodes),
-		Nodes: slices.Collect(maps.Values(nodesmap)),
-	}
+	nodelist := slices.Collect(maps.Values(nodesmap))
+	slices.SortFunc(nodelist, func(a, b NodeTopologyNode) int {
+		return strings.Compare(a.Name, b.Name)
+	})
+	return NodeTopology{Trees: HyperNodeListToNodeTopology(hypernodes), Nodes: nodelist}
 }
 
 func HyperNodeListToNodeTopology(items []hypernodev1alpha1.HyperNode) []collections.Tree[NodeTopologyValue] {
@@ -545,6 +546,9 @@ func HyperNodeListToNodeTopology(items []hypernodev1alpha1.HyperNode) []collecti
 			break
 		}
 		items = buildChildren(items[0], treesmap, items[1:])
+	}
+	if len(treesmap) == 0 {
+		return []collections.Tree[NodeTopologyValue]{}
 	}
 	return slices.Collect(maps.Values(treesmap))
 }

@@ -39,6 +39,10 @@ const (
 )
 
 const (
+	AnnotationVMemorySize = "kubegems.io/vgpu-memory-size" // per vgpu memory size, 1 * volcano.sh/vgpu-memory = AnnotationPerVMemorySize
+)
+
+const (
 	NvdiaGPUResourceName     = corev1.ResourceName("nvidia.com/gpu")
 	HuaweiNPUResourceName910 = corev1.ResourceName("huawei.com/Ascend910")
 	HuaweiNPUResourceName310 = corev1.ResourceName("huawei.com/Ascend310")
