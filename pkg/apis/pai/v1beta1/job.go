@@ -46,6 +46,7 @@ type JobSpec struct {
 	Roles                 []JobRole            `json:"roles,omitempty"`
 	HistoryLimit          int                  `json:"historyLimit,omitempty"`
 	NetworkAttachmentName string               `json:"networkAttachmentName,omitempty"`
+	NetworkRequirement    *NetworkRequirement  `json:"networkRequirement,omitempty"`
 	DistributionSpec      *JobDistributionSpec `json:"distributionSpec,omitempty"`
 }
 
@@ -74,6 +75,21 @@ type JobRole struct {
 	Lifecycle            *corev1.Lifecycle             `json:"lifecycle,omitempty"`
 	HostNetwork          bool                          `json:"hostNetwork,omitempty"`
 	PodSpec              *corev1.PodSpec               `json:"podSpec,omitempty"` // remove validation
+}
+
+type NetworkRequirementPolicy string
+
+const (
+	NetworkRequirementPolicyRequired  NetworkRequirementPolicy = "Required"  // the role must have a network policy defined
+	NetworkRequirementPolicyPreferred NetworkRequirementPolicy = "Preferred" // the role can have a network policy defined
+	NetworkRequirementPolicyNone      NetworkRequirementPolicy = "None"      // the role does not require a network policy
+)
+
+type NetworkRequirement struct {
+	// Policy defines the network policy for the role.
+	Policy NetworkRequirementPolicy `json:"policy,omitempty"`
+	// AllowCrossNetworkLevel indicates the max level of cross network allowed for the role.
+	AllowCrossNetworkLevel int `json:"allowCrossNetworkLevel,omitempty"` // allow cross network level, 0: no, 1: yes
 }
 
 type ConfigFile struct {

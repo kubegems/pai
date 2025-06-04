@@ -39,6 +39,8 @@ import (
 
 const RawSKUName = "pai.kubegems.io/sku-raw-name"
 
+const TopologyKeyNode = "kubernetes.io/hostname"
+
 const MountOutPutPath = "/mnt/output"
 
 type Job struct {
@@ -88,6 +90,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 			resources.Requests[v1.ResourceName(region.RDMANetworkDeviceName)] = resource.MustParse("1")
 		}
 	}
+
 	paijob.Labels[pai.LabelTenant] = j.Tenant
 	paijob.Labels[pai.LabelJobKind] = string(j.Config.Kind)
 	if j.Config.Deschedule {
@@ -99,6 +102,21 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 				return controller.PreemptPriorityClassName
 			}
 			return j.Config.Priority
+		}(),
+		NetworkRequirement: func() *paiv1beta1.NetworkRequirement {
+			switch j.Config.NetworkRequirement {
+			case NetworkRequirementPolicySameZone:
+				paijob.Spec.NetworkRequirement = &paiv1beta1.NetworkRequirement{
+					Policy:                 paiv1beta1.NetworkRequirementPolicyRequired,
+					AllowCrossNetworkLevel: 0, // allow cross one network level
+				}
+			case NetworkRequirementPolicyCrossOne:
+				return &paiv1beta1.NetworkRequirement{
+					Policy:                 paiv1beta1.NetworkRequirementPolicyRequired,
+					AllowCrossNetworkLevel: 1, // allow cross one network level
+				}
+			}
+			return nil // no network requirement
 		}(),
 		QueueName:             j.Config.Queue,
 		NetworkAttachmentName: networkAttachmentName,
@@ -133,7 +151,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 					Labels:        r.Labels,
 					SHMSize:       r.SHMSize,
 					Env:           r.Env,
-					Affinity:      r.Affinity,
+					Affinity:      r.SimpleAffinities.ApplyAffinity(j.Tenant, j.Name, r.Affinity.DeepCopy()),
 					Resources:     resources,
 					Ports:         r.Ports,
 					Configs:       r.Configs,
@@ -193,28 +211,43 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 		}
 		return paijob.Spec.DistributionSpec.Enabled
 	}()
+
+	// network requirement
+	j.Config.NetworkRequirement = NetworkRequirementPolicyNone
+	if paijob.Spec.NetworkRequirement != nil {
+		switch paijob.Spec.NetworkRequirement.AllowCrossNetworkLevel {
+		case 0:
+			j.Config.NetworkRequirement = NetworkRequirementPolicySameZone
+		case 1:
+			j.Config.NetworkRequirement = NetworkRequirementPolicyCrossOne
+		default:
+			j.Config.NetworkRequirement = NetworkRequirementPolicyNone
+		}
+	}
+
 	j.Status = JobStatus(paijob.Status)
 	j.Config.Roles = []JobRole{}
 	for _, r := range paijob.Spec.Roles {
 		role := JobRole{
-			Name:          r.Name,
-			Image:         r.Image,
-			Replicas:      r.Replicas,
-			SKU:           r.StockKeepingUnitName,
-			Command:       r.Command,
-			Args:          r.Args,
-			Env:           r.Env,
-			WorkingDir:    r.WorkingDir,
-			Affinity:      r.Affinity,
-			Labels:        r.Labels,
-			Annotations:   r.Annotations,
-			SHMSize:       r.SHMSize,
-			Ports:         r.Ports,
-			Configs:       r.Configs,
-			NodeSelector:  r.NodeSelector,
-			HostNetwork:   r.HostNetwork,
-			Privileged:    r.Privileged,
-			RestartPolicy: r.RestartPolicy,
+			Name:             r.Name,
+			Image:            r.Image,
+			Replicas:         r.Replicas,
+			SKU:              r.StockKeepingUnitName,
+			Command:          r.Command,
+			Args:             r.Args,
+			Env:              r.Env,
+			WorkingDir:       r.WorkingDir,
+			Affinity:         r.Affinity,
+			Labels:           r.Labels,
+			Annotations:      r.Annotations,
+			SHMSize:          r.SHMSize,
+			Ports:            r.Ports,
+			Configs:          r.Configs,
+			NodeSelector:     r.NodeSelector,
+			HostNetwork:      r.HostNetwork,
+			Privileged:       r.Privileged,
+			SimpleAffinities: SimpleAffinitiesFromAffinity(r.Affinity, j.Tenant, j.Name),
+			RestartPolicy:    r.RestartPolicy,
 			VolumeMountSets: func() []VolumeMountSet {
 				sets := []VolumeMountSet{}
 				for _, ss := range r.Mounts {
@@ -236,15 +269,16 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 }
 
 type JobConfig struct {
-	Kind        string           `json:"kind"`
-	Preempt     bool             `json:"preempt"`
-	Priority    string           `json:"priority"`
-	Deschedule  bool             `json:"deschedule"` // allow deschedule
-	Queue       string           `json:"queue"`
-	Paused      bool             `json:"paused"`
-	TTL         *metav1.Duration `json:"ttl"`
-	RDMAEabaled bool             `json:"rdmaEnabled"`
-	Roles       []JobRole        `json:"roles"`
+	Kind               string                   `json:"kind"`
+	Preempt            bool                     `json:"preempt"`
+	Priority           string                   `json:"priority"`
+	Deschedule         bool                     `json:"deschedule"` // allow deschedule
+	Queue              string                   `json:"queue"`
+	Paused             bool                     `json:"paused"`
+	TTL                *metav1.Duration         `json:"ttl"`
+	RDMAEabaled        bool                     `json:"rdmaEnabled"`
+	Roles              []JobRole                `json:"roles"`
+	NetworkRequirement NetworkRequirementPolicy `json:"networkRequirement"` // 网络要求
 }
 
 type JobStatus paiv1beta1.JobStatus
@@ -271,6 +305,145 @@ type JobRole struct {
 	Affinity        *v1.Affinity             `json:"affinity"`
 	Lifecycle       *v1.Lifecycle            `json:"lifecycle"`
 	RestartPolicy   v1.RestartPolicy         `json:"restartPolicy"`
+
+	SimpleAffinities SimpleAffinities `json:"simpleAffinities,omitempty"` // 简单的亲和性调度策略
+}
+
+const (
+	NetworkRequirementPolicyNone     NetworkRequirementPolicy = "None"     // 无网络要求
+	NetworkRequirementPolicySameZone NetworkRequirementPolicy = "SameZone" // 同一可用区
+	NetworkRequirementPolicyCrossOne NetworkRequirementPolicy = "CrossOne" // 跨一个可用区
+)
+
+type NetworkRequirementPolicy string
+
+const (
+	SimpleAffinityPolicySameNode            SimpleAffinityPolicy = "SameNode"            // 同一节点
+	SimpleAffinityPolicyPreferNode          SimpleAffinityPolicy = "PreferSameNode"      // 优先同一节点
+	SimpleAffinityPolicyDifferentNode       SimpleAffinityPolicy = "DifferentNode"       // 不同节点
+	SimpleAffinityPolicyPreferDifferentNode SimpleAffinityPolicy = "PreferDifferentNode" // 优先不同节点
+)
+
+type SimpleAffinityPolicy string
+
+type SimpleAffinities []SimpleAffinity
+
+func (apps SimpleAffinities) ApplyAffinity(tenant string, selfname string, affinity *v1.Affinity) *v1.Affinity {
+	if len(apps) == 0 {
+		affinity.PodAffinity = nil
+		return affinity
+	}
+	if affinity == nil {
+		affinity = &v1.Affinity{}
+	}
+	for _, app := range apps {
+		if app.Workload == "" {
+			app.Workload = selfname // if workload is empty, it means self
+		}
+		podAffinityTerm := v1.PodAffinityTerm{
+			LabelSelector: &metav1.LabelSelector{
+				MatchLabels: map[string]string{
+					pai.LabelJobName: fmt.Sprintf("%s-%s", tenant, app.Workload),
+				},
+			},
+			TopologyKey: "kubernetes.io/hostname",
+		}
+		switch app.Policy {
+		case SimpleAffinityPolicySameNode:
+			if affinity.PodAffinity == nil {
+				affinity.PodAffinity = &v1.PodAffinity{}
+			}
+			affinity.PodAffinity.RequiredDuringSchedulingIgnoredDuringExecution = append(
+				affinity.PodAffinity.RequiredDuringSchedulingIgnoredDuringExecution,
+				podAffinityTerm)
+		case SimpleAffinityPolicyPreferNode:
+			if affinity.PodAffinity == nil {
+				affinity.PodAffinity = &v1.PodAffinity{}
+			}
+			affinity.PodAffinity.PreferredDuringSchedulingIgnoredDuringExecution = append(
+				affinity.PodAffinity.PreferredDuringSchedulingIgnoredDuringExecution,
+				v1.WeightedPodAffinityTerm{
+					Weight:          100,
+					PodAffinityTerm: podAffinityTerm,
+				})
+		case SimpleAffinityPolicyDifferentNode:
+			if affinity.PodAntiAffinity == nil {
+				affinity.PodAntiAffinity = &v1.PodAntiAffinity{}
+			}
+			affinity.PodAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution = append(
+				affinity.PodAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution,
+				podAffinityTerm)
+		case SimpleAffinityPolicyPreferDifferentNode:
+			if affinity.PodAntiAffinity == nil {
+				affinity.PodAntiAffinity = &v1.PodAntiAffinity{}
+			}
+			affinity.PodAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution = append(
+				affinity.PodAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution,
+				v1.WeightedPodAffinityTerm{
+					Weight:          100,
+					PodAffinityTerm: podAffinityTerm,
+				})
+		}
+	}
+	return affinity
+}
+
+func SimpleAffinitiesFromAffinity(affinity *v1.Affinity, tenant string, selfname string) SimpleAffinities {
+	if affinity == nil {
+		return nil
+	}
+	simpleAffinityFrom := func(podAffinityTerm *v1.PodAffinityTerm, policy SimpleAffinityPolicy, tenant, selfname string) *SimpleAffinity {
+		if podAffinityTerm == nil || podAffinityTerm.LabelSelector == nil || len(podAffinityTerm.LabelSelector.MatchLabels) == 0 {
+			return nil
+		}
+		if podAffinityTerm.TopologyKey != TopologyKeyNode {
+			return nil // only support node affinity
+		}
+		workload := podAffinityTerm.LabelSelector.MatchLabels[pai.LabelJobName]
+		if workload == "" {
+			return nil // only support job affinity
+		}
+		workload = strings.TrimPrefix(workload, fmt.Sprintf("%s-", tenant))
+		if workload == selfname {
+			workload = "" // if self, set to empty
+		}
+		return &SimpleAffinity{Policy: policy, Workload: workload}
+	}
+	var apps SimpleAffinities
+	if affinity.PodAffinity != nil {
+		for _, term := range affinity.PodAffinity.RequiredDuringSchedulingIgnoredDuringExecution {
+			if app := simpleAffinityFrom(&term, SimpleAffinityPolicySameNode, tenant, selfname); app != nil {
+				apps = append(apps, *app)
+			}
+		}
+		for _, term := range affinity.PodAffinity.PreferredDuringSchedulingIgnoredDuringExecution {
+			if app := simpleAffinityFrom(&term.PodAffinityTerm, SimpleAffinityPolicyPreferNode, tenant, selfname); app != nil {
+				apps = append(apps, *app)
+			}
+		}
+	}
+	if affinity.PodAntiAffinity != nil {
+		for _, term := range affinity.PodAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution {
+			if app := simpleAffinityFrom(&term, SimpleAffinityPolicyDifferentNode, tenant, selfname); app != nil {
+				apps = append(apps, *app)
+			}
+		}
+		for _, term := range affinity.PodAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution {
+			if app := simpleAffinityFrom(&term.PodAffinityTerm, SimpleAffinityPolicyPreferDifferentNode, tenant, selfname); app != nil {
+				apps = append(apps, *app)
+			}
+		}
+	}
+	return apps
+}
+
+type SimpleAffinity struct {
+	// Policy is the policy for scheduling pods.
+	Policy SimpleAffinityPolicy `json:"policy"`
+	// Workload is the workload associated with the Policy.
+	// if workload is empty, it means the policy applies to self.
+	// If workload is set, it means the policy applies to the specified workload.
+	Workload string `json:"workload"`
 }
 
 type VolumeMountSet struct {

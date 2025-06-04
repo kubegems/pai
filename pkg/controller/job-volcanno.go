@@ -343,6 +343,12 @@ func (r *VolcanoJobProvider) toVolcannoJob(
 		return fmt.Errorf("invalid queue: %w", err)
 	}
 	vjob.Spec.Queue = queuename
+
+	// network requirement
+	if err := r.applyNetworkRequirement(ctx, vjob, job); err != nil {
+		return fmt.Errorf("invalid network requirement: %w", err)
+	}
+
 	// tasks
 	tasks := make([]batchv1alpha1.TaskSpec, 0, len(job.Spec.Roles))
 	for _, role := range job.Spec.Roles {
@@ -802,6 +808,26 @@ func (r *VolcanoJobProvider) applyTTL(_ context.Context, vjob *batchv1alpha1.Job
 	for i := range vjob.Spec.Tasks {
 		vjob.Spec.Tasks[i].Template.Spec.ActiveDeadlineSeconds = ttl
 	}
+	return nil
+}
+
+func (r *VolcanoJobProvider) applyNetworkRequirement(
+	_ context.Context, vjob *batchv1alpha1.Job, job *paiv1beta1.Job,
+) error {
+	if job.Spec.NetworkRequirement == nil || job.Spec.NetworkRequirement.Policy == paiv1beta1.NetworkRequirementPolicyNone {
+		vjob.Spec.NetworkTopology = nil
+		return nil
+	}
+	if vjob.Spec.NetworkTopology == nil {
+		vjob.Spec.NetworkTopology = &batchv1alpha1.NetworkTopologySpec{Mode: "hard", HighestTierAllowed: ptr.To(1)}
+	}
+	switch job.Spec.NetworkRequirement.Policy {
+	case paiv1beta1.NetworkRequirementPolicyPreferred:
+		vjob.Spec.NetworkTopology.Mode = "soft"
+	case paiv1beta1.NetworkRequirementPolicyRequired:
+		vjob.Spec.NetworkTopology.Mode = "hard"
+	}
+	vjob.Spec.NetworkTopology.HighestTierAllowed = ptr.To((job.Spec.NetworkRequirement.AllowCrossNetworkLevel + 1))
 	return nil
 }
 
