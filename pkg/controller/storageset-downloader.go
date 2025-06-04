@@ -293,7 +293,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 			return err
 		}
 	case paiv1beta1.StorageDownloaderKindModelScope:
-		//从ModelScope中下载模型集或数据集
+		// 从ModelScope中下载模型集或数据集
 		c.ImagePullPolicy = corev1.PullAlways
 		if err := completeModelScopeContainer(&c, r.images.ModelScope, downloader.Config); err != nil {
 			return err
@@ -473,6 +473,13 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 				}},
 			},
 		},
+		// set downloader pod to non root user to avoid permission issues
+		// if downloader run as root user, the users in the mounted pvc could not access the data if it's not root user
+		SecurityContext: &corev1.PodSecurityContext{
+			RunAsUser:  pointer.Int64(1000),
+			RunAsGroup: pointer.Int64(1000),
+			FSGroup:    pointer.Int64(1000),
+		},
 	}
 	if initContainer != nil {
 		pod.Spec.InitContainers = []corev1.Container{*initContainer}
@@ -512,9 +519,9 @@ func completedModulePubContainer(c *corev1.Container, config map[string]string, 
 	if tryKeys(config, "username", "user") == "" {
 		return fmt.Errorf("username not provided")
 	}
-	var force = tryKeys(config, "force_push", "force")
+	force := tryKeys(config, "force_push", "force")
 	c.Args = append(c.Args, force)
-	var commit = tryKeys(config, "commit_info", "commit")
+	commit := tryKeys(config, "commit_info", "commit")
 	if commit == "" {
 		commit = "Initial commit"
 	}
@@ -571,6 +578,7 @@ func completeModelScopeContainer(c *corev1.Container, image string, config map[s
 	c.Args = []string{gitu.String()}
 	return nil
 }
+
 func completeHFContainer(c *corev1.Container, hfimage string, config map[string]string) error {
 	giturl := tryKeysDef("https://huggingface.co", config, "url", "addr")
 	typ := tryKeysDef("model", config, "type", "repo-type")
