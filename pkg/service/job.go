@@ -318,10 +318,8 @@ const (
 type NetworkRequirementPolicy string
 
 const (
-	SimpleAffinityPolicySameNode            SimpleAffinityPolicy = "SameNode"            // 同一节点
-	SimpleAffinityPolicyPreferNode          SimpleAffinityPolicy = "PreferSameNode"      // 优先同一节点
-	SimpleAffinityPolicyDifferentNode       SimpleAffinityPolicy = "DifferentNode"       // 不同节点
-	SimpleAffinityPolicyPreferDifferentNode SimpleAffinityPolicy = "PreferDifferentNode" // 优先不同节点
+	SimpleAffinityPolicySameNode      SimpleAffinityPolicy = "SameNode"      // 同一节点
+	SimpleAffinityPolicyDifferentNode SimpleAffinityPolicy = "DifferentNode" // 不同节点
 )
 
 type SimpleAffinityPolicy string
@@ -352,36 +350,40 @@ func (apps SimpleAffinities) ApplyAffinity(tenant string, selfname string, affin
 		}
 		switch app.Policy {
 		case SimpleAffinityPolicySameNode:
-			if podAffinity == nil {
-				podAffinity = &v1.PodAffinity{}
+			if app.Required {
+				if podAffinity == nil {
+					podAffinity = &v1.PodAffinity{}
+				}
+				podAffinity.RequiredDuringSchedulingIgnoredDuringExecution = append(
+					podAffinity.RequiredDuringSchedulingIgnoredDuringExecution,
+					podAffinityTerm)
+			} else {
+				if podAffinity == nil {
+					podAffinity = &v1.PodAffinity{}
+				}
+				podAffinity.PreferredDuringSchedulingIgnoredDuringExecution = append(
+					podAffinity.PreferredDuringSchedulingIgnoredDuringExecution,
+					v1.WeightedPodAffinityTerm{
+						Weight:          100,
+						PodAffinityTerm: podAffinityTerm,
+					})
 			}
-			podAffinity.RequiredDuringSchedulingIgnoredDuringExecution = append(
-				podAffinity.RequiredDuringSchedulingIgnoredDuringExecution,
-				podAffinityTerm)
-		case SimpleAffinityPolicyPreferNode:
-			if podAffinity == nil {
-				podAffinity = &v1.PodAffinity{}
-			}
-			podAffinity.PreferredDuringSchedulingIgnoredDuringExecution = append(
-				podAffinity.PreferredDuringSchedulingIgnoredDuringExecution,
-				v1.WeightedPodAffinityTerm{
-					Weight:          100,
-					PodAffinityTerm: podAffinityTerm,
-				})
 		case SimpleAffinityPolicyDifferentNode:
-			if podAntiAffinity == nil {
-				podAntiAffinity = &v1.PodAntiAffinity{}
+			if app.Required {
+				if podAntiAffinity == nil {
+					podAntiAffinity = &v1.PodAntiAffinity{}
+				}
+				podAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution = append(
+					podAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution,
+					podAffinityTerm)
+			} else {
+				if podAntiAffinity == nil {
+					podAntiAffinity = &v1.PodAntiAffinity{}
+				}
+				podAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution = append(
+					podAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution,
+					v1.WeightedPodAffinityTerm{Weight: 100, PodAffinityTerm: podAffinityTerm})
 			}
-			podAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution = append(
-				podAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution,
-				podAffinityTerm)
-		case SimpleAffinityPolicyPreferDifferentNode:
-			if podAntiAffinity == nil {
-				podAntiAffinity = &v1.PodAntiAffinity{}
-			}
-			podAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution = append(
-				podAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution,
-				v1.WeightedPodAffinityTerm{Weight: 100, PodAffinityTerm: podAffinityTerm})
 		}
 	}
 	affinity.PodAffinity = podAffinity
@@ -393,7 +395,7 @@ func SimpleAffinitiesFromAffinity(affinity *v1.Affinity, tenant string, selfname
 	if affinity == nil {
 		return nil
 	}
-	simpleAffinityFrom := func(podAffinityTerm *v1.PodAffinityTerm, policy SimpleAffinityPolicy, tenant, selfname string) *SimpleAffinity {
+	simpleAffinityFrom := func(podAffinityTerm *v1.PodAffinityTerm, policy SimpleAffinityPolicy, required bool, tenant, selfname string) *SimpleAffinity {
 		if podAffinityTerm == nil || podAffinityTerm.LabelSelector == nil || len(podAffinityTerm.LabelSelector.MatchLabels) == 0 {
 			return nil
 		}
@@ -408,29 +410,29 @@ func SimpleAffinitiesFromAffinity(affinity *v1.Affinity, tenant string, selfname
 		if workload == selfname {
 			workload = "" // if self, set to empty
 		}
-		return &SimpleAffinity{Policy: policy, Workload: workload}
+		return &SimpleAffinity{Required: required, Policy: policy, Workload: workload}
 	}
 	var apps SimpleAffinities
 	if affinity.PodAffinity != nil {
 		for _, term := range affinity.PodAffinity.RequiredDuringSchedulingIgnoredDuringExecution {
-			if app := simpleAffinityFrom(&term, SimpleAffinityPolicySameNode, tenant, selfname); app != nil {
+			if app := simpleAffinityFrom(&term, SimpleAffinityPolicySameNode, true, tenant, selfname); app != nil {
 				apps = append(apps, *app)
 			}
 		}
 		for _, term := range affinity.PodAffinity.PreferredDuringSchedulingIgnoredDuringExecution {
-			if app := simpleAffinityFrom(&term.PodAffinityTerm, SimpleAffinityPolicyPreferNode, tenant, selfname); app != nil {
+			if app := simpleAffinityFrom(&term.PodAffinityTerm, SimpleAffinityPolicySameNode, false, tenant, selfname); app != nil {
 				apps = append(apps, *app)
 			}
 		}
 	}
 	if affinity.PodAntiAffinity != nil {
 		for _, term := range affinity.PodAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution {
-			if app := simpleAffinityFrom(&term, SimpleAffinityPolicyDifferentNode, tenant, selfname); app != nil {
+			if app := simpleAffinityFrom(&term, SimpleAffinityPolicyDifferentNode, true, tenant, selfname); app != nil {
 				apps = append(apps, *app)
 			}
 		}
 		for _, term := range affinity.PodAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution {
-			if app := simpleAffinityFrom(&term.PodAffinityTerm, SimpleAffinityPolicyPreferDifferentNode, tenant, selfname); app != nil {
+			if app := simpleAffinityFrom(&term.PodAffinityTerm, SimpleAffinityPolicyDifferentNode, false, tenant, selfname); app != nil {
 				apps = append(apps, *app)
 			}
 		}
@@ -441,6 +443,12 @@ func SimpleAffinitiesFromAffinity(affinity *v1.Affinity, tenant string, selfname
 type SimpleAffinity struct {
 	// Policy is the policy for scheduling pods.
 	Policy SimpleAffinityPolicy `json:"policy"`
+
+	// Required means the pod affinity is required.
+	// If true, use RequiredDuringSchedulingIgnoredDuringExecution
+	// If false, use PreferredDuringSchedulingIgnoredDuringExecution
+	Required bool `json:"required,omitempty"`
+
 	// Workload is the workload associated with the Policy.
 	// if workload is empty, it means the policy applies to self.
 	// If workload is set, it means the policy applies to the specified workload.
