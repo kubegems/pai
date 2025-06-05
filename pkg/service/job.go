@@ -336,6 +336,8 @@ func (apps SimpleAffinities) ApplyAffinity(tenant string, selfname string, affin
 	if affinity == nil {
 		affinity = &v1.Affinity{}
 	}
+	var podAffinity *v1.PodAffinity
+	var podAntiAffinity *v1.PodAntiAffinity
 	for _, app := range apps {
 		if app.Workload == "" {
 			app.Workload = selfname // if workload is empty, it means self
@@ -346,45 +348,44 @@ func (apps SimpleAffinities) ApplyAffinity(tenant string, selfname string, affin
 					pai.LabelJobName: fmt.Sprintf("%s-%s", tenant, app.Workload),
 				},
 			},
-			TopologyKey: "kubernetes.io/hostname",
+			TopologyKey: TopologyKeyNode,
 		}
 		switch app.Policy {
 		case SimpleAffinityPolicySameNode:
-			if affinity.PodAffinity == nil {
-				affinity.PodAffinity = &v1.PodAffinity{}
+			if podAffinity == nil {
+				podAffinity = &v1.PodAffinity{}
 			}
-			affinity.PodAffinity.RequiredDuringSchedulingIgnoredDuringExecution = append(
-				affinity.PodAffinity.RequiredDuringSchedulingIgnoredDuringExecution,
+			podAffinity.RequiredDuringSchedulingIgnoredDuringExecution = append(
+				podAffinity.RequiredDuringSchedulingIgnoredDuringExecution,
 				podAffinityTerm)
 		case SimpleAffinityPolicyPreferNode:
-			if affinity.PodAffinity == nil {
-				affinity.PodAffinity = &v1.PodAffinity{}
+			if podAffinity == nil {
+				podAffinity = &v1.PodAffinity{}
 			}
-			affinity.PodAffinity.PreferredDuringSchedulingIgnoredDuringExecution = append(
-				affinity.PodAffinity.PreferredDuringSchedulingIgnoredDuringExecution,
+			podAffinity.PreferredDuringSchedulingIgnoredDuringExecution = append(
+				podAffinity.PreferredDuringSchedulingIgnoredDuringExecution,
 				v1.WeightedPodAffinityTerm{
 					Weight:          100,
 					PodAffinityTerm: podAffinityTerm,
 				})
 		case SimpleAffinityPolicyDifferentNode:
-			if affinity.PodAntiAffinity == nil {
-				affinity.PodAntiAffinity = &v1.PodAntiAffinity{}
+			if podAntiAffinity == nil {
+				podAntiAffinity = &v1.PodAntiAffinity{}
 			}
-			affinity.PodAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution = append(
-				affinity.PodAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution,
+			podAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution = append(
+				podAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution,
 				podAffinityTerm)
 		case SimpleAffinityPolicyPreferDifferentNode:
-			if affinity.PodAntiAffinity == nil {
-				affinity.PodAntiAffinity = &v1.PodAntiAffinity{}
+			if podAntiAffinity == nil {
+				podAntiAffinity = &v1.PodAntiAffinity{}
 			}
-			affinity.PodAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution = append(
-				affinity.PodAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution,
-				v1.WeightedPodAffinityTerm{
-					Weight:          100,
-					PodAffinityTerm: podAffinityTerm,
-				})
+			podAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution = append(
+				podAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution,
+				v1.WeightedPodAffinityTerm{Weight: 100, PodAffinityTerm: podAffinityTerm})
 		}
 	}
+	affinity.PodAffinity = podAffinity
+	affinity.PodAntiAffinity = podAntiAffinity
 	return affinity
 }
 
