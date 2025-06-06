@@ -9,27 +9,25 @@ import (
 	"text/template"
 
 	"github.com/Masterminds/sprig/v3"
-	"github.com/go-openapi/spec"
-	"github.com/go-openapi/strfmt"
-	"github.com/go-openapi/validate"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/yaml"
+	"xiaoshiai.cn/common/openapi"
 )
 
 type JobTemplate struct {
 	Base   `json:",inline"`
-	Kind   string `json:"kind,omitempty"`
-	Config Config `json:"config,omitempty"`
+	Kind   string `json:"kind"`
+	Config Config `json:"config"`
 }
 
 type Config struct {
-	Image              string      `json:"image,omitempty"`
-	Schema             spec.Schema `json:"schema,omitempty"`
-	Template           string      `json:"template,omitempty"`
-	EvaluationTemplate string      `json:"evaluationTemplate"`
+	Image              string         `json:"image"`
+	Schema             openapi.Schema `json:"schema"`
+	Template           string         `json:"template"`
+	EvaluationTemplate string         `json:"evaluationTemplate"`
 }
 
 func (m *CoreService) UpdateJobTemplate(ctx context.Context, obj *JobTemplate) error {
@@ -260,8 +258,8 @@ func (m *CoreService) DeleteTemplateJobEvaluation(ctx context.Context, region st
 	})
 }
 
-func ValidateSchema(ctx context.Context, schema *spec.Schema, values any) error {
-	return validate.AgainstSchema(schema, values, strfmt.Default)
+func ValidateSchema(ctx context.Context, schema *openapi.Schema, values any) error {
+	return openapi.ValidateSchema(schema, values)
 }
 
 func RunGoTemplate(_ context.Context, tmpl string, data interface{}) (string, error) {

@@ -8,8 +8,6 @@ require (
 	github.com/dustin/go-humanize v1.0.1
 	github.com/go-logr/logr v1.4.2
 	github.com/go-openapi/spec v0.21.0
-	github.com/go-openapi/strfmt v0.23.0
-	github.com/go-openapi/validate v0.24.0
 	github.com/go-playground/locales v0.14.1
 	github.com/go-playground/pkg/v5 v5.30.0
 	github.com/go-playground/universal-translator v0.18.1
@@ -42,7 +40,7 @@ require (
 	sigs.k8s.io/yaml v1.4.0
 	volcano.sh/apis v1.11.0-network-topology-preview.3
 	volcano.sh/volcano v1.11.0-network-topology-preview.3
-	xiaoshiai.cn/common v0.0.0-20250526131858-dfbedaca8bdf
+	xiaoshiai.cn/common v0.0.0-20250606032850-130305f87f74
 )
 
 require (
@@ -101,7 +99,9 @@ require (
 	github.com/go-openapi/jsonpointer v0.21.0 // indirect
 	github.com/go-openapi/jsonreference v0.21.0 // indirect
 	github.com/go-openapi/loads v0.22.0 // indirect
+	github.com/go-openapi/strfmt v0.23.0 // indirect
 	github.com/go-openapi/swag v0.23.1 // indirect
+	github.com/go-openapi/validate v0.24.0 // indirect
 	github.com/go-playground/assert/v2 v2.2.0 // indirect
 	github.com/go-playground/form/v4 v4.2.1 // indirect
 	github.com/goccy/go-json v0.10.3 // indirect

@@ -110,6 +110,63 @@ items:
   public: true
   source: huggingface
 - config:
+    capacity: 10Gi
+  description: 网易有道开发的英汉双语和跨语言嵌入（BCEmbedding），包括嵌入模型和重排模型。嵌入模型擅长生成语义向量，在语义搜索和问答中扮演关键角色，而重排模型在优化搜索结果和排序任务方面表现出色。
+  displayName: bce-embedding-base_v1
+  downloaders:
+  - config:
+      name: maidalun1020/bce-embedding-base_v1
+      type: modelset
+    kind: HuggingFace
+    name: huggingface
+  isSystem: true
+  kind: modelset
+  labels:
+    pai.kubegems.io/modelset-catalog: retrieve-model
+    pai.kubegems.io/task-embedding: "true"
+  name: bce-embedding-base_v1
+  public: true
+  source: huggingface
+- config:
+    capacity: 10Gi
+  description: 网易有道开发的英汉双语和跨语言嵌入（BCEmbedding），包括嵌入模型和重排模型。嵌入模型擅长生成语义向量，在语义搜索和问答中扮演关键角色，而重排模型在优化搜索结果和排序任务方面表现出色。
+  displayName: bce-reranker-base_v1
+  downloaders:
+  - config:
+      name: maidalun1020/bce-reranker-base_v1
+      type: modelset
+    kind: HuggingFace
+    name: huggingface
+  isSystem: true
+  kind: modelset
+  labels:
+    pai.kubegems.io/modelset-catalog: retrieve-model
+    pai.kubegems.io/tag-rerank: "true"
+    pai.kubegems.io/task-rerank: "true"
+  name: bce-reranker-base_v1
+  public: true
+  source: huggingface
+- config:
+    capacity: 10Gi
+  description: In this project, we introduce BGE-M3, which is distinguished for its
+    versatility in Multi-Functionality, Multi-Linguality, and Multi-Granularity.
+  displayName: bge-large-en-v1.5
+  downloaders:
+  - config:
+      name: BAAI/bge-large-en-v1.5
+      type: modelset
+    kind: ModelScope
+    name: modelscope
+  isSystem: true
+  kind: modelset
+  labels:
+    pai.kubegems.io/modelset-catalog: retrieve-model
+    pai.kubegems.io/tag-embedding: "true"
+    pai.kubegems.io/task-embedding: "true"
+  name: bge-large-en-v1.5
+  public: true
+  source: modelscope
+- config:
     capacity: 5Gi
   description: In this project, we introduce BGE-M3, which is distinguished for its
     versatility in Multi-Functionality, Multi-Linguality, and Multi-Granularity.
@@ -731,6 +788,26 @@ items:
   name: iquiz
   public: true
   source: modelscope
+- config:
+    capacity: 10Gi
+  description: jina-embeddings-v2-base-en 是一个支持 8192 序列长度的英语单语嵌入模型。它基于 BERT 架构（JinaBERT），支持
+    ALiBi 的对称双向变体，以允许更长的序列长度。
+  displayName: jina-embeddings-v2-base-en
+  downloaders:
+  - config:
+      name: jinaai/jina-embeddings-v2-base-en
+      type: modelset
+    kind: HuggingFace
+    name: huggingface
+  isSystem: true
+  kind: modelset
+  labels:
+    pai.kubegems.io/modelset-catalog: retrieve-model
+    pai.kubegems.io/tag-embedding: "true"
+    pai.kubegems.io/task-embedding: "true"
+  name: jina-embeddings-v2-base-en
+  public: true
+  source: huggingface
 - annotations:
     pai.kubegems.io/default-mount-path: /datas/conda
   description: Jittor 是一个基于即时编译和元算子的高性能深度学习框架，整个框架在即时编译的同时，还集成了强大的Op编译器和调优器，为您的模型生成定制化的高性能代码。Jittor还包含了丰富的高性能模型库，涵盖范围包括：图像识别，检测，分割，生成，可微渲染，几何学习，强化学习等等。
