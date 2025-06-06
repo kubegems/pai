@@ -22,6 +22,8 @@ import (
 	"strconv"
 	"strings"
 
+	stdmaps "maps"
+
 	"golang.org/x/exp/maps"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -78,6 +80,7 @@ func (s *SKU) From(paisku *paiv1beta1.StockKeepingUnit) {
 		s.Resources = append(s.Resources, SKUResource{
 			ResourceName:     resource.Name,
 			Labels:           resource.Labels,
+			Annotations:      resource.Annotations,
 			ResourceQuantity: resource.Limit,
 			ResourceRequest:  resource.Request,
 			Name: func() string {
@@ -103,13 +106,11 @@ func (r SKUResources) PaiSKUResource() []paiv1beta1.StockKeepingUnitResource {
 	skus := make([]paiv1beta1.StockKeepingUnitResource, 0, len(r))
 	for _, resource := range r {
 		skus = append(skus, paiv1beta1.StockKeepingUnitResource{
-			Name:    resource.ResourceName,
-			Request: resource.ResourceRequest,
-			Limit:   resource.ResourceQuantity,
-			Labels:  resource.Labels,
-			Annotations: map[string]string{
-				pai.AnnotationProductName: resource.Name,
-			},
+			Name:        resource.ResourceName,
+			Request:     resource.ResourceRequest,
+			Limit:       resource.ResourceQuantity,
+			Labels:      resource.Labels,
+			Annotations: MergeMap(resource.Annotations, map[string]string{pai.AnnotationProductName: resource.Name}),
 		})
 	}
 	// if contains vgpu memory but without vgpu number, add vgpu number = 1
@@ -121,6 +122,17 @@ func (r SKUResources) PaiSKUResource() []paiv1beta1.StockKeepingUnitResource {
 		})
 	}
 	return skus
+}
+
+func MergeMap(dest, src map[string]string) map[string]string {
+	if len(src) == 0 {
+		return dest
+	}
+	if dest == nil {
+		dest = make(map[string]string)
+	}
+	stdmaps.Copy(dest, src)
+	return dest
 }
 
 func skusContains(resources []paiv1beta1.StockKeepingUnitResource, resourceName corev1.ResourceName) bool {
