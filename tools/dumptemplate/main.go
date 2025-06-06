@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"syscall"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"kubegems.io/pai/pkg/bootstrap"
 	"kubegems.io/pai/pkg/storage"
 	"sigs.k8s.io/yaml"
+	"xiaoshiai.cn/common/collections"
 	"xiaoshiai.cn/common/config"
 )
 
@@ -82,6 +84,12 @@ func Dump(ctx context.Context, options *Options) error {
 		job.UpdatedAt = time.Time{}
 		job.DeletedAt = nil
 		delete(job.Annotations, "apply-configuration")
+		if len(job.Annotations) == 0 {
+			job.Annotations = nil
+		}
+		if len(job.Labels) == 0 {
+			job.Labels = nil
+		}
 	}
 
 	dump := bootstrap.DumpResult[api.JobTemplate]{TableName: "jobtemplates", Items: jobtemplates}
@@ -142,12 +150,11 @@ func writedump[T any](output string, data bootstrap.DumpResult[T]) error {
 		return err
 	}
 
-	mapdata := map[string]any{}
+	mapdata := collections.Any{}
 	if err := yaml.Unmarshal(yamldata, &mapdata); err != nil {
 		return err
 	}
-
-	removeEmptyOrNull(mapdata)
+	RemoveEmptyOrNull2(&mapdata)
 	yamldata, err = yaml.Marshal(mapdata)
 	if err != nil {
 		return err
@@ -158,20 +165,53 @@ func writedump[T any](output string, data bootstrap.DumpResult[T]) error {
 	return nil
 }
 
+func RemoveEmptyOrNull2(val *collections.Any) {
+	if val.Value != nil {
+		switch v := val.Value.(type) {
+		case string:
+			if v == "" || v == "0001-01-01T00:00:00Z" || v == "null" {
+				val.Value = nil
+			} else {
+				// multi line must not endwith ' \n', if then it will not show as a block
+				v = spacereturnRegexp.ReplaceAllString(v, "\n")
+				// remove suffix space
+				v = suffixspaceRegexp.ReplaceAllString(v, "")
+				val.Value = v
+			}
+		}
+		return
+	}
+	for i := range val.List {
+		RemoveEmptyOrNull2(&val.List[i])
+	}
+	for i := range val.Dict {
+		RemoveEmptyOrNull2(&val.Dict[i].Value)
+	}
+	val.Dict = slices.DeleteFunc(val.Dict, func(item collections.OrderedMapEntry[string, collections.Any]) bool {
+		if key := item.Key; key == "annotations" || key == "labels" {
+			// remove empty annotations and labels
+			if len(item.Value.Dict) == 0 {
+				item.Value.Dict = nil
+			}
+		}
+		return item.Value.List == nil && item.Value.Dict == nil && item.Value.Value == nil
+	})
+}
+
 // nolint: cyclop
-func removeEmptyOrNull(m map[string]any) {
+func RemoveEmptyOrNull(m map[string]any) {
 	for k, v := range m {
 		switch v := v.(type) {
 		case map[string]any:
-			removeEmptyOrNull(v)
-			if len(v) == 0 {
-				delete(m, k)
-			}
+			RemoveEmptyOrNull(v)
+			// if len(v) == 0 {
+			// 	delete(m, k)
+			// }
 		case []any:
 			for i := range v {
 				switch v := v[i].(type) {
 				case map[string]any:
-					removeEmptyOrNull(v)
+					RemoveEmptyOrNull(v)
 				}
 			}
 			if len(v) == 0 {

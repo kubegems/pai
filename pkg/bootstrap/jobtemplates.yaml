@@ -4188,11 +4188,13 @@ items:
               value:
                 type: string
             type: object
+          title: 访问配置
           type: array
         shmSize:
           type: string
         sku:
           type: string
+          x-sku-enum: {}
         volumeMountSets:
           items:
             properties:
@@ -4205,6 +4207,7 @@ items:
               targetPath:
                 type: string
             type: object
+            x-storageset-enum: {}
           type: array
         workingDir:
           type: string

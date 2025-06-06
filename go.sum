@@ -664,3 +664,9 @@ volcano.sh/volcano v1.11.0-network-topology-preview.3 h1:EDZhFko/OrA9EwrzXdD8Via
 volcano.sh/volcano v1.11.0-network-topology-preview.3/go.mod h1:Q3rakLcwbwfRXdJgk9mTbWR1Ddt9L1HfXaxZWOnszgE=
 xiaoshiai.cn/common v0.0.0-20250606032850-130305f87f74 h1:3orgn0aGkycdIFenFrjQRj05iwI8G4NEpwKZyJ7QAXc=
 xiaoshiai.cn/common v0.0.0-20250606032850-130305f87f74/go.mod h1:e0n1sJO3kKWp9MlUq+Zq0AS6/Coc9e0XtlrRqoeqH8Q=
+xiaoshiai.cn/common v0.0.0-20250606053720-baa985f415f2 h1:JYCzZ0WI+ZOWdRR26qzRxFz/sqHjf05XdHj4ikd0Ecs=
+xiaoshiai.cn/common v0.0.0-20250606053720-baa985f415f2/go.mod h1:e0n1sJO3kKWp9MlUq+Zq0AS6/Coc9e0XtlrRqoeqH8Q=
+xiaoshiai.cn/common v0.0.0-20250606054204-49a5954ce33f h1:u5EjN6q9pDsc/+Ec4qtvc0y/0L/Smcnn/4mwzk5MupU=
+xiaoshiai.cn/common v0.0.0-20250606054204-49a5954ce33f/go.mod h1:e0n1sJO3kKWp9MlUq+Zq0AS6/Coc9e0XtlrRqoeqH8Q=
+xiaoshiai.cn/common v0.0.0-20250606072626-5ab6c341ce30 h1:lt630PJXlF9XNVr4nQ5Zuz9btyVVRK4rwq3AglnGp5g=
+xiaoshiai.cn/common v0.0.0-20250606072626-5ab6c341ce30/go.mod h1:e0n1sJO3kKWp9MlUq+Zq0AS6/Coc9e0XtlrRqoeqH8Q=
