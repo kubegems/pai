@@ -30,33 +30,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-const (
-	LabelHuaweiNPUProductName = "feature.node.kubernetes.io/ascend-accelerator"
-	LabelNvdiaGPUProductName  = "nvidia.com/gpu.product"
-	LabelCPUModelName         = pai.LabelFeatureCPUModelName
-
-	LabelHexaflakeGPUProductName = "hexaflake.com/aigpu.product"
-)
-
-const (
-	AnnotationVMemorySize = "kubegems.io/vgpu-memory-size" // per vgpu memory size, 1 * volcano.sh/vgpu-memory = AnnotationPerVMemorySize
-)
-
-const (
-	NvdiaGPUResourceName     = corev1.ResourceName("nvidia.com/gpu")
-	HuaweiNPUResourceName910 = corev1.ResourceName("huawei.com/Ascend910")
-	HuaweiNPUResourceName310 = corev1.ResourceName("huawei.com/Ascend310")
-
-	HexaflakeGPUResourceName    = corev1.ResourceName("hexaflake/gpu")
-	HexaflakeDevMemResourceName = corev1.ResourceName("hexaflake.host/dev_mem")
-)
-
-const (
-	VolcanoVGPUNumberResourceName = corev1.ResourceName("volcano.sh/vgpu-number")
-	VolcanoVGPUMemoryResourceName = corev1.ResourceName("volcano.sh/vgpu-memory")
-)
-const AnnotationVolcanoVGPURegister = "volcano.sh/node-vgpu-register"
-
 type Region struct {
 	Base
 	ClusterName               string `json:"clusterName"`               // Region cluster name
@@ -97,7 +70,7 @@ type (
 )
 
 func GetCPUStatus(node paiv1beta1.Node) *ResourceStatus {
-	instance := GetDeviceInstance(node, LabelCPUModelName, "", corev1.ResourceCPU)
+	instance := GetDeviceInstance(node, pai.LabelCPUModelName, "", corev1.ResourceCPU)
 	if instance == nil {
 		return nil
 	}
@@ -227,22 +200,22 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 				if cpu := GetCPUStatus(node); cpu != nil {
 					resources[cpu.Name.String()] = *cpu
 				}
-				if gpu := GetDeviceInstance(node, LabelNvdiaGPUProductName, "", NvdiaGPUResourceName); gpu != nil {
+				if gpu := GetDeviceInstance(node, pai.LabelNvdiaGPUProductName, "", pai.NvdiaGPUResourceName); gpu != nil {
 					resources[gpu.Name.String()] = *gpu
 				}
-				if hexaflake := GetDeviceInstance(node, LabelHexaflakeGPUProductName, "", HexaflakeGPUResourceName); hexaflake != nil {
+				if hexaflake := GetDeviceInstance(node, pai.LabelHexaflakeGPUProductName, "", pai.HexaflakeGPUResourceName); hexaflake != nil {
 					resources[hexaflake.Name.String()] = *hexaflake
 				}
-				if npu910 := GetDeviceInstance(node, LabelHuaweiNPUProductName, "", HuaweiNPUResourceName910); npu910 != nil {
+				if npu910 := GetDeviceInstance(node, pai.LabelHuaweiNPUProductName, "", pai.HuaweiNPUResourceName910); npu910 != nil {
 					resources[npu910.Name.String()] = *npu910
 				}
-				if npu310 := GetDeviceInstance(node, LabelHuaweiNPUProductName, "", HuaweiNPUResourceName910); npu310 != nil {
+				if npu310 := GetDeviceInstance(node, pai.LabelHuaweiNPUProductName, "", pai.HuaweiNPUResourceName910); npu310 != nil {
 					resources[npu310.Name.String()] = *npu310
 				}
 				if mem := GetDeviceInstance(node, "", "memory", corev1.ResourceMemory); mem != nil {
 					resources[mem.Name.String()] = *mem
 				}
-				if vgpu := GetDeviceInstance(node, "", "sgpu", VolcanoVGPUNumberResourceName); vgpu != nil {
+				if vgpu := GetDeviceInstance(node, "", "sgpu", pai.VolcanoVGPUNumberResourceName); vgpu != nil {
 					resources[vgpu.Name.String()] = *vgpu
 				}
 				return resources

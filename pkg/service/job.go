@@ -596,9 +596,10 @@ func (m *CoreService) applyJob(ctx context.Context,
 	if err := m.s.Get(ctx, region, regionInstance); err != nil {
 		return err
 	}
+	// default use tenant queue
+	job.Config.Queue = tenant
 	switch job.Config.Kind {
 	case pai.JobKindModeling:
-		job.Config.Queue = tenant // tenant queue
 		job.Config.Priority = controller.LowPriorityClassName
 		applyJobAffinityPreferLabel(job, pai.LabelNodeRoleCompute)
 		applyJobRoleRestartPolicy(job, v1.RestartPolicyAlways)
@@ -612,20 +613,16 @@ func (m *CoreService) applyJob(ctx context.Context,
 				return err
 			}
 		}
-		job.Config.Queue = tenant // tenant queue
 		if job.Config.Priority == "" {
 			job.Config.Priority = controller.DefaultPriorityClassName
 		}
 		applyJobAffinityPreferLabel(job, pai.LabelNodeRoleCompute)
 	case pai.JobKindInference:
-		job.Config.Queue = tenant // tenant queue
 		if job.Config.Priority == "" {
 			job.Config.Priority = controller.PreemptPriorityClassName
 		}
 		applyJobAffinityPreferLabel(job, pai.LabelNodeRoleApp)
 		applyJobRoleRestartPolicy(job, v1.RestartPolicyAlways)
-	default:
-		job.Config.Queue = tenant // tenant queue
 	}
 	paijob := &paiv1beta1.Job{
 		ObjectMeta: metav1.ObjectMeta{

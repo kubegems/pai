@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"path"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -387,6 +388,9 @@ func (r *VolcanoJobProvider) toVolcannoJob(
 		if err := r.applyLifecycle(ctx, &role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid lifecycle: %w", role.Name, err)
 		}
+		if err := r.applyVGPUCustomize(ctx, &role, &task); err != nil {
+			return fmt.Errorf("job role [%s] invalid vgpu customize: %w", role.Name, err)
+		}
 		tasks = append(tasks, task)
 	}
 	vjob.Spec.Tasks = tasks
@@ -741,7 +745,7 @@ func (r *VolcanoJobProvider) applyDistributionInfo(_ context.Context,
 	vl := v1.Volume{Name: "pai-distribution", VolumeSource: v1.VolumeSource{
 		EmptyDir: &v1.EmptyDirVolumeSource{},
 	}}
-	pai.InjectArray[v1.Volume](&task.Template.Spec.Volumes, vl, func(v v1.Volume) string {
+	pai.InjectArray(&task.Template.Spec.Volumes, vl, func(v v1.Volume) string {
 		return v.Name
 	})
 
@@ -761,15 +765,15 @@ func (r *VolcanoJobProvider) applyDistributionInfo(_ context.Context,
 		})
 	}
 
-	pai.MergeArray[v1.EnvVar](&initContainer.Env, &job.Spec.DistributionSpec.Env, func(v v1.EnvVar) string {
+	pai.MergeArray(&initContainer.Env, &job.Spec.DistributionSpec.Env, func(v v1.EnvVar) string {
 		return v.Name
 	})
 
-	pai.InjectArray[v1.VolumeMount](&container.VolumeMounts, vm, func(v v1.VolumeMount) string {
+	pai.InjectArray(&container.VolumeMounts, vm, func(v v1.VolumeMount) string {
 		return v.Name
 	})
 
-	pai.InjectArray[v1.VolumeMount](&initContainer.VolumeMounts, vm, func(v v1.VolumeMount) string {
+	pai.InjectArray(&initContainer.VolumeMounts, vm, func(v v1.VolumeMount) string {
 		return v.Name
 	})
 	return nil
@@ -797,6 +801,46 @@ func (r *VolcanoJobProvider) applyLifecycle(
 			task.Template.Spec.Containers[i].Lifecycle = role.Lifecycle
 		}
 	}
+	return nil
+}
+
+func (r *VolcanoJobProvider) applyVGPUCustomize(
+	_ context.Context, _ *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
+) error {
+	var vgpuMemoryOK, vgpuNumberOK bool
+	for _, c := range task.Template.Spec.Containers {
+		if c.Resources.Limits == nil {
+			continue
+		}
+		if _, ok := c.Resources.Limits[pai.VolcanoVGPUMemoryResourceName]; ok {
+			vgpuMemoryOK = true
+		}
+		if _, ok := c.Resources.Limits[pai.VolcanoVGPUNumberResourceName]; ok {
+			vgpuNumberOK = true
+		}
+	}
+	if vgpuNumberOK {
+		// set hostPID to true to enable vGPU number limitation taking effect
+		task.Template.Spec.HostPID = true
+		// set env GPU_CORE_UTILIZATION_POLICY="force" if not set
+		for i := range task.Template.Spec.Containers {
+			if task.Template.Spec.Containers[i].Env == nil {
+				task.Template.Spec.Containers[i].Env = []v1.EnvVar{}
+			}
+			idx := slices.IndexFunc(task.Template.Spec.Containers[i].Env, func(env v1.EnvVar) bool {
+				return env.Name == pai.GPUCoreUtilizationPolicyEnv
+			})
+			if idx == -1 {
+				task.Template.Spec.Containers[i].Env = append(task.Template.Spec.Containers[i].Env, v1.EnvVar{
+					Name:  pai.GPUCoreUtilizationPolicyEnv,
+					Value: pai.GPUCoreUtilizationPolicyForce,
+				})
+			} else {
+				task.Template.Spec.Containers[i].Env[idx].Value = pai.GPUCoreUtilizationPolicyForce
+			}
+		}
+	}
+	_ = vgpuMemoryOK
 	return nil
 }
 

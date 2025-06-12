@@ -17,6 +17,7 @@ package pai
 
 import (
 	"golang.org/x/exp/maps"
+	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -118,6 +119,25 @@ const (
 	AnnotationJobTemplateValues = "pai.kubegems.io/job-template-values"
 
 	LabelDescheduler = "pai.kubegems.io/descheudler" // 是否允许调度到其他节点，默认不允许
+
+	LabelCPUModelName            = LabelFeatureCPUModelName
+	LabelHuaweiNPUProductName    = "feature.node.kubernetes.io/ascend-accelerator"
+	LabelNvdiaGPUProductName     = "nvidia.com/gpu.product"
+	LabelHexaflakeGPUProductName = "hexaflake.com/aigpu.product"
+
+	AnnotationVMemorySize         = "kubegems.io/vgpu-memory-size" // per vgpu memory size, 1 * volcano.sh/vgpu-memory = AnnotationPerVMemorySize
+	AnnotationVolcanoVGPURegister = "volcano.sh/node-vgpu-register"
+
+	NvdiaGPUResourceName          = corev1.ResourceName("nvidia.com/gpu")
+	HuaweiNPUResourceName910      = corev1.ResourceName("huawei.com/Ascend910")
+	HuaweiNPUResourceName310      = corev1.ResourceName("huawei.com/Ascend310")
+	HexaflakeGPUResourceName      = corev1.ResourceName("hexaflake/gpu")
+	VolcanoVGPUNumberResourceName = corev1.ResourceName("volcano.sh/vgpu-number")
+	VolcanoVGPUMemoryResourceName = corev1.ResourceName("volcano.sh/vgpu-memory")
+
+	GPUCoreUtilizationPolicyEnv     = "GPU_CORE_UTILIZATION_POLICY"
+	GPUCoreUtilizationPolicyForce   = "FORCE"
+	GPUCoreUtilizationPolicyDisable = "DISABLE"
 )
 
 type DatasetType string

@@ -41,23 +41,6 @@ type SchedulerConfig struct {
 	MetricsConfiguration map[string]string      `json:"metrics,omitempty"`
 }
 
-func (s SchedulerConfig) ToSchedulerConfSchedulerConfiguration() VolcanoSchedulerConfiguration {
-	tiers := make([]VolcanoTier, len(s.Tiers))
-	for i, tier := range s.Tiers {
-		plugins := make([]VolcanoPluginOption, len(tier.Plugins))
-		for j, plugin := range tier.Plugins {
-			plugins[j] = plugin.ToVolcanoPluginOption()
-		}
-		tiers[i] = VolcanoTier{Plugins: plugins}
-	}
-	return VolcanoSchedulerConfiguration{
-		Actions:              strings.Join(s.Actions, ","),
-		Tiers:                tiers,
-		Configurations:       s.Configurations,
-		MetricsConfiguration: s.MetricsConfiguration,
-	}
-}
-
 type SchedulerConfigTier struct {
 	Plugins []SchedulerConfigPlugin `json:"plugins"`
 }
@@ -232,6 +215,9 @@ func (c SchedulerConfig) ToVolcanoSchedulerConfiguration() VolcanoSchedulerConfi
 			plugins[j] = plugin.ToVolcanoPluginOption()
 		}
 		tiers[i] = VolcanoTier{Plugins: plugins}
+	}
+	if c.MetricsConfiguration == nil {
+		c.MetricsConfiguration = map[string]string{"type": "prometheus_adaptor"}
 	}
 	return VolcanoSchedulerConfiguration{
 		Actions:              strings.Join(c.Actions, ","),
