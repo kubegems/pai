@@ -140,45 +140,30 @@ plugins:
   - name: binpack
     description: binpack调度算法的目标是尽量把已有的节点填满（尽量不往空白节点分配）。具体实现上，binpack调度算法是给可以投递的节点打分，分数越高表示节点的资源利用率越高。binpack算法能够尽可能填满节点，将应用负载靠拢在部分节点，这非常有利于K8S集群节点的自动扩缩容功能。
     schema:
-      description: |
-        User Should give priorityWeight in this format(binpack.weight, binpack.cpu, binpack.memory).
-        Support change the weight about cpu, memory and additional resource by arguments.
-        - name: binpack
-          arguments:
-            binpack.weight: 10
-            binpack.cpu: 5
-            binpack.memory: 1
-            binpack.resources: nvidia.com/gpu, example.com/foo
-            binpack.resources.nvidia.com/gpu: 2
-            binpack.resources.example.com/foo: 3
       type: object
       additionalProperties: true
       properties:
         binpack.weight:
           type: integer
-          description: |
-            The weight of binpack algorithm, the higher the value, the more likely it is to be selected.
+          title: 权重
+          description: 权重，值越大，该算法的影响力越大
+          default: 10
         binpack.cpu:
           type: integer
-          description: |
-            The weight of cpu resource in binpack algorithm.
+          title: cpu资源的权重
         binpack.memory:
           type: integer
-          description: |
-            The weight of memory resource in binpack algorithm.
+          title: 内存资源的权重
         binpack.resources:
           type: string
           default: nvidia.com/gpu, volcano.sh/vgpu-number
-          description: |
-            Additional resources to be considered in binpack algorithm, e.g., nvidia.com/gpu, volcano.sh/vgpu-number.
+          title: 需要考虑的额外资源
         binpack.resources.nvidia.com/gpu:
           type: integer
-          description: |
-            The weight of nvidia.com/gpu resource in binpack algorithm.
+          title: nvidia.com/gpu 资源的权重
         binpack.resources.volcano.sh/vgpu-number:
           type: integer
-          description: |
-            The weight of volcano.sh/vgpu-number resource in binpack algorithm.
+          title: volcano.sh/vgpu-number 资源的权重
 
   - name: tdm
     description: Tdm的全称是Time Division Multiplexing。在一些场景中，一些节点既属于Kubernetes集群也属于Yarn集群。Tdm插件需要管理员为这些节点标记为revocable node。Tdm插件会在该类节点可被撤销的时间段内尝试把preemptable task调度给revocable node，并在该时间段之外清除revocable node上的preemptable task。Tdm插件提高了volcano在调度过程中节点资源的分时复用能力。
