@@ -716,6 +716,7 @@ func applyJobAffinityPreferLabel(job *Job, labelName string) {
 					{Key: labelName, Operator: v1.NodeSelectorOpIn, Values: []string{"true"}},
 				},
 			},
+			Weight: 100, // prefer this label
 		})
 		val.NodeAffinity.PreferredDuringSchedulingIgnoredDuringExecution = updated
 		job.Config.Roles[i].Affinity = val
