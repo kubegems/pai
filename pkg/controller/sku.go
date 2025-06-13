@@ -44,7 +44,7 @@ func (r *SkuReconciler) SetupController(_ context.Context, mgr ctrl.Manager) err
 		For(&paiv1beta1.StockKeepingUnit{}).
 		Watches(&paiv1beta1.Node{}, r.TriggerByNodeMatchedChange()).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.StockKeepingUnit](r, mgr),
+			NewBetterReconciler(r, mgr),
 		)
 }
 

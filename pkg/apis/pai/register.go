@@ -134,6 +134,7 @@ const (
 	HexaflakeGPUResourceName      = corev1.ResourceName("hexaflake/gpu")
 	VolcanoVGPUNumberResourceName = corev1.ResourceName("volcano.sh/vgpu-number")
 	VolcanoVGPUMemoryResourceName = corev1.ResourceName("volcano.sh/vgpu-memory")
+	VolcanoVGPUCoresResourceName  = corev1.ResourceName("volcano.sh/vgpu-cores")
 
 	GPUCoreUtilizationPolicyEnv     = "GPU_CORE_UTILIZATION_POLICY"
 	GPUCoreUtilizationPolicyForce   = "FORCE"

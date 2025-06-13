@@ -16,6 +16,9 @@ presets:
         - plugins:
             - name: drf
               enablePreemptable: false
+            - name: deviceshare
+              arguments:
+                deviceshare.VGPUEnable: true
             - name: predicates
             - name: proportion
             - name: nodeorder
@@ -42,6 +45,8 @@ presets:
               enablePreemptable: false
             - name: predicates
             - name: deviceshare
+              arguments:
+                deviceshare.VGPUEnable: true
             - name: proportion
             - name: nodeorder
             - name: binpack
