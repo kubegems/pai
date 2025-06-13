@@ -40,7 +40,7 @@ require (
 	sigs.k8s.io/yaml v1.4.0
 	volcano.sh/apis v1.11.0-network-topology-preview.3
 	volcano.sh/volcano v1.11.0-network-topology-preview.3
-	xiaoshiai.cn/common v0.0.0-20250606072626-5ab6c341ce30
+	xiaoshiai.cn/common v0.0.0-20250613065907-dca1dc9f4252
 )
 
 require (
