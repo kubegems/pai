@@ -662,5 +662,5 @@ volcano.sh/apis v1.11.0-network-topology-preview.3 h1:wwS8QzCLipaT6Qu7HxeUOjEclz
 volcano.sh/apis v1.11.0-network-topology-preview.3/go.mod h1:FOdmG++9+8lgENJ9XXDh+O3Jcb9YVRnlMSpgIh3NSVI=
 volcano.sh/volcano v1.11.0-network-topology-preview.3 h1:EDZhFko/OrA9EwrzXdD8ViaEN+fpoKVDtdOyNOicxTk=
 volcano.sh/volcano v1.11.0-network-topology-preview.3/go.mod h1:Q3rakLcwbwfRXdJgk9mTbWR1Ddt9L1HfXaxZWOnszgE=
-xiaoshiai.cn/common v0.0.0-20250613065907-dca1dc9f4252 h1:L74RT48KcaH4rPNFsSFvY5SP3hOyAKPdk8kqYKW2Psc=
-xiaoshiai.cn/common v0.0.0-20250613065907-dca1dc9f4252/go.mod h1:e0n1sJO3kKWp9MlUq+Zq0AS6/Coc9e0XtlrRqoeqH8Q=
+xiaoshiai.cn/common v0.0.0-20250616035434-3bb86b99487f h1:fyiVFShM4YiiopkrULdOzE+aVjQY6COtqkoMTMMgpuY=
+xiaoshiai.cn/common v0.0.0-20250616035434-3bb86b99487f/go.mod h1:e0n1sJO3kKWp9MlUq+Zq0AS6/Coc9e0XtlrRqoeqH8Q=
