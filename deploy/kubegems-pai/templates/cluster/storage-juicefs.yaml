@@ -25,7 +25,7 @@ spec:
     image:
       # repository: juicedata/juicefs-csi-driver
       {{ include "common.images.repository" ( dict "registry" "docker.io"  "repository" "juicedata/juicefs-csi-driver" "context" .) }}
-      tag: {{ include "juicefs-csi.tag" . }}
+      tag: {{ .Values.juicefs.csi.image.tag }}
     defaultMountImage:
       # ce: juicedata/mount:ce-v1.1.0
       {{ include "common.images.repository" ( dict "key" "ce" "registry" "docker.io" "repository" .Values.controller.juicefs.mountPod.image.repository "tag" .Values.controller.juicefs.mountPod.image.tag "context" .) }}
