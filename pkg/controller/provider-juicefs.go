@@ -61,6 +61,10 @@ var DefaultStorageCapacity = resource.MustParse("50Gi")
 
 const (
 	StorageJuiceFSNamespace = "juicefs-system"
+
+	PluginChartRepoURL         = "https://charts.kubegems.io/kubegems"
+	PluginJuiceFSTenantName    = "juicefs-tenant"
+	PluginJuiceFSTenantVersion = "1.0.1"
 )
 
 var _ StorageProvider = &JuiceFSStorageProvider{}
@@ -394,9 +398,9 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 		pai.MergeLabelsAnnotations(tenantplugin, map[string]string{pai.LabelTenant: tenantname}, nil)
 
 		tenantplugin.Spec.Kind = pluginv1beta1.BundleKindHelm
-		tenantplugin.Spec.Chart = "juicefs-tenant"
-		tenantplugin.Spec.URL = "https://charts.kubegems.io/kubegems"
-		tenantplugin.Spec.Version = "1.0.0"
+		tenantplugin.Spec.Chart = PluginJuiceFSTenantName
+		tenantplugin.Spec.URL = PluginChartRepoURL
+		tenantplugin.Spec.Version = PluginJuiceFSTenantVersion
 		tenantplugin.Spec.Values.Raw = nil // clear raw values to use object values
 		if tenantplugin.Spec.Values.Object == nil {
 			tenantplugin.Spec.Values.Object = map[string]any{}

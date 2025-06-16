@@ -62,7 +62,7 @@ image: ## Build local container image.
 	docker buildx build -t kubegems/kubegems-pai:$(IMAGE_TAG) --load -f Dockerfile ${BIN_DIR}
 
 .PHONY: helm
-JUICE_TENANT_VERSION=1.0.0
+JUICE_TENANT_VERSION=1.0.1
 CEPHFS_VERSION=1.0.0
 CEPH_CSI_VERSION=1.0.0
 helm: ## Package helm chart.
