@@ -1072,24 +1072,8 @@ items:
               title: SKU规格
               type: string
               x-order: 13
-              x-remote-enum:
-                table:
-                  columns:
-                  - jsonPath: $.resources[2].name
-                    title: GPU
-                  - jsonPath: $.resources[2].resourceQuantity
-                    title: GPU数量
-                  - jsonPath: $.resources[0].resourceQuantity
-                    title: CPU
-                  - jsonPath: $.resources[1].resourceQuantity
-                    title: 内存
-                  - jsonPath: $.onSale
-                    title: 是否可用
-                    type: boolean
-                  http:
-                    jsonPath: $.data
-                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
-                  key: $.name
+              x-sku-enum:
+                type: gpu
           title: LLama.cpp推理服务配置
           type: object
         params:
@@ -1725,24 +1709,8 @@ items:
               title: SKU规格
               type: string
               x-order: 12
-              x-remote-enum:
-                table:
-                  columns:
-                  - jsonPath: $.resources[2].name
-                    title: GPU
-                  - jsonPath: $.resources[2].resourceQuantity
-                    title: GPU数量
-                  - jsonPath: $.resources[0].resourceQuantity
-                    title: CPU
-                  - jsonPath: $.resources[1].resourceQuantity
-                    title: 内存
-                  - jsonPath: $.onSale
-                    title: 是否可用
-                    type: boolean
-                  http:
-                    jsonPath: $.data
-                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
-                  key: $.name
+              x-sku-enum:
+                type: gpu
           title: 训练配置
           type: object
           x-order: 1
@@ -2010,24 +1978,8 @@ items:
               title: SKU规格
               type: string
               x-order: 2
-              x-remote-enum:
-                table:
-                  columns:
-                  - jsonPath: $.resources[2].name
-                    title: GPU
-                  - jsonPath: $.resources[2].resourceQuantity
-                    title: GPU数量
-                  - jsonPath: $.resources[0].resourceQuantity
-                    title: CPU
-                  - jsonPath: $.resources[1].resourceQuantity
-                    title: 内存
-                  - jsonPath: $.onSale
-                    title: 是否可用
-                    type: boolean
-                  http:
-                    jsonPath: $.data
-                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
-                  key: $.name
+              x-sku-enum:
+                type: gpu
           title: Ollama推理服务配置
           type: object
       type: object
@@ -2363,24 +2315,8 @@ items:
               title: SKU规格
               type: string
               x-order: 12
-              x-remote-enum:
-                table:
-                  columns:
-                  - jsonPath: $.resources[2].name
-                    title: GPU
-                  - jsonPath: $.resources[2].resourceQuantity
-                    title: GPU数量
-                  - jsonPath: $.resources[0].resourceQuantity
-                    title: CPU
-                  - jsonPath: $.resources[1].resourceQuantity
-                    title: 内存
-                  - jsonPath: $.onSale
-                    title: 是否可用
-                    type: boolean
-                  http:
-                    jsonPath: $.data
-                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
-                  key: $.name
+              x-sku-enum:
+                type: gpu
             xpaiModel:
               hidden:
                 conditions:
@@ -4051,7 +3987,7 @@ items:
       config:
         roles:
           - name: master
-            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.8.2"
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.8.5"
             replicas: 1
             sku: "{{ .Values.inference.sku }}"
             ports:
@@ -4190,6 +4126,11 @@ items:
             type: object
           title: 访问配置
           type: array
+        password:
+          description: 牢记自己的密码，创建之后无法查看
+          format: password
+          type: string
+          writeOnly: true
         shmSize:
           type: string
         sku:
