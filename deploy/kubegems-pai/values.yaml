@@ -185,6 +185,9 @@ controller:
   replicas: 1
   juicefs:
     enabled: true
+    csi:
+      image:
+        tag: 0.23.0-xiaoshi
     chart:
       url: https://charts.kubegems.io/kubegems
       name: juicefs-csi-driver
