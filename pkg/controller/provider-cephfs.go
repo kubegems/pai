@@ -32,7 +32,7 @@ type CephFSStorageProvider struct {
 	Namespcae      string
 }
 
-func NewCephFSStorageProvider(cli client.Client, namespace string, ingree *IngressOptions) *CephFSStorageProvider {
+func NewCephFSStorageProvider(cli client.Client, namespace string, ingree *IngressNetworkBaseSetting) *CephFSStorageProvider {
 	return &CephFSStorageProvider{
 		Cli:       cli,
 		Namespcae: namespace,
@@ -46,7 +46,7 @@ func NewCephFSStorageProvider(cli client.Client, namespace string, ingree *Ingre
 
 // RemoveStorageSet implements StorageProvider.
 func (c *CephFSStorageProvider) RemoveStorageSet(ctx context.Context, ss *paiv1beta1.StorageSet) error {
-	//由于ingress只有一个，和storageset无关，这里不需要任何操作
+	// 由于ingress只有一个，和storageset无关，这里不需要任何操作
 	return nil
 }
 
@@ -143,7 +143,7 @@ func (c *CephFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1bet
 
 // RemoveTenant implements StorageProvider.
 func (c *CephFSStorageProvider) RemoveTenant(ctx context.Context, tenant *paiv1beta1.Tenant) error {
-	//由于所有租户共享同一个gateway,所以删除租户这里不做任何操作
+	// 由于所有租户共享同一个gateway,所以删除租户这里不做任何操作
 	return nil
 }
 
@@ -171,7 +171,7 @@ func (c *CephFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1bet
 type CephFSStorageApplyer struct {
 	namespace      string
 	client         client.Client
-	ingressOptions *IngressOptions
+	ingressOptions *IngressNetworkBaseSetting
 }
 
 func (m *CephFSStorageApplyer) applyPerTenantStorage(ctx context.Context) (*S3Meta, error) {
@@ -179,13 +179,13 @@ func (m *CephFSStorageApplyer) applyPerTenantStorage(ctx context.Context) (*S3Me
 }
 
 func (m *CephFSStorageApplyer) applyCephFS(ctx context.Context) (*S3Meta, error) {
-	//1.创建pai cephfs storage class
+	// 1.创建pai cephfs storage class
 	sc := &v1.StorageClass{ObjectMeta: metav1.ObjectMeta{Name: StorageCephFSStorageClassName}}
 	err := m.client.Get(ctx, client.ObjectKeyFromObject(sc), sc)
 	if err != nil && !apierrors.IsNotFound(err) {
 		return nil, err
 	}
-	//2.启动cephfs gateway
+	// 2.启动cephfs gateway
 	var (
 		ak, sk string
 	)
@@ -212,12 +212,12 @@ func (m *CephFSStorageApplyer) applyCephFS(ctx context.Context) (*S3Meta, error)
 }
 
 func (m *CephFSStorageApplyer) applyTenantIngress(ctx context.Context, ingressprefix string) (*TenantStorageOptions, error) {
-	basesetting := GetBaseIngressSetting(m.ingressOptions)
+	basesetting := m.ingressOptions
 	destSvc := "cephfs-pai-service"
 	ingresshostname := IngressHost(ingressprefix, "cephfs", basesetting.BaseHost)
 	ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: "cephfs", Namespace: m.namespace}}
 	if _, err := controllerutil.CreateOrUpdate(ctx, m.client, ingress, func() error {
-		//pai.MergeLabelsAnnotations(ingress, tenant.Labels, tenant.Annotations)
+		// pai.MergeLabelsAnnotations(ingress, tenant.Labels, tenant.Annotations)
 		pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
 			"nginx.ingress.kubernetes.io/proxy-body-size": "0",
 		})
@@ -256,5 +256,4 @@ func (m *CephFSStorageApplyer) applyTenantIngress(ctx context.Context, ingresspr
 		return nil, err
 	}
 	return &TenantStorageOptions{S3Addr: basesetting.URL(ingresshostname)}, nil
-
 }

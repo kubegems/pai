@@ -75,7 +75,7 @@ type JuiceFSStorageProvider struct {
 	Namespcae      string
 }
 
-func NewJuiceFSStorageProvider(cli client.Client, namespace string, ingree *IngressOptions) *JuiceFSStorageProvider {
+func NewJuiceFSStorageProvider(cli client.Client, namespace string, ingree *IngressNetworkBaseSetting) *JuiceFSStorageProvider {
 	return &JuiceFSStorageProvider{
 		Cli:       cli,
 		Namespcae: namespace,
@@ -300,7 +300,7 @@ type BaseIngressOptions struct {
 type StorageApplyer struct {
 	namespace      string
 	client         client.Client
-	ingressOptions *IngressOptions
+	ingressOptions *IngressNetworkBaseSetting
 }
 
 type TenantStorageOptions struct {
@@ -331,7 +331,7 @@ var pt = networkingv1.PathTypeImplementationSpecific
 func (m *StorageApplyer) applyTenantIngress(ctx context.Context,
 	ingressprefix string, tenant *paiv1beta1.Tenant, isPublic bool,
 ) (*TenantStorageOptions, error) {
-	basesetting := GetBaseIngressSetting(m.ingressOptions)
+	basesetting := m.ingressOptions
 	destsvc := TenantGateWayName(tenant.Name)
 	if isPublic {
 		destsvc += "-public"
@@ -441,12 +441,16 @@ type IngressNetworkBaseSetting struct {
 	IngressClassName string
 	BaseHost         string
 	BasePort         string
+	BaseSchema       string // default is http/https, if TLSSecretName is set, it will be https
 	TLSSecretName    string
 }
 
 func (s IngressNetworkBaseSetting) Schema() string {
 	if s.TLSSecretName != "" {
 		return "https"
+	}
+	if s.BaseSchema != "" {
+		return s.BaseSchema
 	}
 	return "http"
 }
@@ -461,19 +465,6 @@ func (s IngressNetworkBaseSetting) URL(hostnameoverride string) string {
 	}
 	u := url.URL{Scheme: schema, Host: host}
 	return u.String()
-}
-
-func GetBaseIngressSetting(opts *IngressOptions) *IngressNetworkBaseSetting {
-	host, port := opts.BaseHost, ""
-	if i := strings.LastIndex(opts.BaseHost, ":"); i != -1 {
-		host, port = opts.BaseHost[:i], opts.BaseHost[i+1:]
-	}
-	return &IngressNetworkBaseSetting{
-		IngressClassName: opts.ClassName,
-		BaseHost:         host,
-		BasePort:         port,
-		TLSSecretName:    opts.SecretName,
-	}
 }
 
 func randS3SecretKey() string {

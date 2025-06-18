@@ -19,7 +19,9 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/url"
 	"strconv"
+	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
@@ -165,12 +167,16 @@ func Run(ctx context.Context, options *Options) error {
 }
 
 func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
+	ingressoptions, err := GetBaseIngressSetting(options.Ingress)
+	if err != nil {
+		return err
+	}
 	cli := mgr.GetClient()
 	var storageprovider StorageProvider
 	if options.StorageType == "cephfs" {
-		storageprovider = NewCephFSStorageProvider(cli, StorageCephFSNamespace, options.Ingress)
+		storageprovider = NewCephFSStorageProvider(cli, StorageCephFSNamespace, ingressoptions)
 	} else {
-		storageprovider = NewJuiceFSStorageProvider(cli, StorageJuiceFSNamespace, options.Ingress)
+		storageprovider = NewJuiceFSStorageProvider(cli, StorageJuiceFSNamespace, ingressoptions)
 	}
 	dec, err := admission.NewDecoder(cli.Scheme())
 	if err != nil {
@@ -187,7 +193,7 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 		&TenantReconciler{provider: storageprovider, Client: cli},
 		NewJobReconciler(cli,
 			options,
-			&IngressNetworkProvider{Client: cli, Options: options.Ingress},
+			&IngressNetworkProvider{Client: cli, Options: ingressoptions},
 			&VolcanoJobProvider{Client: cli, Images: options.Images},
 		),
 		&QueueReconciler{Client: cli, PaiNamespace: options.Namespace},
@@ -199,7 +205,7 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 			Options:        options,
 			EventRecorder:  mgr.GetEventRecorderFor("visualconfig-controller"),
 			PaiNamespace:   options.Namespace,
-			IngressOptions: options.Ingress,
+			IngressOptions: ingressoptions,
 			Logger:         mgr.GetLogger().WithName("visualconfig-controller"),
 		},
 	}
@@ -216,4 +222,23 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 		}
 	}
 	return nil
+}
+
+func GetBaseIngressSetting(opts *IngressOptions) (*IngressNetworkBaseSetting, error) {
+	basehost := opts.BaseHost
+	if !strings.HasPrefix(basehost, "http://") && !strings.HasPrefix(basehost, "https://") {
+		// If the base host does not start with http:// or https://, we assume it's a hostname.
+		basehost = "http://" + basehost
+	}
+	u, err := url.Parse(basehost) // validate URL format
+	if err != nil {
+		return nil, fmt.Errorf("invalid base host URL: %s, error: %v", basehost, err)
+	}
+	return &IngressNetworkBaseSetting{
+		IngressClassName: opts.ClassName,
+		BaseHost:         u.Hostname(),
+		BasePort:         u.Port(),
+		BaseSchema:       u.Scheme, // use the scheme from the parsed URL
+		TLSSecretName:    opts.SecretName,
+	}, nil
 }

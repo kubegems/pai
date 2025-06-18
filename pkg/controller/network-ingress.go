@@ -50,8 +50,14 @@ func ingressPrefix(ss *paiv1beta1.StorageSet) string {
 
 var _ NetworkProvider = &IngressNetworkProvider{}
 
+type RuntimeIngressOptions struct {
+	SecretName string `json:"secretName,omitempty"`
+	ClassName  string `json:"className,omitempty"`
+	BaseHost   string `json:"baseHost,omitempty"`
+}
+
 type IngressNetworkProvider struct {
-	Options *IngressOptions
+	Options *IngressNetworkBaseSetting
 	Client  client.Client
 }
 
@@ -74,7 +80,7 @@ var defaultPathType = networkingv1.PathTypeImplementationSpecific
 func (p *IngressNetworkProvider) applySvcIngress(
 	ctx context.Context, job *paiv1beta1.Job,
 ) (*NetworkProviderStatus, error) {
-	baseoptions := GetBaseIngressSetting(p.Options)
+	baseoptions := p.Options
 
 	rolePorts := map[string][]paiv1beta1.JobRolPortStatus{}
 	for _, role := range job.Spec.Roles {

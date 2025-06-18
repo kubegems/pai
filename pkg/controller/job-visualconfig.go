@@ -19,9 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net"
 	"strconv"
-	"strings"
 
 	"github.com/go-logr/logr"
 	appsv1 "k8s.io/api/apps/v1"
@@ -47,8 +45,8 @@ type VisualConfigReconciler struct {
 	Client        client.Client
 	EventRecorder record.EventRecorder
 	logr.Logger
-	*IngressOptions
-	Options *Options
+	IngressOptions *IngressNetworkBaseSetting
+	Options        *Options
 }
 
 const (
@@ -122,19 +120,7 @@ func scopedPortExposureName(obj *paiv1beta1.VisualConfig) string {
 }
 
 func (r *VisualConfigReconciler) hostWithPrefix(host string) string {
-	_, port, _ := net.SplitHostPort(r.IngressOptions.BaseHost)
-	prefix := "http://"
-	realAddr := host
-	if r.IngressOptions.SecretName != "" {
-		prefix = "https://"
-	}
-	if !strings.HasPrefix(host, prefix) {
-		realAddr = prefix + host
-	}
-	if port != "" && !strings.HasSuffix(realAddr, ":"+port) {
-		realAddr = realAddr + ":" + port
-	}
-	return realAddr
+	return r.IngressOptions.URL(host)
 }
 
 func (r *VisualConfigReconciler) isTfBoard(obj *paiv1beta1.VisualConfig) bool {
@@ -290,7 +276,7 @@ func (r *VisualConfigReconciler) Sync(ctx context.Context, obj *paiv1beta1.Visua
 	}
 
 	// 为obj注入ingress信息
-	ingressInfos, annotationChanged, err := r.generateIngress(obj, r.IngressOptions.ClassName, r.IngressOptions.SecretName)
+	ingressInfos, annotationChanged, err := r.generateIngress(obj)
 	if err != nil {
 		logger.Info("generate ingress faield", "err", err)
 		return err
@@ -692,15 +678,14 @@ type ingressInfo struct {
 	spec  networkingv1.IngressSpec
 }
 
-func (r *VisualConfigReconciler) generateIngress(obj *paiv1beta1.VisualConfig, ingClass, tlsSecretName string) (map[string]ingressInfo, bool, error) {
+func (r *VisualConfigReconciler) generateIngress(obj *paiv1beta1.VisualConfig) (map[string]ingressInfo, bool, error) {
 	var (
 		hosts        = make(map[string]string)
 		ingressInfos = make(map[string]ingressInfo)
 		needUpdate   bool
 		ingressClass *string
 	)
-	basesetting := GetBaseIngressSetting(r.IngressOptions)
-	baseHost, basePort := basesetting.BaseHost, basesetting.BasePort
+	baseHost, basePort := r.IngressOptions.BaseHost, r.IngressOptions.BasePort
 	if obj.Annotations == nil {
 		obj.Annotations = make(map[string]string)
 	}
@@ -730,14 +715,14 @@ func (r *VisualConfigReconciler) generateIngress(obj *paiv1beta1.VisualConfig, i
 		)
 		needUpdate = true
 	}
-	if ingClass != "" {
-		ingressClass = &ingClass
+	if r.IngressOptions.IngressClassName != "" {
+		ingressClass = &r.IngressOptions.IngressClassName
 	}
 	tlsSecret := func() []networkingv1.IngressTLS {
 		v := []networkingv1.IngressTLS{}
-		if tlsSecretName != "" {
+		if r.IngressOptions.TLSSecretName != "" {
 			v = append(v, networkingv1.IngressTLS{
-				SecretName: tlsSecretName,
+				SecretName: r.IngressOptions.TLSSecretName,
 				Hosts: func() []string {
 					v := []string{}
 					for _, h := range hosts {
