@@ -490,6 +490,9 @@ func (r *VolcanoJobProvider) applyBasic(_ context.Context,
 	if role.WorkingDir != "" {
 		c.WorkingDir = role.WorkingDir
 	}
+	if role.HostNetwork {
+		task.Template.Spec.HostNetwork = role.HostNetwork
+	}
 	return nil
 }
 

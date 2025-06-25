@@ -72,6 +72,7 @@ type JobRole struct {
 	Env                  []corev1.EnvVar               `json:"env,omitempty"`
 	Ports                []JobSpecPort                 `json:"ports,omitempty"`
 	Lifecycle            *corev1.Lifecycle             `json:"lifecycle,omitempty"`
+	HostNetwork          bool                          `json:"hostNetwork,omitempty"`
 	PodSpec              *corev1.PodSpec               `json:"podSpec,omitempty"` // remove validation
 }
 

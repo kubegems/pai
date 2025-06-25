@@ -135,6 +135,8 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 					Ports:         r.Ports,
 					Configs:       r.Configs,
 					RestartPolicy: r.RestartPolicy,
+					HostNetwork:   r.HostNetwork,
+					Privileged:    r.Privileged,
 					Mounts: func() []paiv1beta1.StorageSetMount {
 						mounts := []paiv1beta1.StorageSetMount{}
 						for _, v := range r.VolumeMountSets {
@@ -206,6 +208,8 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 			Ports:         r.Ports,
 			Configs:       r.Configs,
 			NodeSelector:  r.NodeSelector,
+			HostNetwork:   r.HostNetwork,
+			Privileged:    r.Privileged,
 			RestartPolicy: r.RestartPolicy,
 			VolumeMountSets: func() []VolumeMountSet {
 				sets := []VolumeMountSet{}
@@ -256,6 +260,8 @@ type JobRole struct {
 	VolumeMountSets []VolumeMountSet         `json:"volumeMountSets"`
 	SHMSize         resource.Quantity        `json:"shmSize"`
 	Ports           []paiv1beta1.JobSpecPort `json:"ports"`
+	HostNetwork     bool                     `json:"hostNetwork"`
+	Privileged      bool                     `json:"privileged"`
 	WorkingDir      string                   `json:"workingDir"`
 	Affinity        *v1.Affinity             `json:"affinity"`
 	Lifecycle       *v1.Lifecycle            `json:"lifecycle"`
