@@ -327,12 +327,12 @@ type SimpleAffinityPolicy string
 type SimpleAffinities []SimpleAffinity
 
 func (apps SimpleAffinities) ApplyAffinity(tenant string, selfname string, affinity *v1.Affinity) *v1.Affinity {
+	if affinity == nil {
+		affinity = &v1.Affinity{}
+	}
 	if len(apps) == 0 {
 		affinity.PodAffinity = nil
 		return affinity
-	}
-	if affinity == nil {
-		affinity = &v1.Affinity{}
 	}
 	var podAffinity *v1.PodAffinity
 	var podAntiAffinity *v1.PodAntiAffinity
