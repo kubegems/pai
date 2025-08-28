@@ -29,12 +29,15 @@ import (
 )
 
 func (m *CoreService) GetDataManager(ctx context.Context, ss *StorageSet, action *DataManagerAction) error {
+	ns := m.options.Namespace
+	if ns == "cephfs-system" {
+		return fmt.Errorf("cephfs unsupported")
+	}
 	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err
 	}
 	pvcName := ss.ObjectName()
-	ns := m.options.Namespace
 	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: pvcName, Namespace: ns}}
 	if err = cli.Get(ctx, client.ObjectKeyFromObject(pvc), pvc); err != nil {
 		return err
@@ -76,12 +79,16 @@ type DataManagerAction struct {
 func (m *CoreService) UpdateDataManager(
 	ctx context.Context, ss *StorageSet, opts *DataManagerAction,
 ) error {
+	ns := m.options.Namespace
+	if ns == "cephfs-system" {
+		return fmt.Errorf("cephfs unsupported")
+	}
+
 	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err
 	}
 	pvcName := ss.ObjectName()
-	ns := m.options.Namespace
 	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: pvcName, Namespace: ns}}
 	if err = cli.Get(ctx, client.ObjectKeyFromObject(pvc), pvc); err != nil {
 		return err

@@ -15,6 +15,10 @@ api:
     # @title Issuer URL
     # @schema type=null
     issuer: "http://kubegems-api.kubegems"
+  # @title 存储Namespace
+  # @enum juicefs-system,cephfs-system
+  # @hidden api.enabled=false
+  storagenamespace: ""
   # @title 镜像配置
   # @hidden api.enabled=false
   image:
@@ -183,6 +187,22 @@ controller:
   # @order 0
   enabled: false
   replicas: 1
+  cephfs:
+    enabled: false
+    monitors: []
+    user: ""
+    key: ""
+    path: /volumes/csi/
+    gateway:
+      replicas: 1
+      image:
+        repository: registry.cn-beijing.aliyuncs.com/kubegems/s3-gateway
+        pullPolicy: Always
+        tag: v0.0.1
+      ports:
+        http: 9000
+        metrics: 9567
+
   juicefs:
     enabled: true
     csi:

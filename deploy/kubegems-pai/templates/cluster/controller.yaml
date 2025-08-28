@@ -82,6 +82,9 @@ spec:
             - --enablewebhook
             - --webhookaddr=:{{- .Values.controller.containerPorts.webhook }}
             {{- end }}
+            {{- if and .Values.controller.cephfs.enabled }}
+            - --storagetype=cephfs
+            {{- end }}
             {{- if and .Values.controller.metrics .Values.controller.metrics.enabled }}
             - --metricsaddr=:{{- .Values.controller.metrics.service.port }}
             {{- end }}

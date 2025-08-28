@@ -5,11 +5,8 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
-	v1 "k8s.io/api/storage/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/pointer"
-	pluginv1beta1 "kubegems.io/kubegems/pkg/apis/plugins/v1beta1"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -18,10 +15,10 @@ import (
 
 const (
 	StorageCephFSNamespace        = "cephfs-system"
+	StorageCephFSService          = "cephfs-s3-gateway-service"
 	StorageCephFSStorageClassName = "cephfs-pai-sc"
-	StorageCephFSS3AccessKey      = "minioadmin"
-	StorageCephFSS3SecretKey      = "minioadmin"
-	StorageCephFSPluginName       = "cephfs-pai"
+	StorageCephFSS3AccessKey      = "cephfsadmin"
+	StorageCephFSS3SecretKey      = "cephfsadmin"
 )
 
 var _ StorageProvider = &CephFSStorageProvider{}
@@ -149,21 +146,17 @@ func (c *CephFSStorageProvider) RemoveTenant(ctx context.Context, tenant *paiv1b
 
 // SyncTenant implements StorageProvider.
 func (c *CephFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1beta1.Tenant) error {
-	s3, err := c.StorageApplyer.applyPerTenantStorage(ctx)
-	if err != nil {
-		return err
-	}
 	if tenant.Status.State.Staus == nil {
 		tenant.Status.State.Staus = make(map[string]string)
 	}
-	tenant.Status.State.Staus[StorageSetStatusKeyS3AccessKey] = s3.AccessKey
-	tenant.Status.State.Staus[StorageSetStatusKeyS3SecretKey] = s3.SecretKey
+	tenant.Status.State.Staus[StorageSetStatusKeyS3AccessKey] = StorageCephFSS3AccessKey
+	tenant.Status.State.Staus[StorageSetStatusKeyS3SecretKey] = StorageCephFSS3SecretKey
 	to, err := c.StorageApplyer.applyTenantIngress(ctx, "in")
 	if err != nil {
 		return err
 	}
 	tenant.Status.State.Staus[StorageSetStatusKeyS3Endpoint] = to.S3Addr
-	internalEndpoint := "http://" + StorageCephFSPluginName + "-service" + "." + StorageCephFSNamespace + ":9000"
+	internalEndpoint := "http://" + StorageCephFSService + "." + StorageCephFSNamespace + ":9000"
 	tenant.Status.State.Staus[StorageSetStatusKeyS3InnerEndpoint] = internalEndpoint
 	return nil
 }
@@ -174,50 +167,13 @@ type CephFSStorageApplyer struct {
 	ingressOptions *IngressNetworkBaseSetting
 }
 
-func (m *CephFSStorageApplyer) applyPerTenantStorage(ctx context.Context) (*S3Meta, error) {
-	return m.applyCephFS(ctx)
-}
-
-func (m *CephFSStorageApplyer) applyCephFS(ctx context.Context) (*S3Meta, error) {
-	// 1.创建pai cephfs storage class
-	sc := &v1.StorageClass{ObjectMeta: metav1.ObjectMeta{Name: StorageCephFSStorageClassName}}
-	err := m.client.Get(ctx, client.ObjectKeyFromObject(sc), sc)
-	if err != nil && !apierrors.IsNotFound(err) {
-		return nil, err
-	}
-	// 2.启动cephfs gateway
-	var (
-		ak, sk string
-	)
-	tenantplugin := &pluginv1beta1.Plugin{
-		ObjectMeta: metav1.ObjectMeta{Name: StorageCephFSPluginName, Namespace: m.namespace},
-	}
-	_, err = controllerutil.CreateOrUpdate(ctx, m.client, tenantplugin, func() error {
-		tenantplugin.Spec.Kind = pluginv1beta1.BundleKindHelm
-		tenantplugin.Spec.Chart = StorageCephFSPluginName
-		tenantplugin.Spec.URL = "https://charts.kubegems.io/kubegems"
-		tenantplugin.Spec.Version = "1.0.0"
-		tenantplugin.Spec.Values.Raw = nil // clear raw values to use object values
-		if tenantplugin.Spec.Values.Object == nil {
-			tenantplugin.Spec.Values.Object = map[string]any{}
-		}
-		ak = setPathIfEmpty(tenantplugin.Spec.Values.Object, StorageCephFSS3AccessKey, "gateway", "accessKey")
-		sk = setPathIfEmpty(tenantplugin.Spec.Values.Object, StorageCephFSS3SecretKey, "gateway", "secretKey")
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return &S3Meta{AccessKey: ak, SecretKey: sk}, nil
-}
-
 func (m *CephFSStorageApplyer) applyTenantIngress(ctx context.Context, ingressprefix string) (*TenantStorageOptions, error) {
 	basesetting := m.ingressOptions
-	destSvc := "cephfs-pai-service"
+	destSvc := StorageCephFSService
 	ingresshostname := IngressHost(ingressprefix, "cephfs", basesetting.BaseHost)
 	ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: "cephfs", Namespace: m.namespace}}
 	if _, err := controllerutil.CreateOrUpdate(ctx, m.client, ingress, func() error {
-		// pai.MergeLabelsAnnotations(ingress, tenant.Labels, tenant.Annotations)
+		//pai.MergeLabelsAnnotations(ingress, tenant.Labels, tenant.Annotations)
 		pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
 			"nginx.ingress.kubernetes.io/proxy-body-size": "0",
 		})
