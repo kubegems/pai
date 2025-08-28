@@ -103,7 +103,7 @@ func NewNodeCmd() *cobra.Command {
 }
 
 // controller --leaderelection --probeaddr=:8080   use juicefs
-// controller --leaderelection --probeaddr=:8080 --storageType=cephfs  use cephfs
+// controller --leaderelection --probeaddr=:8080 --storagetype=cephfs  use cephfs
 func NewControllerCmd() *cobra.Command {
 	options := controller.NewDefaultOptions()
 	cmd := &cobra.Command{

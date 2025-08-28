@@ -1,0 +1,144 @@
+{{- if .Values.controller.enabled -}}
+{{- if .Values.controller.cephfs.enabled -}}
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cephfs-s3-gateway
+  namespace: cephfs-system
+spec:
+  replicas: {{ .Values.controller.cephfs.gateway.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: cephfs-s3-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: cephfs-s3-gateway
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: cephfs-s3-gateway-serviceaccount
+      containers:
+        - name: gateway
+          image: "{{ .Values.controller.cephfs.gateway.image.repository }}:{{ .Values.controller.cephfs.gateway.image.tag }}"
+          imagePullPolicy: {{ .Values.controller.cephfs.gateway.image.pullPolicy }}
+          args:
+            - gateway
+            - cephfs
+            - /data
+            - /data-mirror    
+          env:
+            - name: MINIO_ROOT_USER
+              value: "cephfsadmin"
+            - name: MINIO_BROWSER
+              value: "false"
+            - name: MINIO_ROOT_PASSWORD
+              value: "cephfsadmin"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          ports:
+            - name: http
+              containerPort: {{ .Values.controller.cephfs.gateway.ports.http }}
+            - name: metrics
+              containerPort: {{ .Values.controller.cephfs.gateway.ports.metrics }}
+      volumes:
+        - name: data
+          cephfs:
+            monitors: 
+            {{- range .Values.controller.cephfs.monitors }}
+              - {{ . }}
+            {{- end }}
+            path: {{ .Values.controller.cephfs.path }}
+            user: {{ .Values.controller.cephfs.user }}
+            secretRef:
+              name: cephfs-s3-gateway-secret
+
+---
+# ceph auth get-key client.admin | base64
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cephfs-s3-gateway-secret
+  namespace: cephfs-system
+data:
+  key: {{ .Values.controller.cephfs.key | b64enc }}
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cephfs-s3-gateway-service
+  namespace: cephfs-system
+  labels:
+    app.kubernetes.io/component: cephfs-s3-gateway
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.controller.cephfs.gateway.ports.http }}
+      targetPort: http
+    - name: metrics
+      port: {{ .Values.controller.cephfs.gateway.ports.metrics }}
+      targetPort: metrics
+  selector:
+    app.kubernetes.io/component: cephfs-s3-gateway
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cephfs-s3-gateway-watcher
+rules:
+- apiGroups: [""]
+  resources: ["persistentvolumes"]
+  verbs: ["get", "list", "watch"]
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cephfs-s3-gateway-serviceaccount
+  namespace: cephfs-system
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cephfs-s3-gateway-binding
+subjects:
+- kind: ServiceAccount
+  name: cephfs-s3-gateway-serviceaccount
+  namespace: cephfs-system
+roleRef:
+  kind: ClusterRole
+  name: cephfs-s3-gateway-watcher
+  apiGroup: rbac.authorization.k8s.io
+
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  labels:
+    app.kubernetes.io/component: cephfs-s3-gateway
+  name: cephfs-s3-gateway-metrics
+  namespace: cephfs-system
+spec:
+  namespaceSelector:
+    matchNames:
+    - cephfs-system
+  podMetricsEndpoints:
+  - bearerTokenSecret:
+      key: ""
+    interval: 30s
+    path: /metrics
+    port: metrics
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: cephfs-s3-gateway
+
+{{- end -}}
+{{- end -}}
