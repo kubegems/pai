@@ -37,7 +37,7 @@ type Options struct {
 	Kubegems         *Kubegems         `json:"kubegems,omitempty" description:"kubegems options"`
 	OIDC             *auth.OIDCOptions `json:"oidc,omitempty" description:"oidc options"`
 	Namespace        string            `json:"namespace,omitempty" description:"current namespace"`
-	StorageNamespace string            `json:"storageNamespace,omitempty" description:"tenant storage namespace"`
+	StorageNamespace string            `json:"storagenamespace,omitempty" description:"tenant storage namespace"`
 }
 
 func NewDefaultOptions() *Options {

@@ -5,9 +5,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -205,4 +207,48 @@ func catOut(r io.Reader, size int64) error {
 		return fmt.Errorf("EOF")
 	}
 	return nil
+}
+
+func TestListDirs(t *testing.T) {
+	var (
+		count int
+		size  int64
+	)
+	bucketPath := "/Users/kezheng/Code/gopath/src/github.com/kubegems/pai/tmp/data-mirror/ttt"
+	realPath, err := os.Readlink(bucketPath)
+	if err != nil {
+		fmt.Println("Readlink error:", err)
+		return
+	}
+	realPath = filepath.Join(filepath.Dir(bucketPath), realPath)
+	err = filepath.WalkDir(realPath, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			// 处理访问错误，跳过继续
+			//fmt.Printf("Warning: Error accessing %s: %v\n", path, err)
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		// 跳过 .minio.sys 目录（包括软链接形式的）
+		if info.IsDir() && (info.Name() == "." || info.Name() == "..") {
+			fmt.Printf("SKIPPING: %s/\n", path)
+			return filepath.SkipDir
+		}
+
+		// 只统计普通文件，跳过目录
+		if !info.IsDir() {
+			count += 1
+			size += info.Size()
+			fmt.Printf("%s (%d bytes)\n", path, info.Size())
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log("success")
+	t.Log(size)
+	t.Log(count)
 }

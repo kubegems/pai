@@ -69,7 +69,6 @@ helm: ## Package helm chart.
 	helm package -u -d ${BIN_DIR} --version ${VERSION} --app-version ${VERSION} deploy/kubegems-pai
 	helm package -u -d ${BIN_DIR} --version ${JUICE_TENANT_VERSION} --app-version ${JUICE_TENANT_VERSION} deploy/juicefs-tenant
 	helm package -u -d ${BIN_DIR} --version ${CEPH_CSI_VERSION} --app-version ${CEPH_CSI_VERSION} deploy/cephfs-csi
-	helm package -u -d ${BIN_DIR} --version ${CEPHFS_VERSION} --app-version ${CEPHFS_VERSION} deploy/cephfs-pai
 
 clean: ## Clean up all generated and build files.
 	- rm -rf ${BIN_DIR}

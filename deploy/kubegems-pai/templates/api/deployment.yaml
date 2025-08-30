@@ -78,6 +78,9 @@ spec:
             {{- if .Values.api.extraArgs }}
             {{- include "common.tplvalues.render" (dict "value" .Values.api.extraArgs "context" $) | nindent 12 }}
             {{- end }}
+            {{- if .Values.api.storagenamespace }}
+            - --storagenamespace={{ .Values.api.storagenamespace }}
+            {{- end }}
           {{- end }}
           env:
             {{- include "kubegems-pai.common.env" . | indent 12 }}

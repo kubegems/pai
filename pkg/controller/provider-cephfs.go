@@ -156,9 +156,11 @@ func (c *CephFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1bet
 		return err
 	}
 	tenant.Status.State.Staus[StorageSetStatusKeyS3Endpoint] = to.S3Addr
-	internalEndpoint := "http://" + StorageCephFSService + "." + StorageCephFSNamespace + ":9000"
-	tenant.Status.State.Staus[StorageSetStatusKeyS3InnerEndpoint] = internalEndpoint
+	tenant.Status.State.Staus[StorageSetStatusKeyS3InnerEndpoint] = StorageCephfsSetInnerEndpoint()
 	return nil
+}
+func StorageCephfsSetInnerEndpoint() string {
+	return "http://" + StorageCephFSService + "." + StorageCephFSNamespace + ":9000"
 }
 
 type CephFSStorageApplyer struct {

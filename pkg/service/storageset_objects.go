@@ -29,7 +29,7 @@ import (
 )
 
 func (m *CoreService) GetDataManager(ctx context.Context, ss *StorageSet, action *DataManagerAction) error {
-	ns := m.options.Namespace
+	ns := m.options.StoragNamespace
 	if ns == "cephfs-system" {
 		return fmt.Errorf("cephfs unsupported")
 	}
@@ -79,7 +79,7 @@ type DataManagerAction struct {
 func (m *CoreService) UpdateDataManager(
 	ctx context.Context, ss *StorageSet, opts *DataManagerAction,
 ) error {
-	ns := m.options.Namespace
+	ns := m.options.StoragNamespace
 	if ns == "cephfs-system" {
 		return fmt.Errorf("cephfs unsupported")
 	}
@@ -199,7 +199,8 @@ func getUsageFactory() func(ctx context.Context,
 		}
 		adminAK := tenantObj.Status.State.Staus[controller.StorageSetStatusKeyS3AccessKey]
 		adminSK := tenantObj.Status.State.Staus[controller.StorageSetStatusKeyS3SecretKey]
-		adminCli, err := controller.NewAdminClient(adminAK, adminSK, controller.StorageSetInnerEndpoint(tenant), transport)
+		endpoint := tenantObj.Status.State.Staus[controller.StorageSetStatusKeyS3InnerEndpoint]
+		adminCli, err := controller.NewAdminClient(adminAK, adminSK, endpoint, transport)
 		if err != nil {
 			return nil, err
 		}
@@ -207,6 +208,7 @@ func getUsageFactory() func(ctx context.Context,
 		if err != nil {
 			return nil, err
 		}
+		//fmt.Println("usage-->:", info)
 		cu := &cacheUsageInfos{
 			cache:        make(map[string]UsageInfo),
 			lastModified: time.Now(),
@@ -614,7 +616,11 @@ func (m *CoreService) getS3Credentials(ctx context.Context, ss *StorageSet) (str
 	if ss.Public || ak == "" || sk == "" {
 		ak, sk = ss.Status.ReadOnlyUserName, ss.Status.ReadOnlyPassword
 	}
-	return ss.ObjectName(), ak, sk, controller.StorageSetInnerEndpoint(ss.Tenant), nil
+	ns := m.options.StoragNamespace
+	if ns == "cephfs-system" {
+		return ss.ObjectName(), ak, sk, controller.StorageCephfsSetInnerEndpoint(), nil
+	}
+	return ss.ObjectName(), ak, sk, controller.StorageJuicefsSetInnerEndpoint(ss.Tenant), nil
 }
 
 var newS3Client = newS3Factory()
