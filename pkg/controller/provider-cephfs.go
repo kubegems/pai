@@ -9,7 +9,6 @@ import (
 	"k8s.io/utils/pointer"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
-	pluginv1beta1 "kubegems.io/pai/pkg/apis/plugins/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
@@ -157,9 +156,11 @@ func (c *CephFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1bet
 		return err
 	}
 	tenant.Status.State.Staus[StorageSetStatusKeyS3Endpoint] = to.S3Addr
-	internalEndpoint := "http://" + StorageCephFSService + "." + StorageCephFSNamespace + ":9000"
-	tenant.Status.State.Staus[StorageSetStatusKeyS3InnerEndpoint] = internalEndpoint
+	tenant.Status.State.Staus[StorageSetStatusKeyS3InnerEndpoint] = StorageCephfsSetInnerEndpoint()
 	return nil
+}
+func StorageCephfsSetInnerEndpoint() string {
+	return "http://" + StorageCephFSService + "." + StorageCephFSNamespace + ":9000"
 }
 
 type CephFSStorageApplyer struct {

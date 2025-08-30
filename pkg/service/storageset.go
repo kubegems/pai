@@ -344,7 +344,7 @@ func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet, options
 		return nil
 	}
 
-	ssc, err := getStoragesetClientInfo(ctx, cli, storageSetName, namespace)
+	ssc, err := getStoragesetClientInfo(ctx, cli, storageSetName, namespace, m.options.StoragNamespace)
 	if err != nil {
 		return err
 	}
@@ -352,7 +352,7 @@ func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet, options
 	return nil
 }
 
-func getStoragesetClientInfo(ctx context.Context, cli client.Client, storasetName, ns string) ([]StorageSetClient, error) {
+func getStoragesetClientInfo(ctx context.Context, cli client.Client, storasetName, ns, storagens string) ([]StorageSetClient, error) {
 	// 通过storageset找到pv
 	pvc := &corev1.PersistentVolumeClaim{
 		ObjectMeta: metav1.ObjectMeta{

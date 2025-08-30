@@ -104,11 +104,11 @@ func (p *JuiceFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1be
 		return err
 	}
 	tenant.Status.State.Staus[StorageSetStatusKeyS3Endpoint] = to.S3Addr
-	tenant.Status.State.Staus[StorageSetStatusKeyS3InnerEndpoint] = StorageSetInnerEndpoint(tenant.Name)
+	tenant.Status.State.Staus[StorageSetStatusKeyS3InnerEndpoint] = StorageJuicefsSetInnerEndpoint(tenant.Name)
 	return nil
 }
 
-func StorageSetInnerEndpoint(tenant string) string {
+func StorageJuicefsSetInnerEndpoint(tenant string) string {
 	return "http://" + TenantGateWayName(tenant) + ".juicefs-system:9000"
 }
 
@@ -148,7 +148,7 @@ func (p *JuiceFSStorageProvider) SyncS3Info(ctx context.Context, ss *paiv1beta1.
 	adminAK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3AccessKey)
 	adminSK := tryKeys(tenant.Status.State.Staus, StorageSetStatusKeyS3SecretKey)
 	bucketName := ss.Name
-	cli, err := NewAdminClient(adminAK, adminSK, StorageSetInnerEndpoint(tenantname), nil)
+	cli, err := NewAdminClient(adminAK, adminSK, StorageJuicefsSetInnerEndpoint(tenantname), nil)
 	if err != nil {
 		return err
 	}
