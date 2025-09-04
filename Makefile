@@ -43,7 +43,7 @@ generate-apis:
 
 .PHONY: license
 license: ## Add license header to all files.
-	docker run -it -v ${PWD}:/src ghcr.io/google/addlicense -f boilerplate.txt -ignore '**/**.yaml' -ignore Dockerfile  .
+	docker run -it -v ${PWD}:/src ghcr.io/google/addlicense -c 'The Kubegems Authors' -ignore '**/**.yaml' -ignore Dockerfile  .
 
 lint: ## Static code check.
 	${LINTER} run ./...
@@ -92,7 +92,7 @@ release-helm: helm ## Release helm chart.
 ##@ Tools
 CONTROLLER_GEN = ${BIN_DIR}/controller-gen
 controller-gen: ## Download controller-gen locally if necessary.
-	GOBIN=$(abspath ${BIN_DIR}) go install sigs.k8s.io/controller-tools/cmd/controller-gen@v0.15.0
+	GOBIN=$(abspath ${BIN_DIR}) go install sigs.k8s.io/controller-tools/cmd/controller-gen@v0.19.0
 
 LINTER = ${BIN_DIR}/golangci-lint
 linter: ## Download linter locally if necessary.
