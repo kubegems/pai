@@ -24,7 +24,7 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
-	"k8s.io/utils/pointer"
+	"k8s.io/utils/ptr"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -115,10 +115,10 @@ func (p *IngressNetworkProvider) applySvcIngress(
 				return err
 			}
 			if job.Annotations != nil && job.Annotations[pai.AnnotationIngressClassName] != "" {
-				ingress.Spec.IngressClassName = pointer.String(job.Annotations[pai.AnnotationIngressClassName])
+				ingress.Spec.IngressClassName = ptr.To(job.Annotations[pai.AnnotationIngressClassName])
 			}
 			if ingress.Spec.IngressClassName == nil && baseoptions.IngressClassName != "" {
-				ingress.Spec.IngressClassName = pointer.String(baseoptions.IngressClassName)
+				ingress.Spec.IngressClassName = ptr.To(baseoptions.IngressClassName)
 			}
 			for i, port := range role.Ports {
 				if len(ingress.Spec.Rules) <= i {

@@ -969,6 +969,9 @@ items:
         roles:
           - name: job
             image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/label-studio:1.19.0"
+            user:
+              gid: 1001
+              uid: 1001
             replicas: 1
             sku: "{{ .Values.labels.sku }}"
             ports:

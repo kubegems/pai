@@ -446,15 +446,6 @@ func slicesMap[T, R any](list []T, fn func(T) R) []R {
 	return result
 }
 
-func containsAll[T comparable](list []T, names []T) bool {
-	for _, name := range names {
-		if !slices.Contains(list, name) {
-			return false
-		}
-	}
-	return true
-}
-
 func containsAny[T comparable](list []T, names []T) bool {
 	for _, name := range names {
 		if slices.Contains(list, name) {
@@ -474,7 +465,7 @@ func (m *CoreService) DeleteRegionSKU(ctx context.Context, region, name string) 
 	if err != nil {
 		return err
 	}
-	sku := &SKU{Base: Base{Name: name}, Region: region}
+	sku := &SKU{Base: Base{Name: name}}
 	paisku := &paiv1beta1.StockKeepingUnit{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      sku.ObjectName(),

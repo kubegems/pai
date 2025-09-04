@@ -34,7 +34,7 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/pointer"
+	"k8s.io/utils/ptr"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	pluginv1beta1 "kubegems.io/pai/pkg/apis/plugins/v1beta1"
@@ -199,7 +199,7 @@ func (p *JuiceFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1be
 		if err := controllerutil.SetControllerReference(ss, pvc, p.Cli.Scheme()); err != nil {
 			return err
 		}
-		pvc.Spec.StorageClassName = pointer.String(p.TenantStorageClassName(tenantname))
+		pvc.Spec.StorageClassName = ptr.To(p.TenantStorageClassName(tenantname))
 		pvc.Spec.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}
 		pvc.Spec.Resources.Requests = corev1.ResourceList{
 			corev1.ResourceStorage: GetCapacityDef(ss.Spec.Config, DefaultStorageCapacity),
@@ -345,7 +345,7 @@ func (m *StorageApplyer) applyTenantIngress(ctx context.Context,
 			"nginx.ingress.kubernetes.io/proxy-body-size": "0",
 		})
 		if ingress.Spec.IngressClassName == nil && basesetting.IngressClassName != "" {
-			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
+			ingress.Spec.IngressClassName = ptr.To(basesetting.IngressClassName)
 		}
 		if len(ingress.Spec.Rules) == 0 {
 			ingress.Spec.Rules = []networkingv1.IngressRule{{}}

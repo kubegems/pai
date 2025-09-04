@@ -472,11 +472,11 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		},
 		// set downloader pod to non root user to avoid permission issues
 		// if downloader run as root user, the users in the mounted pvc could not access the data if it's not root user
-		// SecurityContext: &corev1.PodSecurityContext{
-		// 	RunAsUser:  pointer.Int64(1000),
-		// 	RunAsGroup: pointer.Int64(1000),
-		// 	FSGroup:    pointer.Int64(1000),
-		// },
+		SecurityContext: &corev1.PodSecurityContext{
+			RunAsUser:  ptr.To(int64(1000)),
+			RunAsGroup: ptr.To(int64(1000)),
+			FSGroup:    ptr.To(int64(1000)),
+		},
 	}
 	if initContainer != nil {
 		pod.Spec.InitContainers = []corev1.Container{*initContainer}

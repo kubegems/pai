@@ -25,7 +25,6 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
 	"kubegems.io/pai/pkg/apis/pai"
-	"kubegems.io/pai/pkg/apis/pai/v1beta1"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -53,7 +52,7 @@ func parseStorageSetDownloaders(ss *paiv1beta1.StorageSet, sset *StorageSet) []D
 	downloaders := map[string]Downloader{}
 	for _, d := range ss.Spec.Downloaders {
 		downloaders[d.Name] = Downloader{
-			StorageDownloaderState: v1beta1.StorageDownloaderState{StorageDownloader: d},
+			StorageDownloaderState: paiv1beta1.StorageDownloaderState{StorageDownloader: d},
 			StorageSetName:         sset.Name,
 			StorageSetKind:         sset.Kind,
 			FullName:               string(sset.Kind) + "/" + sset.Name + NameJobNameSeparator + d.Name,

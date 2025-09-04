@@ -24,7 +24,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -159,7 +158,7 @@ func (m *CoreService) DeleteVisualConfig(ctx context.Context, region, tenant, na
 		return err
 	}
 	vcr := &paiv1beta1.VisualConfig{
-		ObjectMeta: v1.ObjectMeta{
+		ObjectMeta: metav1.ObjectMeta{
 			Name:      VisualConfig{Base: Base{Name: name}, Tenant: tenant}.ObjectName(),
 			Namespace: m.options.Namespace,
 		},

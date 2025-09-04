@@ -9563,6 +9563,15 @@ spec:
                       x-kubernetes-int-or-string: true
                     stockKeepingUnitName:
                       type: string
+                    user:
+                      properties:
+                        gid:
+                          format: int64
+                          type: integer
+                        uid:
+                          format: int64
+                          type: integer
+                      type: object
                     workingDir:
                       type: string
                   type: object

@@ -25,7 +25,6 @@ import (
 
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/errors"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -307,7 +306,7 @@ func (m *CoreService) ExistsStorageSet(ctx context.Context, ss *StorageSet) (boo
 		},
 	}
 	if err := cli.Get(ctx, client.ObjectKeyFromObject(storageset), storageset); err != nil {
-		if errors.IsNotFound(err) {
+		if apierrors.IsNotFound(err) {
 			return false, nil
 		}
 		return false, err
@@ -352,7 +351,7 @@ func (m *CoreService) GetStorageSet(ctx context.Context, ss *StorageSet, options
 	return nil
 }
 
-func getStoragesetClientInfo(ctx context.Context, cli client.Client, storasetName, ns, storagens string) ([]StorageSetClient, error) {
+func getStoragesetClientInfo(ctx context.Context, cli client.Client, storasetName, ns, _ string) ([]StorageSetClient, error) {
 	// 通过storageset找到pv
 	pvc := &corev1.PersistentVolumeClaim{
 		ObjectMeta: metav1.ObjectMeta{
@@ -441,23 +440,23 @@ func (m *CoreService) DeleteStorageSet(ctx context.Context, ss *StorageSet) erro
 
 func staticCheckStorageSet(ss *StorageSet) error {
 	if ss == nil {
-		return errors.NewBadRequest("storageset is required")
+		return apierrors.NewBadRequest("storageset is required")
 	}
 	region, tenant, kind, name := ss.Region, ss.Tenant, ss.Kind, ss.Name
 	if kind == "" {
-		return errors.NewBadRequest("storageset kind is required")
+		return apierrors.NewBadRequest("storageset kind is required")
 	}
 	if region == "" {
-		return errors.NewBadRequest("storageset region is required")
+		return apierrors.NewBadRequest("storageset region is required")
 	}
 	if tenant == "" {
-		return errors.NewBadRequest("storageset tenant is required")
+		return apierrors.NewBadRequest("storageset tenant is required")
 	}
 	if name == "" {
-		return errors.NewBadRequest("storageset name is required")
+		return apierrors.NewBadRequest("storageset name is required")
 	}
 	if !slices.Contains([]string{"default", "system", "public"}, tenant) && ss.IsSystem {
-		return errors.NewBadRequest("system storageset set can only be created in default tenant")
+		return apierrors.NewBadRequest("system storageset set can only be created in default tenant")
 	}
 	return nil
 }

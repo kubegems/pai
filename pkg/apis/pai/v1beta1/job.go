@@ -74,7 +74,15 @@ type JobRole struct {
 	Ports                []JobSpecPort                 `json:"ports,omitempty"`
 	Lifecycle            *corev1.Lifecycle             `json:"lifecycle,omitempty"`
 	HostNetwork          bool                          `json:"hostNetwork,omitempty"`
+	User                 *JobRoleUser                  `json:"user,omitempty"`
 	PodSpec              *corev1.PodSpec               `json:"podSpec,omitempty"` // remove validation
+}
+
+type JobRoleUser struct {
+	UID *int64 `json:"uid,omitempty"`
+	// GID is optional, if not set, will be the same as UID
+	// if set, auto set fsGroup to GID
+	GID *int64 `json:"gid,omitempty"`
 }
 
 type NetworkRequirementPolicy string

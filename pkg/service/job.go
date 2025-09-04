@@ -180,6 +180,7 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 						return mounts
 					}(),
 					Lifecycle: r.Lifecycle,
+					User:      r.User,
 				})
 			}
 			return roles
@@ -258,6 +259,7 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 				return sets
 			}(),
 			Lifecycle: r.Lifecycle,
+			User:      r.User,
 		}
 		if ano := r.Annotations; ano != nil {
 			if skuraw := r.Annotations[RawSKUName]; skuraw != "" {
@@ -307,6 +309,8 @@ type JobRole struct {
 	RestartPolicy   v1.RestartPolicy         `json:"restartPolicy"`
 
 	SimpleAffinities SimpleAffinities `json:"simpleAffinities,omitempty"` // 简单的亲和性调度策略
+
+	User *paiv1beta1.JobRoleUser `json:"user"`
 }
 
 const (
@@ -605,7 +609,9 @@ func (m *CoreService) applyJob(ctx context.Context,
 		applyJobRoleRestartPolicy(job, v1.RestartPolicyAlways)
 		// do not specify working dir if empty
 		// some times user want to use default working dir of image
-		// applyJobWorkingDir(job)
+		if false {
+			applyJobWorkingDir(job)
+		}
 	// only training job need output now
 	case pai.JobKindTraining:
 		if createoutputpath := job.Annotations[pai.AnnotationCreateOutPut]; createoutputpath != "" {

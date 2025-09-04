@@ -45,7 +45,7 @@ func (m *CoreService) Summary(ctx context.Context, region string, tenant string)
 		return nil, err
 	}
 	// total is hard limit of tenant
-	total := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
+	total := corev1.ResourceRequirements{Limits: corev1.ResourceList{}}
 	// declared is the resource declared by jobs but may not be in use
 	declared := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
 	// inuse is the resource used by running jobs
@@ -153,9 +153,9 @@ func (m *CoreService) SummaryCluster(ctx context.Context, region string) (Resour
 	if err != nil {
 		return nil, err
 	}
-	inuse := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
-	total := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
-	declared := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
+	inuse := corev1.ResourceRequirements{Limits: corev1.ResourceList{}}
+	total := corev1.ResourceRequirements{Limits: corev1.ResourceList{}}
+	declared := corev1.ResourceRequirements{Limits: corev1.ResourceList{}}
 
 	// inuse
 	jobsSummary, _ := m.Summary(ctx, region, "")

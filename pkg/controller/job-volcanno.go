@@ -391,6 +391,9 @@ func (r *VolcanoJobProvider) toVolcannoJob(
 		if err := r.applyVGPUCustomize(ctx, &role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid vgpu customize: %w", role.Name, err)
 		}
+		if err := r.applyUser(ctx, &role, &task); err != nil {
+			return fmt.Errorf("job role [%s] invalid user: %w", role.Name, err)
+		}
 		tasks = append(tasks, task)
 	}
 	vjob.Spec.Tasks = tasks
@@ -872,6 +875,23 @@ func (r *VolcanoJobProvider) applyNetworkRequirement(
 		vjob.Spec.NetworkTopology.Mode = "hard"
 	}
 	vjob.Spec.NetworkTopology.HighestTierAllowed = ptr.To((job.Spec.NetworkRequirement.AllowCrossNetworkLevel + 1))
+	return nil
+}
+
+func (r *VolcanoJobProvider) applyUser(
+	_ context.Context, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
+) error {
+	if role.User != nil {
+		if task.Template.Spec.SecurityContext == nil {
+			task.Template.Spec.SecurityContext = &corev1.PodSecurityContext{}
+		}
+		task.Template.Spec.SecurityContext.RunAsUser = role.User.UID
+		task.Template.Spec.SecurityContext.RunAsGroup = role.User.GID
+		// auto set fsGroup if not set
+		if task.Template.Spec.SecurityContext.FSGroup == nil {
+			task.Template.Spec.SecurityContext.FSGroup = role.User.GID
+		}
+	}
 	return nil
 }
 
