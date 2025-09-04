@@ -30,7 +30,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/pointer"
+	"k8s.io/utils/ptr"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -72,10 +72,7 @@ func (r *StorageSetReconciler) UpdateByJobPodStatucChanges() predicate.Predicate
 			for _, status := range pod.Status.ContainerStatuses {
 				countnew += int(status.RestartCount)
 			}
-			if countold != countnew {
-				return true
-			}
-			return false
+			return countold != countnew
 		},
 	}
 }
@@ -440,7 +437,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 					Kind: "PersistentVolumeClaim",
 					Name: originPvc.Name,
 				}
-				pvc.Spec.StorageClassName = pointer.String(StorageCephFSStorageClassName)
+				pvc.Spec.StorageClassName = ptr.To(StorageCephFSStorageClassName)
 				pvc.Spec.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}
 				pvc.Spec.Resources.Requests = corev1.ResourceList{
 					corev1.ResourceStorage: *capacity,

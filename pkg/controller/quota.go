@@ -45,7 +45,7 @@ func (r *QuotaReconciler) SetupController(_ context.Context, mgr ctrl.Manager) e
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Quota{}).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.Quota](r, mgr),
+			NewBetterReconciler(r, mgr),
 		)
 }
 

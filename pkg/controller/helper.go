@@ -116,24 +116,6 @@ func GetCapacityDef(m map[string]string, def resource.Quantity) resource.Quantit
 	return quantity
 }
 
-func getJsonPath(kvs any, pathes ...string) string {
-	ret := kvs
-	for _, k := range pathes {
-		kvs, ok := ret.(map[string]any)
-		if !ok {
-			return ""
-		}
-		if v, ok := kvs[k]; ok {
-			ret = v
-		}
-	}
-	if ret == nil {
-		return ""
-	}
-	str, _ := ret.(string)
-	return str
-}
-
 func setPath[T comparable](into map[string]any, val T, path ...string) T {
 	return setPathOverride(into, val, true, path...)
 }

@@ -6,7 +6,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/pointer"
+	"k8s.io/utils/ptr"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -120,7 +120,7 @@ func (c *CephFSStorageProvider) SyncStorageSet(ctx context.Context, ss *paiv1bet
 		if err := controllerutil.SetControllerReference(ss, pvc, c.Cli.Scheme()); err != nil {
 			return err
 		}
-		pvc.Spec.StorageClassName = pointer.String(StorageCephFSStorageClassName)
+		pvc.Spec.StorageClassName = ptr.To(StorageCephFSStorageClassName)
 		pvc.Spec.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}
 		pvc.Spec.Resources.Requests = corev1.ResourceList{
 			corev1.ResourceStorage: GetCapacityDef(ss.Spec.Config, DefaultStorageCapacity),
@@ -159,6 +159,7 @@ func (c *CephFSStorageProvider) SyncTenant(ctx context.Context, tenant *paiv1bet
 	tenant.Status.State.Staus[StorageSetStatusKeyS3InnerEndpoint] = StorageCephfsSetInnerEndpoint()
 	return nil
 }
+
 func StorageCephfsSetInnerEndpoint() string {
 	return "http://" + StorageCephFSService + "." + StorageCephFSNamespace + ":9000"
 }
@@ -175,12 +176,12 @@ func (m *CephFSStorageApplyer) applyTenantIngress(ctx context.Context, ingresspr
 	ingresshostname := IngressHost(ingressprefix, "cephfs", basesetting.BaseHost)
 	ingress := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: "cephfs", Namespace: m.namespace}}
 	if _, err := controllerutil.CreateOrUpdate(ctx, m.client, ingress, func() error {
-		//pai.MergeLabelsAnnotations(ingress, tenant.Labels, tenant.Annotations)
+		// pai.MergeLabelsAnnotations(ingress, tenant.Labels, tenant.Annotations)
 		pai.MergeLabelsAnnotations(ingress, nil, map[string]string{
 			"nginx.ingress.kubernetes.io/proxy-body-size": "0",
 		})
 		if ingress.Spec.IngressClassName == nil && basesetting.IngressClassName != "" {
-			ingress.Spec.IngressClassName = pointer.String(basesetting.IngressClassName)
+			ingress.Spec.IngressClassName = ptr.To(basesetting.IngressClassName)
 		}
 		if len(ingress.Spec.Rules) == 0 {
 			ingress.Spec.Rules = []networkingv1.IngressRule{{}}

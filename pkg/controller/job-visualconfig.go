@@ -78,7 +78,7 @@ func (r *VisualConfigReconciler) SetupController(_ context.Context, mgr ctrl.Man
 		// 监听pai job 的变化，更新visualconfig的状态
 		Watches(&paiv1beta1.Job{}, handler.EnqueueRequestsFromMapFunc(r.mapJobFn)).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.VisualConfig](r, mgr, func(bro *BetterReconcilerOptions) {
+			NewBetterReconciler(r, mgr, func(bro *BetterReconcilerOptions) {
 				bro.skipSetMessage = true
 			}),
 		)
@@ -155,7 +155,7 @@ func (r *VisualConfigReconciler) getOwnerJob(ctx context.Context, obj *paiv1beta
 	return &job, nil
 }
 
-func (r *VisualConfigReconciler) getPvc(ctx context.Context, job *paiv1beta1.Job, obj *paiv1beta1.VisualConfig) (*corev1.PersistentVolumeClaim, error) {
+func (r *VisualConfigReconciler) getPvc(ctx context.Context, _ *paiv1beta1.Job, obj *paiv1beta1.VisualConfig) (*corev1.PersistentVolumeClaim, error) {
 	pvc := corev1.PersistentVolumeClaim{}
 	err := r.Client.Get(ctx, client.ObjectKey{
 		Name:      obj.Spec.TensorBoardSpec.PVCReference.Name,

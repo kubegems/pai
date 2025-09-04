@@ -21,7 +21,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/pointer"
+	"k8s.io/utils/ptr"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -50,7 +50,7 @@ func (r *QueueReconciler) SetupController(_ context.Context, mgr ctrl.Manager) e
 			handler.EnqueueRequestsFromMapFunc(r.mapQueueTofunc),
 		).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.Queue](r, mgr, WithFinalizer(QueueFinalizer)),
+			NewBetterReconciler(r, mgr, WithFinalizer(QueueFinalizer)),
 		)
 }
 
@@ -73,7 +73,7 @@ func (r *QueueReconciler) Sync(ctx context.Context, obj *paiv1beta1.Queue) error
 		if limitGPU == 0 {
 			volcanoQueue.Spec.Weight = 1
 		}
-		volcanoQueue.Spec.Reclaimable = pointer.Bool(obj.Spec.ReclaimPolicy == paiv1beta1.ReclaimPolicyAllow)
+		volcanoQueue.Spec.Reclaimable = ptr.To(obj.Spec.ReclaimPolicy == paiv1beta1.ReclaimPolicyAllow)
 		volcanoQueue.Spec.Capability = obj.Spec.Limit
 		return nil
 	})

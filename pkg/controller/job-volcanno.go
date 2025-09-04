@@ -28,7 +28,6 @@ import (
 
 	"golang.org/x/exp/maps"
 	corev1 "k8s.io/api/core/v1"
-	v1 "k8s.io/api/core/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -112,7 +111,7 @@ func (r *VolcanoJobProvider) statusFrom(ctx context.Context, status *JobProvider
 		status.Message = ""
 		// fill reason and message
 		for _, cond := range podgroup.Status.Conditions {
-			if cond.Status == v1.ConditionTrue && cond.Type == schedulingv1beta1.PodGroupUnschedulableType {
+			if cond.Status == corev1.ConditionTrue && cond.Type == schedulingv1beta1.PodGroupUnschedulableType {
 				status.Message = cond.Reason + ": " + cond.Message
 				break
 			}
@@ -135,9 +134,9 @@ func (r *VolcanoJobProvider) statusBasicFromJob(ctx context.Context,
 	}
 	// fill job role status's taskResources
 	for _, task := range job.Spec.Tasks {
-		roleResources := v1.ResourceRequirements{
-			Limits:   v1.ResourceList{},
-			Requests: v1.ResourceList{},
+		roleResources := corev1.ResourceRequirements{
+			Limits:   corev1.ResourceList{},
+			Requests: corev1.ResourceList{},
 		}
 		for _, c := range task.Template.Spec.Containers {
 			for i := 0; i < int(task.Replicas); i++ {
@@ -204,13 +203,13 @@ func (r *VolcanoJobProvider) statusFromJob(ctx context.Context,
 func (r *VolcanoJobProvider) statusFromFailedPod(ctx context.Context,
 	job *batchv1alpha1.Job, status *JobProviderStatus,
 ) error {
-	podlist := &v1.PodList{}
+	podlist := &corev1.PodList{}
 	_ = r.Client.List(ctx, podlist,
 		client.InNamespace(job.Namespace),
 		client.MatchingLabels{batchv1alpha1.JobNameKey: job.Name})
 	reasons := make(map[string]int)
 	for _, pod := range podlist.Items {
-		if pod.Status.Phase != v1.PodFailed {
+		if pod.Status.Phase != corev1.PodFailed {
 			continue
 		}
 		if pod.Status.Message != "" {
@@ -305,7 +304,7 @@ func (r *VolcanoJobProvider) RemoveJob(ctx context.Context, job *paiv1beta1.Job)
 	if err := client.IgnoreNotFound(r.Client.Delete(ctx, vjob)); err != nil {
 		return err
 	}
-	return wait.PollImmediateUntil(time.Second, func() (bool, error) {
+	return wait.PollUntilContextCancel(ctx, time.Second, true, func(ctx context.Context) (bool, error) {
 		if err := r.Client.Get(ctx, client.ObjectKeyFromObject(vjob), vjob); err != nil {
 			if apierrors.IsNotFound(err) {
 				return true, nil
@@ -313,7 +312,7 @@ func (r *VolcanoJobProvider) RemoveJob(ctx context.Context, job *paiv1beta1.Job)
 			return false, err
 		}
 		return false, nil
-	}, ctx.Done())
+	})
 }
 
 // nolint: funlen
@@ -479,7 +478,7 @@ func (r *VolcanoJobProvider) applyBasic(_ context.Context,
 	if policy := role.RestartPolicy; policy != "" {
 		task.Template.Spec.RestartPolicy = policy
 	} else {
-		task.Template.Spec.RestartPolicy = v1.RestartPolicyNever
+		task.Template.Spec.RestartPolicy = corev1.RestartPolicyNever
 	}
 	c := getOrCreateContainer(task, role.Name)
 	c.Resources = role.Resources
@@ -510,9 +509,9 @@ func (r *VolcanoJobProvider) applyBasic(_ context.Context,
 func (r *VolcanoJobProvider) applyPorts(_ context.Context,
 	_ *paiv1beta1.Job, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
 ) error {
-	ports := make([]v1.ContainerPort, 0, len(role.Ports))
+	ports := make([]corev1.ContainerPort, 0, len(role.Ports))
 	for _, port := range role.Ports {
-		ports = append(ports, v1.ContainerPort{
+		ports = append(ports, corev1.ContainerPort{
 			Name:          port.Name,
 			ContainerPort: port.Port,
 		})
@@ -528,15 +527,15 @@ func (r *VolcanoJobProvider) applyShm(_ context.Context, _ *paiv1beta1.Job,
 		return nil
 	}
 	container := getOrCreateContainer(task, role.Name)
-	container.VolumeMounts = append(container.VolumeMounts, v1.VolumeMount{
+	container.VolumeMounts = append(container.VolumeMounts, corev1.VolumeMount{
 		Name:      "dshm",
 		MountPath: "/dev/shm",
 	})
-	task.Template.Spec.Volumes = append(task.Template.Spec.Volumes, v1.Volume{
+	task.Template.Spec.Volumes = append(task.Template.Spec.Volumes, corev1.Volume{
 		Name: "dshm",
-		VolumeSource: v1.VolumeSource{
-			EmptyDir: &v1.EmptyDirVolumeSource{
-				Medium:    v1.StorageMediumMemory,
+		VolumeSource: corev1.VolumeSource{
+			EmptyDir: &corev1.EmptyDirVolumeSource{
+				Medium:    corev1.StorageMediumMemory,
 				SizeLimit: &role.SHMSize,
 			},
 		},
@@ -548,7 +547,7 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 	job *paiv1beta1.Job, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
 ) error {
 	c := getOrCreateContainer(task, role.Name)
-	volumes, volumeMounts := []v1.Volume{}, []v1.VolumeMount{}
+	volumes, volumeMounts := []corev1.Volume{}, []corev1.VolumeMount{}
 	for _, vol := range role.Mounts {
 		ss, err := r.getStorageSet(ctx, vol.Name, job.Namespace)
 		if err != nil {
@@ -568,17 +567,17 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 			}
 			// readonly from storage set or volume mount
 			readonly := GetReadOnlyDef(ss.Spec.Config, false) || vol.Readonly
-			volumes = append(volumes, v1.Volume{Name: simplestMountName, VolumeSource: v1.VolumeSource{
-				PersistentVolumeClaim: &v1.PersistentVolumeClaimVolumeSource{ClaimName: pvcname, ReadOnly: readonly},
+			volumes = append(volumes, corev1.Volume{Name: simplestMountName, VolumeSource: corev1.VolumeSource{
+				PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: pvcname, ReadOnly: readonly},
 			}})
-			volumeMounts = append(volumeMounts, v1.VolumeMount{
+			volumeMounts = append(volumeMounts, corev1.VolumeMount{
 				Name:      simplestMountName,
 				MountPath: vol.Path,
 				ReadOnly:  readonly,
 				// https://juicefs.com/docs/csi/guide/pv/#automatic-mount-point-recovery
 				// set mount propagation to HostToContainer to support automatic mount point recovery from host
-				MountPropagation: func() *v1.MountPropagationMode {
-					mode := v1.MountPropagationHostToContainer
+				MountPropagation: func() *corev1.MountPropagationMode {
+					mode := corev1.MountPropagationHostToContainer
 					return &mode
 				}(),
 			})
@@ -589,10 +588,10 @@ func (r *VolcanoJobProvider) applyMounts(ctx context.Context,
 			if c.WorkingDir == "" {
 				c.WorkingDir = vol.Path
 			}
-			volumes = append(volumes, v1.Volume{Name: simplestMountName, VolumeSource: v1.VolumeSource{
-				EmptyDir: &v1.EmptyDirVolumeSource{},
+			volumes = append(volumes, corev1.Volume{Name: simplestMountName, VolumeSource: corev1.VolumeSource{
+				EmptyDir: &corev1.EmptyDirVolumeSource{},
 			}})
-			volumeMounts = append(volumeMounts, v1.VolumeMount{Name: simplestMountName, MountPath: vol.Path})
+			volumeMounts = append(volumeMounts, corev1.VolumeMount{Name: simplestMountName, MountPath: vol.Path})
 		}
 	}
 	// set volumes and volumeMounts
@@ -646,17 +645,17 @@ func (r *VolcanoJobProvider) applyConfigs(ctx context.Context,
 		}
 		mountName := fmt.Sprintf("config-%s", mountpathb64)
 		for filename := range data {
-			c.VolumeMounts = append(c.VolumeMounts, v1.VolumeMount{
+			c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{
 				Name:      mountName,
 				MountPath: path.Join(mountpath, filename),
 				SubPath:   filename,
 			})
 		}
-		task.Template.Spec.Volumes = append(task.Template.Spec.Volumes, v1.Volume{
+		task.Template.Spec.Volumes = append(task.Template.Spec.Volumes, corev1.Volume{
 			Name: mountName,
-			VolumeSource: v1.VolumeSource{
-				ConfigMap: &v1.ConfigMapVolumeSource{
-					LocalObjectReference: v1.LocalObjectReference{Name: cm.Name},
+			VolumeSource: corev1.VolumeSource{
+				ConfigMap: &corev1.ConfigMapVolumeSource{
+					LocalObjectReference: corev1.LocalObjectReference{Name: cm.Name},
 				},
 			},
 		})
@@ -674,23 +673,23 @@ func CommonPrefix(a, b string) string {
 	return a
 }
 
-func getOrCreateContainer(task *batchv1alpha1.TaskSpec, name string) *v1.Container {
+func getOrCreateContainer(task *batchv1alpha1.TaskSpec, name string) *corev1.Container {
 	for i, c := range task.Template.Spec.Containers {
 		if c.Name == name {
 			return &task.Template.Spec.Containers[i]
 		}
 	}
-	task.Template.Spec.Containers = append(task.Template.Spec.Containers, v1.Container{Name: name})
+	task.Template.Spec.Containers = append(task.Template.Spec.Containers, corev1.Container{Name: name})
 	return &task.Template.Spec.Containers[len(task.Template.Spec.Containers)-1]
 }
 
-func getOrCreateInitContainer(task *batchv1alpha1.TaskSpec, name string) *v1.Container {
+func getOrCreateInitContainer(task *batchv1alpha1.TaskSpec, name string) *corev1.Container {
 	for i := range task.Template.Spec.InitContainers {
 		if task.Template.Spec.InitContainers[i].Name == name {
 			return &task.Template.Spec.InitContainers[i]
 		}
 	}
-	task.Template.Spec.InitContainers = append(task.Template.Spec.InitContainers, v1.Container{Name: name})
+	task.Template.Spec.InitContainers = append(task.Template.Spec.InitContainers, corev1.Container{Name: name})
 	return &task.Template.Spec.InitContainers[len(task.Template.Spec.InitContainers)-1]
 }
 
@@ -720,13 +719,13 @@ func (r *VolcanoJobProvider) applySku(ctx context.Context,
 	container := getOrCreateContainer(task, role.Name)
 	for _, resource := range sku.Spec.Resources {
 		if container.Resources.Requests == nil {
-			container.Resources.Requests = v1.ResourceList{}
+			container.Resources.Requests = corev1.ResourceList{}
 		}
 		if container.Resources.Limits == nil {
-			container.Resources.Limits = v1.ResourceList{}
+			container.Resources.Limits = corev1.ResourceList{}
 		}
-		container.Resources.Limits[v1.ResourceName(resource.Name)] = resource.Limit
-		container.Resources.Requests[v1.ResourceName(resource.Name)] = resource.Request
+		container.Resources.Limits[corev1.ResourceName(resource.Name)] = resource.Limit
+		container.Resources.Requests[corev1.ResourceName(resource.Name)] = resource.Request
 
 		task.Template.Spec.NodeSelector = pai.MergeMap(task.Template.Spec.NodeSelector, resource.Labels)
 	}
@@ -743,14 +742,14 @@ func (r *VolcanoJobProvider) applyDistributionInfo(_ context.Context,
 		return nil
 	}
 
-	vl := v1.Volume{Name: "pai-distribution", VolumeSource: v1.VolumeSource{
-		EmptyDir: &v1.EmptyDirVolumeSource{},
+	vl := corev1.Volume{Name: "pai-distribution", VolumeSource: corev1.VolumeSource{
+		EmptyDir: &corev1.EmptyDirVolumeSource{},
 	}}
-	pai.InjectArray(&task.Template.Spec.Volumes, vl, func(v v1.Volume) string {
+	pai.InjectArray(&task.Template.Spec.Volumes, vl, func(v corev1.Volume) string {
 		return v.Name
 	})
 
-	vm := v1.VolumeMount{Name: "pai-distribution", MountPath: "/distribution"}
+	vm := corev1.VolumeMount{Name: "pai-distribution", MountPath: "/distribution"}
 	container := getOrCreateContainer(task, role.Name)
 	initContainer := getOrCreateInitContainer(task, "pai-distribution")
 
@@ -760,21 +759,21 @@ func (r *VolcanoJobProvider) applyDistributionInfo(_ context.Context,
 	}
 	roleGPUNum, exist := container.Resources.Limits[GPUResourceName]
 	if exist {
-		initContainer.Env = append(initContainer.Env, v1.EnvVar{
+		initContainer.Env = append(initContainer.Env, corev1.EnvVar{
 			Name:  "GPU_NUM",
 			Value: roleGPUNum.String(),
 		})
 	}
 
-	pai.MergeArray(&initContainer.Env, &job.Spec.DistributionSpec.Env, func(v v1.EnvVar) string {
+	pai.MergeArray(&initContainer.Env, &job.Spec.DistributionSpec.Env, func(v corev1.EnvVar) string {
 		return v.Name
 	})
 
-	pai.InjectArray(&container.VolumeMounts, vm, func(v v1.VolumeMount) string {
+	pai.InjectArray(&container.VolumeMounts, vm, func(v corev1.VolumeMount) string {
 		return v.Name
 	})
 
-	pai.InjectArray(&initContainer.VolumeMounts, vm, func(v v1.VolumeMount) string {
+	pai.InjectArray(&initContainer.VolumeMounts, vm, func(v corev1.VolumeMount) string {
 		return v.Name
 	})
 	return nil
@@ -786,7 +785,7 @@ func (r *VolcanoJobProvider) applyPrivileged(
 	if role.Privileged {
 		for i := range task.Template.Spec.Containers {
 			if task.Template.Spec.Containers[i].SecurityContext == nil {
-				task.Template.Spec.Containers[i].SecurityContext = &v1.SecurityContext{}
+				task.Template.Spec.Containers[i].SecurityContext = &corev1.SecurityContext{}
 			}
 			task.Template.Spec.Containers[i].SecurityContext.Privileged = ptr.To(true)
 		}
@@ -826,13 +825,13 @@ func (r *VolcanoJobProvider) applyVGPUCustomize(
 		// set env GPU_CORE_UTILIZATION_POLICY="force" if not set
 		for i := range task.Template.Spec.Containers {
 			if task.Template.Spec.Containers[i].Env == nil {
-				task.Template.Spec.Containers[i].Env = []v1.EnvVar{}
+				task.Template.Spec.Containers[i].Env = []corev1.EnvVar{}
 			}
-			idx := slices.IndexFunc(task.Template.Spec.Containers[i].Env, func(env v1.EnvVar) bool {
+			idx := slices.IndexFunc(task.Template.Spec.Containers[i].Env, func(env corev1.EnvVar) bool {
 				return env.Name == pai.GPUCoreUtilizationPolicyEnv
 			})
 			if idx == -1 {
-				task.Template.Spec.Containers[i].Env = append(task.Template.Spec.Containers[i].Env, v1.EnvVar{
+				task.Template.Spec.Containers[i].Env = append(task.Template.Spec.Containers[i].Env, corev1.EnvVar{
 					Name:  pai.GPUCoreUtilizationPolicyEnv,
 					Value: pai.GPUCoreUtilizationPolicyForce,
 				})
@@ -896,7 +895,7 @@ func (r *VolcanoJobProvider) injectGitInitContainer(_ context.Context,
 ) error {
 	initcontainer := getOrCreateInitContainer(task, "git-"+intovolname)
 	initcontainer.WorkingDir = GitInitCloneDir
-	initcontainer.VolumeMounts = append(initcontainer.VolumeMounts, v1.VolumeMount{
+	initcontainer.VolumeMounts = append(initcontainer.VolumeMounts, corev1.VolumeMount{
 		Name: intovolname, MountPath: GitInitCloneDir,
 	})
 	return completedGitContainer(initcontainer, config, r.Images.Git)

@@ -43,7 +43,7 @@ func (r *TenantReconciler) SetupController(_ context.Context, mgr ctrl.Manager) 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paiv1beta1.Tenant{}).
 		Complete(
-			NewBetterReconciler[*paiv1beta1.Tenant](r, mgr,
+			NewBetterReconciler(r, mgr,
 				WithFinalizer(TenantFinalizer),
 			),
 		)

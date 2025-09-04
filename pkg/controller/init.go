@@ -21,7 +21,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -48,14 +47,14 @@ func InitResources(ctx context.Context, cli client.Client, options *Options) err
 	objects := []client.Object{
 		// default tenant
 		&paiv1beta1.Tenant{
-			ObjectMeta: v1.ObjectMeta{
+			ObjectMeta: metav1.ObjectMeta{
 				Name:      "default",
 				Namespace: options.Namespace,
 			},
 			Spec: paiv1beta1.TenantSpec{},
 		},
 		&paiv1beta1.Queue{
-			ObjectMeta: v1.ObjectMeta{
+			ObjectMeta: metav1.ObjectMeta{
 				Name:      DefaultModelingQueueName,
 				Namespace: options.Namespace,
 				Annotations: map[string]string{
@@ -67,7 +66,7 @@ func InitResources(ctx context.Context, cli client.Client, options *Options) err
 			},
 		},
 		&paiv1beta1.Queue{
-			ObjectMeta: v1.ObjectMeta{
+			ObjectMeta: metav1.ObjectMeta{
 				Name:      DefaultInferenceQueueName,
 				Namespace: options.Namespace,
 				Annotations: map[string]string{

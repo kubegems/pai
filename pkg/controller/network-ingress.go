@@ -31,23 +31,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
-func ingressPrefix(ss *paiv1beta1.StorageSet) string {
-	prefix := ""
-	if labels := ss.Labels; labels != nil {
-		switch labels[pai.LabelStorageSetKind] {
-		case "dataset":
-			prefix = "ds"
-		case "modelset":
-			prefix = "ms"
-		case "output":
-			prefix = "out"
-		case "workspace":
-			prefix = "pdw"
-		}
-	}
-	return string(prefix)
-}
-
 var _ NetworkProvider = &IngressNetworkProvider{}
 
 type RuntimeIngressOptions struct {

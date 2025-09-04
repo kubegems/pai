@@ -29,7 +29,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/pointer"
+	"k8s.io/utils/ptr"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -164,7 +164,7 @@ func (r *JobReconciler) setReplicasAdjust(ctx context.Context, job *paiv1beta1.J
 	log := logr.FromContextOrDiscard(ctx)
 	hpaRole := getHPARole(job)
 	if job.Spec.Replicas == nil {
-		job.Spec.Replicas = pointer.Int32(int32(hpaRole.Replicas))
+		job.Spec.Replicas = ptr.To(int32(hpaRole.Replicas))
 		log.Info("job replicas not set, set to role replicas", "role", hpaRole.Name, "replicas", hpaRole.Replicas)
 		return true, nil
 	} else {

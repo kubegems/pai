@@ -83,7 +83,6 @@ func TestGetAccountInfo(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Log(u)
-
 }
 
 func TestCreatePolicy(t *testing.T) {
@@ -93,7 +92,7 @@ func TestCreatePolicy(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	var u = []struct {
+	u := []struct {
 		ak     string
 		sk     string
 		policy string
@@ -116,29 +115,28 @@ func TestCreatePolicy(t *testing.T) {
 		},
 	}
 	for _, element := range u {
-		//创建只读用户
+		// 创建只读用户
 		if err = cli.AddUser(ctx, element.ak, element.sk); err != nil {
 			t.Fatal(err)
 		}
 		var rawPolicy []byte
-		if element.status == "readonly" {
+		switch element.status {
+		case "readonly":
 			// 创建只读的policy
 			rawPolicy = generateBucketReadOnly(element.bucket)
-
-		} else if element.status == "readwrite" {
+		case "readwrite":
 			// 创建读写的policy
 			rawPolicy = generateBucketReadWrite(element.bucket)
 		}
 		if err = cli.AddCannedPolicy(ctx, element.policy, rawPolicy); err != nil {
 			t.Fatal(err)
 		}
-		//给用户绑定policy
+		// 给用户绑定policy
 		if err = cli.SetPolicy(ctx, element.policy, element.ak, false); err != nil {
 			t.Fatal(err)
 		}
 	}
 	t.Log("finished")
-
 }
 
 func TestBase64EncodeCharSet(t *testing.T) {
@@ -150,10 +148,9 @@ func TestBase64EncodeCharSet(t *testing.T) {
 
 	if isGBK(str1) {
 		t.Log("GBK")
-		utf8Data, _ := simplifiedchinese.GBK.NewDecoder().Bytes(str1) //将gbk再转换为utf-8
+		utf8Data, _ := simplifiedchinese.GBK.NewDecoder().Bytes(str1) // 将gbk再转换为utf-8
 		fmt.Println("after convert:", string(utf8Data))
 	}
-
 }
 
 func isGBK(data []byte) bool {
@@ -161,11 +158,11 @@ func isGBK(data []byte) bool {
 	var i int = 0
 	for i < length {
 		if data[i] <= 0x7f {
-			//编码0~127,只有一个字节的编码，兼容ASCII码
+			// 编码0~127,只有一个字节的编码，兼容ASCII码
 			i++
 			continue
 		} else {
-			//大于127的使用双字节编码，落在gbk编码范围内的字符
+			// 大于127的使用双字节编码，落在gbk编码范围内的字符
 			if data[i] >= 0x81 &&
 				data[i] <= 0xfe &&
 				data[i+1] >= 0x40 &&

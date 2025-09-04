@@ -23,7 +23,6 @@ import (
 )
 
 func Test_calcRequest(t *testing.T) {
-	type args struct{}
 	tests := []struct {
 		limit      string
 		percentage int
