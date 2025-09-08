@@ -106,7 +106,7 @@ func NewDefaultOptions() *Options {
 			Git:                     "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/git-downloader:latest",
 			DistributionInitializer: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/distribution-initializer:latest",
 			Ternsorboard:            "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/tensorboard:2.16.2",
-			PythonEnv:               "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/anaconda3:v0.0.4",
+			PythonEnv:               "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/anaconda3:latest",
 			CopyData:                "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/mc:v0.0.1",
 			ModulePubTask:           "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/module-pub:latest",
 			Generalization:          "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/dataset-enhance:latest",
