@@ -353,7 +353,6 @@ items:
                 --quantization gguf
                 --enable-prefix-caching
                 --enable-chunked-prefill
-                --chat-template /workspace/models/template_deepseek_r1.jinja
   description: 采用Q4量化后的DeepSeep模型,最大支持参数32B以下,适合在显存在24GB下环境快速体验模型能力
   displayName: DeepSeek(入门级)
   kind: llm
@@ -479,7 +478,6 @@ items:
                 --max-num-batched-tokens 65536
                 --enable-prefix-caching
                 --enable-chunked-prefill
-                --chat-template /workspace/models/template_deepseek_r1.jinja
         {{- else }}
         {{- end }}
   description: DeepSeek-R1满血版(671B)模型,性能与OpenAI-o1相当
@@ -661,7 +659,6 @@ items:
                 --max-num-batched-tokens 32768
                 --enable-prefix-caching
                 --enable-chunked-prefill
-                --chat-template /workspace/models/template_deepseek_r1.jinja
   description: 采用推理性能优化后的DeepSeek模型,支持参数规模32B和70B,适合企业的通用场景
   displayName: DeepSeek(企业级)
   kind: llm
@@ -928,7 +925,7 @@ items:
                   key: $.name
                   selectable: $.labels['pai.kubegems.io/labeling']
             group:
-              default: labels
+              default: labels@local.ai
               format: email
               title: 团队名称(仅支持英文名称,用邮箱格式，如labels@local.ai)
               type: string
@@ -968,7 +965,7 @@ items:
       config:
         roles:
           - name: job
-            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/label-studio:1.19.0"
+            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/label-studio:1.20.0"
             user:
               gid: 1001
               uid: 1001
@@ -993,6 +990,8 @@ items:
               - name: DATA_UPLOAD_MAX_NUMBER_FILES
                 value: "1000000"
               - name: LATEST_VERSION_CHECK
+                value: "false"
+              - name: USE_ENFORCE_CSRF_CHECKS
                 value: "false"
               - name: FRONTEND_SENTRY_DSN
                 value: ""
@@ -1855,6 +1854,945 @@ items:
   kind: training
   name: LLM
 - annotations:
+    pai.kubegems.io/description-markdown: <p>NVIDIA Megatron-LM 是nvidia推出的大模型训练框架。</p><p>当前框架仅仅支持单机
+      &amp; 单机多卡。</p><p>需要提前准备好数据转换工作。详情参考 https://github.com/NVIDIA/Megatron-LM</p>
+  config:
+    schema:
+      properties:
+        gptparams:
+          additionalProperties: true
+          cols: 6
+          properties:
+            attentionBackend:
+              default: auto
+              description: 自注意力算子的后端类型，可以是auto、flash等，选择优化的注意力实现方式
+              enum:
+              - auto
+              - flash
+              - fused
+              - unfused
+              - local
+              title: Attention后端
+              type: string
+              x-order: 6
+            hiddenSize:
+              default: 512
+              description: Transformer隐藏层和特征表示的维数
+              title: 隐藏层大小
+              type: integer
+              x-order: 2
+            maxPositionEmbeddings:
+              default: 1024
+              description: 最大可嵌入的位置编码长度
+              title: 最大位置编码
+              type: integer
+              x-order: 5
+            numAttentionHeads:
+              default: 8
+              description: 多头自注意力机制中的head数
+              title: 多头注意力数
+              type: integer
+              x-order: 3
+            numLayers:
+              default: 12
+              description: Transformer网络堆叠的层数
+              title: 模型层数
+              type: integer
+              x-order: 1
+            seqLength:
+              default: 1024
+              description: 每次训练接收的最大token数（即最大上下文长度）
+              title: 序列长度
+              type: integer
+              x-order: 4
+          title: GPT模型参数配置
+          type: object
+          x-order: 2
+        parallelParams:
+          additionalProperties: true
+          cols: 6
+          properties:
+            pipelineModelParallelSize:
+              default: 1
+              description: Transformer整体的pipeline分为多少块流水线(纵向分块缩短显存压力)
+              title: 流水线并行大小
+              type: integer
+            tensorModelParallelSize:
+              default: 1
+              description: Transformer每层参数进行张量并行的分块数（横向），即几卡一起算一个整个假的大参数矩阵
+              title: 张量并行大小
+              type: integer
+          title: 并行参数配置
+          type: object
+          x-order: 3
+        params:
+          additionalProperties: true
+          cols: 4
+          properties:
+            adamBeta1:
+              default: 0.9
+              description: Adam优化器超参数beta1，决定一阶矩估计（平均值）的滑动平均
+              title: Adam Beta1
+              type: number
+            adamBeta2:
+              default: 0.95
+              description: Adam优化器超参数beta2，决定二阶矩估计（方差）的滑动平均
+              title: Adam Beta2
+              type: number
+            clipGrad:
+              default: 1
+              description: 防止梯度爆炸的全局范数最大值
+              title: 梯度裁剪
+              type: number
+            evalInterval:
+              default: 1000
+              description: 多少训练步评估（validation）一次
+              title: 评估间隔
+              type: integer
+            evalIters:
+              default: 10
+              description: 每训练evalInterval次step后，连续多少步做模型评估
+              title: 评估步数
+              type: integer
+            fp16:
+              default: true
+              description: 是否启用半精度训练，通常显示为命令行参数如--fp16
+              title: 是否使用FP16
+              type: boolean
+            globalBatchSize:
+              default: 8
+              description: 所有进程整体上参与一个更新step的总样本数量
+              title: 全局批大小
+              type: integer
+              x-order: 2
+            initMethodStd:
+              default: 0.006
+              description: 参数初始化时W服从的正态分布标准差
+              title: 初始化标准差
+              type: number
+            logInterval:
+              default: 100
+              description: 每隔多少step打印一次log
+              title: 日志间隔
+              type: integer
+            lr:
+              default: 6e-05
+              description: 训练时初始学习率
+              title: 学习率
+              type: number
+            lrDecayIters:
+              default: 1000
+              description: 触发学习率decay操作的总步数
+              title: 学习率衰减步数
+              type: integer
+            lrDecayStyle:
+              default: cosine
+              description: 训练过程学习率调整方式，比如'cosine'余弦设计
+              enum:
+              - cosine
+              - linear
+              - constant
+              title: 学习率衰减方式
+              type: string
+            lrWarmupFraction:
+              default: 0.001
+              description: 前若干迭代step的初始学习率warmup比例 (0~1之间)
+              title: 学习率预热比例
+              type: number
+            microBatchSize:
+              default: 4
+              description: 此进程每次参与前向反向传播的样本数（进程内的小批次大小）
+              title: 微批大小
+              type: integer
+              x-order: 1
+            minLr:
+              default: 6e-06
+              description: 学习率最小边界，不会降到0
+              title: 最小学习率
+              type: number
+            saveInterval:
+              default: 1000
+              description: 训练流程中模型checkpoint的保存间隔（迭代数）
+              title: 保存间隔
+              type: integer
+            split:
+              default: 949,50,1
+              description: 用于切分数据集为训练集/评估集/测试集比例
+              title: 数据集划分
+              type: string
+            tokenizerType:
+              default: GPT2BPETokenizer
+              description: 用于输入文本处理的分词器类别
+              enum:
+              - GPT2BPETokenizer
+              - BertWordPieceLowerCase
+              - BertWordPieceCase
+              - SentencePieceTokenizer
+              - GPTSentencePieceTokenizer
+              - HuggingFaceTokenizer
+              - Llama2Tokenizer
+              - TikTokenizer
+              - MultimodalTokenizer
+              - NullTokenizer
+              - NullMultimodalTokenizer
+              - SFTTokenizer
+              title: 分词器类型
+              type: string
+              x-order: 3
+            trainIters:
+              default: 1000
+              description: 训练主过程总迭代步数
+              title: 训练迭代数
+              type: integer
+            weightDecay:
+              default: 0.1
+              description: 训练时L2正则化（权重衰减因子），促进模型泛化
+              title: 权重衰减
+              type: number
+          title: 训练参数配置
+          type: object
+          x-order: 4
+        train:
+          properties:
+            checkpointPath:
+              default: /workspace/output/ckpt
+              description: 用于保存模型checkpoint的目录路径
+              title: Checkpoint保存路径
+              type: string
+              x-order: 2
+            dataPath:
+              default: /workspace/datasets/data/meg-gpt2_text_document
+              description: 预训练数据的路径
+              title: 数据路径
+              type: string
+              x-order: 4
+            dataset_dir_name:
+              description: 预训练数据需要提前做数据处理，需要Megatron-LM 支持的数据集
+              properties:
+                kind:
+                  type: string
+                name:
+                  type: string
+                source:
+                  type: string
+                targetPath:
+                  type: string
+              title: 预训练数据需要提前做数据处理，需要Megatron-LM 支持的数据集
+              type: object
+              x-storageset-enum:
+                type: dataset
+            gpusPerNode:
+              default: 1
+              description: 每一个节点（服务器）上使用的GPU数量
+              title: 每节点GPU数
+              type: integer
+              x-order: 3
+            masterAddr:
+              default: localhost
+              description: 分布式训练时使用的主节点的主机地址（hostname/IP）
+              title: 主节点地址
+              type: string
+              x-order: 4
+            masterPort:
+              default: 6000
+              description: 分布式训练端口号，与masterAddr一组用于通信
+              title: 主节点端口
+              type: integer
+              x-order: 5
+            mergeFile:
+              default: /workspace/datasets/data/gpt2-merges.txt
+              description: Tokenizer BPE或者分词合并文件路径
+              title: Merge文件
+              type: string
+              x-order: 4
+            nodeRank:
+              default: 0
+              description: 当前节点在集群中的编号（从0开始）
+              title: 节点序号
+              type: integer
+              x-order: 7
+            numNodes:
+              default: 1
+              description: 分布式集群中的节点总数
+              title: 节点数
+              type: integer
+              x-order: 6
+            output:
+              cols: 6
+              properties:
+                subPath:
+                  title: 工作空间子路径(选填)
+                  type: string
+                workspaces:
+                  title: 选择工作空间，用于保存预训练的输出目录(默认/workspace/output/ckpt)
+                  type: string
+                  x-editable: false
+                  x-order: 1
+                  x-remote-enum:
+                    table:
+                      columns:
+                      - description: 名称
+                        jsonPath: $.displayName
+                        title: 名称
+                        type: string
+                      - description: 详情
+                        jsonPath: $.description
+                        title: 描述
+                        type: string
+                        width: 400
+                      - description: 创建人
+                        jsonPath: $.creator
+                        title: 创建人
+                        type: string
+                      http:
+                        jsonPath: $.data.list
+                        url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/workspaces?page=1&size=1000
+                      key: $.name
+              title: 模型输出设置
+              type: object
+              x-order: 2
+            sku:
+              cols: 6
+              title: SKU规格
+              type: string
+              x-sku-enum:
+                type: gpu
+            tensorboardLogsPath:
+              default: /workspace/output/logs
+              description: Tensorboard训练和评估日志存放路径
+              title: Tensorboard日志路径
+              type: string
+              x-order: 4
+            vocabFile:
+              default: /workspace/datasets/data/gpt2-vocab.json
+              description: Tokenizer使用的vocab词表json文件路径
+              title: 词表文件
+              type: string
+              x-order: 4
+          title: 数据集 & SKU 配置
+          type: object
+          x-order: 1
+      type: object
+    template: |-
+      labels:
+        llm-job-type: tuning
+      config:
+        roles:
+        - name: job
+          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/megatron-lm:beta1"
+          annotations:
+             pai.kubegems.io/job-tensorboard-logdir: /workspace/output
+          replicas: 1
+          sku: {{ .Values.train.sku }}
+          shmSize: 8Gi
+          command:
+          - bash
+          - -c
+          - "cd /workspace/Megatron-LM && ./train_gpt.sh"
+          env:
+            - name: GPUS_PER_NODE
+              value: "{{ .Values.train.gpusPerNode }}"
+            - name: MASTER_ADDR
+              value: "{{ .Values.train.masterAddr }}"
+            - name: MASTER_PORT
+              value: "{{ .Values.train.masterPort }}"
+            - name: NUM_NODES
+              value: "{{ .Values.train.numNodes }}"
+            - name: NODE_RANK
+              value: "{{ .Values.train.nodeRank }}"
+            - name: CHECKPOINT_PATH
+              value: "{{ .Values.train.checkpointPath }}"
+            - name: TENSORBOARD_LOGS_PATH
+              value: "{{ .Values.train.tensorboardLogsPath }}"
+            - name: VOCAB_FILE
+              value: "{{ .Values.train.vocabFile }}"
+            - name: MERGE_FILE
+              value: "{{ .Values.train.mergeFile }}"
+            - name: DATA_PATH
+              value: "{{ .Values.train.dataPath }}"
+            - name: NUM_LAYERS
+              value: "{{ .Values.gptparams.numLayers }}"
+            - name: HIDDEN_SIZE
+              value: "{{ .Values.gptparams.hiddenSize }}"
+            - name: NUM_ATTENTION_HEADS
+              value: "{{ .Values.gptparams.numAttentionHeads }}"
+            - name: SEQ_LENGTH
+              value: "{{ .Values.gptparams.seqLength }}"
+            - name: MAX_POSITION_EMBEDDINGS
+              value: "{{ .Values.gptparams.maxPositionEmbeddings }}"
+            - name: ATTENTION_BACKEND
+              value: "{{ .Values.gptparams.attentionBackend }}"
+            - name: MICRO_BATCH_SIZE
+              value: "{{ .Values.params.microBatchSize }}"
+            - name: GLOBAL_BATCH_SIZE
+              value: "{{ .Values.params.globalBatchSize }}"
+            - name: TOKENIZER_TYPE
+              value: "{{ .Values.params.tokenizerType }}"
+            - name: TRAIN_ITERS
+              value: "{{ .Values.params.trainIters }}"
+            - name: WEIGHT_DECAY
+              value: "{{ .Values.params.weightDecay }}"
+            - name: ADAM_BETA1
+              value: "{{ .Values.params.adamBeta1 }}"
+            - name: ADAM_BETA2
+              value: "{{ .Values.params.adamBeta2 }}"
+            - name: INIT_METHOD_STD
+              value: "{{ .Values.params.initMethodStd }}"
+            - name: CLIP_GRAD
+              value: "{{ .Values.params.clipGrad }}"
+            {{- if .Values.params.fp16 }}
+            - name: FP16
+              value: --fp16
+            {{- end }}
+            - name: LR
+              value: "{{ .Values.params.lr }}"
+            - name: LR_DECAY_STYLE
+              value: "{{ .Values.params.lrDecayStyle }}"
+            - name: MIN_LR
+              value: "{{ .Values.params.minLr }}"
+            - name: LR_WARMUP_FRACTION
+              value: "{{ .Values.params.lrWarmupFraction }}"
+            - name: LR_DECAY_ITERS
+              value: "{{ .Values.params.lrDecayIters }}"
+            - name: TENSOR_MODEL_PARALLEL_SIZE
+              value: "{{ .Values.parallelParams.tensorModelParallelSize }}"
+            - name: PIPELINE_MODEL_PARALLEL_SIZE
+              value: "{{ .Values.parallelParams.pipelineModelParallelSize }}"
+            - name: SPLIT
+              value: "{{ .Values.params.split }}"
+            - name: LOG_INTERVAL
+              value: "{{ .Values.params.logInterval }}"
+            - name: SAVE_INTERVAL
+              value: "{{ .Values.params.saveInterval }}"
+            - name: EVAL_INTERVAL
+              value: "{{ .Values.params.evalInterval }}"
+            - name: EVAL_ITERS
+              value: "{{ .Values.params.evalIters }}"
+          volumeMountSets:
+          - name: {{ .Values.train.dataset_dir_name.name }}
+            kind: dataset
+            targetPath: /workspace/datasets
+          - name: {{ .Values.train.output.workspaces }}
+            kind: workspace
+            targetPath: /workspace/output
+  description: |-
+    NVIDIA Megatron-LM 是nvidia推出的大模型训练框架。
+    当前框架处于演示目的，仅仅支持单机 & 单机多卡。通常大模型预训练是一个庞大的工程，需要大规模算力集群，对网络通信网络，存储等要求极高，如果要进行大模型预训练，请联系平台管理员。
+  displayName: Megatron-LM（预训练）
+  kind: training
+  name: Megatron-LM
+- config:
+    schema:
+      properties:
+        inference:
+          properties:
+            GpuUtilization:
+              default: "0.9"
+              enum:
+              - "0.7"
+              - "0.75"
+              - "0.8"
+              - "0.85"
+              - "0.9"
+              - "0.95"
+              - "1"
+              title: (必填)模型推理服务占用显存比例(gpu-memory-utilization)
+              type: string
+              x-enum:
+              - text: ' 70% VRAM'
+                value: "0.7"
+              - text: ' 75% VRAM'
+                value: "0.75"
+              - text: ' 80% VRAM'
+                value: "0.8"
+              - text: ' 85% VRAM'
+                value: "0.85"
+              - text: ' 90% VRAM'
+                value: "0.9"
+              - text: ' 95% VRAM'
+                value: "0.95"
+              - text: ' 100% VRAM'
+                value: "1"
+              x-order: 3
+            customParam:
+              items:
+                properties:
+                  key:
+                    description: 如 `max-model-len`
+                    form: "true"
+                    title: vLLM参数名
+                    type: string
+                  value:
+                    description: 如 `32768`
+                    form: "true"
+                    title: vLLM参数值
+                    type: string
+                type: object
+              title: 自定义配置
+              type: array
+              x-order: 13
+            inferenceParam:
+              properties:
+                dp:
+                  default: "4"
+                  title: dp
+                  type: number
+                moe_ep:
+                  default: "32"
+                  title: moe_ep
+                  type: number
+                moe_tp:
+                  default: "1"
+                  title: moe_tp
+                  type: number
+                sp:
+                  default: "1"
+                  title: sp
+                  type: number
+                tp:
+                  default: "8"
+                  title: tp
+                  type: number
+              title: 推理参数设置
+              type: object
+              x-order: 11
+            maxInputToken:
+              default: 4096
+              title: 最大输入token数
+              type: number
+              x-order: 4
+            maxSeqLen:
+              default: 8192
+              title: 最大序列token数(max_seq_len, 输入+输出的总token长度)
+              type: number
+              x-order: 5
+            mode:
+              default: online
+              enum:
+              - online
+              - offline
+              - xpai
+              - s3
+              render: card
+              title: (必填)运行模式,默认为离线版,在线版需保证网络畅通
+              type: string
+              x-enum:
+              - text: 在线模型
+                value: online
+              - text: 我的模型
+                value: offline
+              - text: 模型广场
+                value: xpai
+              - text: 对象存储
+                value: s3
+              x-order: 1
+            modelName:
+              title: (必填)API中使用的模型名称
+              type: string
+              x-order: 1
+            offlineModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: offline
+                operator: not
+              title: 选择模型集
+              type: string
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 模型名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 模型详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  - description: 是否公开
+                    jsonPath: $.public
+                    title: 公开
+                    type: boolean
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/modelsets?page=1&size=1000
+                  key: $.name
+            onlineModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: online
+                operator: not
+              properties:
+                model:
+                  description: 注意模型保存在临时目录，任务每次启动都要重新下载模型文件
+                  title: 模型名称, 如meta-llama/Meta-Llama-3-70B
+                  type: string
+                model_hub:
+                  default: HuggingFace
+                  enum:
+                  - HuggingFace
+                  render: card
+                  title: 模型市场,默认HF社区
+                  type: string
+                  x-enum:
+                  - text: |-
+                      HuggingFace
+                      全球最大AI社区
+                    value: HuggingFace
+                token:
+                  title: (选填)下载Token
+                  type: string
+              title: 模型市场设置
+              type: object
+            replicas:
+              default: 1
+              title: (必填)服务实例数量
+              type: integer
+              x-order: 4
+            s3Model:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: s3
+                operator: not
+              properties:
+                accessKey:
+                  title: (必填)Access Key
+                  type: string
+                bucket:
+                  title: (必填)模型存储桶名
+                  type: string
+                endpoint:
+                  title: (必填)数据访问地址
+                  type: string
+                secretKey:
+                  title: (必填)Secret Key
+                  type: string
+              title: 对象存储设置
+              type: object
+            sku:
+              title: (必填)SKU规格
+              type: string
+              x-order: 0
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos
+                  key: $.name
+            xpaiModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: xpai
+                operator: not
+              title: 选择模型
+              type: string
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 模型名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 模型详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/regions/{.region}/modelsets?page=1&size=1000
+                  key: $.name
+          title: MindIE 推理服务配置
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: mindie
+      config:
+        roles:
+          - name: job
+            image: "nvcr.io/nvidia/tensorrt-llm/release:0.21.0rc1"
+            replicas: {{ .Values.inference.replicas }}
+            sku: "{{ .Values.inference.sku }}"
+            configs:
+            - path: /startup/run.sh
+              value: |-
+                python /startup/init.py
+                chmod 0640 /rank_table_file.json
+                chmod -R 0640 $MODEL_PATH
+                source /usr/local/Ascend/ascend-toolkit/set_env.sh
+                source /usr/local/Ascend/nnal/atb/set_env.sh
+                source /usr/local/Ascend/atb-models/set_env.sh
+                source /usr/local/Ascend/mindie/set_env.sh
+                cd /usr/local/Ascend/mindie/latest/mindie-service/
+                export MINDIE_LOG_TO_STDOUT=true
+                # export MINDIE_LOG_LEVEL="debug"
+                #CANN日志收集
+                # export ASCEND_GLOBAL_LOG_LEVEL=0  #debug级别
+                export ASCEND_SLOG_PRINT_TO_STDOUT=1  #输入到屏幕
+                #加速库日志 |默认输出路径为
+                # export ATB_LOG_LEVEL=DEBUG
+                export ATB_LOG_TO_STDOUT=1 #输入到屏幕
+                #算子库日志 |默认输出路径 ~/atb/log
+                # export ASDOPS_LOG_LEVEL=DEBUG
+                export ASDOPS_LOG_TO_STDOUT=1
+                echo "start inference ......"
+                ./bin/mindieservice_daemon
+            - path: /startup/init.py
+              value: |-
+                import os, time, json
+                cfg_tmpl = {
+                    "Version" : "1.0.0",
+                    "LogConfig" :
+                    {
+                        "logLevel" : "Info",
+                        "logFileSize" : 20,
+                        "logFileNum" : 20,
+                        "logPath" : "logs/mindie-server.log"
+                        },
+                    "ServerConfig" :
+                    {
+                        "ipAddress" : "0.0.0.0",
+                        "managementIpAddress" : "127.0.0.1",
+                        "port" : 1025,
+                        "managementPort" : 1026,
+                        "metricsPort" : 1027,
+                        "allowAllZeroIpListening" : True,
+                        "maxLinkNum" : 300,
+                        "httpsEnabled" : False,
+                        "fullTextEnabled" : False,
+                        "tlsCaPath" : "security/ca/",
+                        "tlsCaFile" : ["ca.pem"],
+                        "tlsCert" : "security/certs/server.pem",
+                        "tlsPk" : "security/keys/server.key.pem",
+                        "tlsPkPwd" : "security/pass/key_pwd.txt",
+                        "tlsCrlPath" : "security/certs/",
+                        "tlsCrlFiles" : ["server_crl.pem"],
+                        "managementTlsCaFile" : ["management_ca.pem"],
+                        "managementTlsCert" : "security/certs/management/server.pem",
+                        "managementTlsPk" : "security/keys/management/server.key.pem",
+                        "managementTlsPkPwd" : "security/pass/management/key_pwd.txt",
+                        "managementTlsCrlPath" : "security/management/certs/",
+                        "managementTlsCrlFiles" : ["server_crl.pem"],
+                        "kmcKsfMaster" : "tools/pmt/master/ksfa",
+                        "kmcKsfStandby" : "tools/pmt/standby/ksfb",
+                        "inferMode" : "standard",
+                        "interCommTLSEnabled" : False,
+                        "interCommPort" : 1121,
+                        "interCommTlsCaPath" : "security/grpc/ca/",
+                        "interCommTlsCaFiles" : ["ca.pem"],
+                        "interCommTlsCert" : "security/grpc/certs/server.pem",
+                        "interCommPk" : "security/grpc/keys/server.key.pem",
+                        "interCommPkPwd" : "security/grpc/pass/key_pwd.txt",
+                        "interCommTlsCrlPath" : "security/grpc/certs/",
+                        "interCommTlsCrlFiles" : ["server_crl.pem"],
+                        "openAiSupport" : "vllm",
+                        "tokenTimeout" : 600,
+                        "e2eTimeout" : 600,
+                        "distDPServerEnabled":False
+                        },
+                    "BackendConfig" : {
+                            "backendName" : "mindieservice_llm_engine",
+                            "modelInstanceNumber" : 1,
+                            "npuDeviceIds" : [[0,1,2,3,4,5,6,7]],
+                            "tokenizerProcessNumber" : 8,
+                            "multiNodesInferEnabled" : True,
+                            "multiNodesInferPort" : 1120,
+                            "interNodeTLSEnabled" : False,
+                            "interNodeTlsCaPath" : "security/grpc/ca/",
+                            "interNodeTlsCaFiles" : ["ca.pem"],
+                            "interNodeTlsCert" : "security/grpc/certs/server.pem",
+                            "interNodeTlsPk" : "security/grpc/keys/server.key.pem",
+                            "interNodeTlsPkPwd" : "security/grpc/pass/mindie_server_key_pwd.txt",
+                            "interNodeTlsCrlPath" : "security/grpc/certs/",
+                            "interNodeTlsCrlFiles" : ["server_crl.pem"],
+                            "interNodeKmcKsfMaster" : "tools/pmt/master/ksfa",
+                            "interNodeKmcKsfStandby" : "tools/pmt/standby/ksfb",
+                            "ModelDeployConfig" :
+                            {
+                                "maxSeqLen" : 10000,
+                                "maxInputTokenLen" : 2048,
+                                "truncation" : True,
+                                "ModelConfig" : [
+                                    {
+                                        "modelInstanceType" : "Standard",
+                                        "modelName" : "DeepSeek-R1",
+                                        "modelWeightPath" : "/datas/models",
+                                        "worldSize" : 8,
+                                        "cpuMemSize" : 5,
+                                        "npuMemSize" : -1,
+                                        "backendType" : "atb",
+                                        "trustRemoteCode" : False,
+                                        "tp": 8,
+                                        "dp": 4,
+                                        "moe_ep": 32,
+                                        "moe_tp": 1,
+                                        "sp": 1
+                                        }
+                                    ]
+                                },
+                            "ScheduleConfig" :
+                            {
+                                "templateType" : "Standard",
+                                "templateName" : "Standard_LLM",
+                                "cacheBlockSize" : 128,
+                                "maxPrefillBatchSize" : 8,
+                                "maxPrefillTokens" : 2048,
+                                "prefillTimeMsPerReq" : 150,
+                                "prefillPolicyType" : 0,
+                                "decodeTimeMsPerReq" : 50,
+                                "decodePolicyType" : 0,
+                                "maxBatchSize" : 8,
+                                "maxIterTimes" : 1024,
+                                "maxPreemptCount" : 0,
+                                "supportSelectBatch" : False,
+                                "maxQueueDelayMicroseconds" : 5000
+                                }
+                            }
+                }
+                def wait_hccl_ranktable():
+                    while True:
+                        with open("/extra/hccl.json") as f:
+                            try:
+                                s=json.load(f).get("status")
+                            except Exception as e:
+                                s=str(e)
+                        if s=="completed":
+                            break
+                        else:
+                            print("wait nccl ranktable initilizing, now status:" + s)
+                        time.sleep(3)
+                    with open("/extra/hccl.json", "r") as f:
+                        content = json.load(f)
+                    for idx, scfg in enumerate(content['server_list']):
+                        if 'container_ip' not in content['server_list']:
+                            content['server_list'][idx]['container_ip'] = scfg['server_id']
+                    with open("/rank_table_file.json", "w") as f:
+                        f.write(json.dumps(content, indent=2))
+                def generate_service_config():
+                    tp = os.environ.get("TP", 8)
+                    cfg_tmpl["BackendConfig"]["ModelDeployConfig"]["ModelConfig"][0]["tp"] = int(tp)
+                    dp = os.environ.get("DP", 4)
+                    cfg_tmpl["BackendConfig"]["ModelDeployConfig"]["ModelConfig"][0]["dp"] = int(dp)
+                    moe_ep = os.environ.get("MOE_EP", 32)
+                    cfg_tmpl["BackendConfig"]["ModelDeployConfig"]["ModelConfig"][0]["moe_ep"] = int(moe_ep)
+                    moe_tp = os.environ.get("MOE_TP", 1)
+                    cfg_tmpl["BackendConfig"]["ModelDeployConfig"]["ModelConfig"][0]["moe_tp"] = int(moe_tp)
+                    sp = os.environ.get("SP", 1)
+                    cfg_tmpl["BackendConfig"]["ModelDeployConfig"]["ModelConfig"][0]["sp"] = int(sp)
+                    model_name = os.environ.get("MODEL_NAME", "DeepSeek-R1")
+                    cfg_tmpl["BackendConfig"]["ModelDeployConfig"]["ModelConfig"][0]["modelName"] = model_name
+                    model_path = os.environ.get("MODEL_PATH", "/datas/models")
+                    cfg_tmpl["BackendConfig"]["ModelDeployConfig"]["ModelConfig"][0]["modelWeightPath"] = model_path
+                    with open("/usr/local/Ascend/mindie/latest/mindie-service/conf/config.json", "w") as f:
+                        ret = json.dumps(cfg_tmpl, indent=2)
+                        print(ret)
+                        f.write(ret)
+                def init():
+                    wait_hccl_ranktable()
+                    print("ranktable init done!")
+                    generate_service_config()
+                    print("serviceconfig init done!")
+                init()
+            ports:
+              - name: api
+                port: 8000
+            {{- if eq .Values.inference.mode "offline" }}
+            volumeMountSets:
+              - name: "{{ .Values.inference.offlineModel }}"
+                kind: modelset
+                targetPath: /workspace/models
+            {{- else if eq .Values.inference.mode "xpai" }}
+            volumeMountSets:
+              - name: "{{ .Values.inference.xpaiModel }}"
+                kind: modelset
+                targetPath: /workspace/models
+                source: default
+            {{- end }}
+            podSpec:
+              containers:
+              - name: job
+                volumeMounts:
+                - mountPath: /extra
+                  name: ascend-910-config
+              volumes:
+              - name: ascend-910-config
+                configMap:
+                  name: rings-config-{{ .Values.Release.name }}
+            env:
+              - name: XPAI_MODEL_NAME
+                value: "{{ .Values.inference.apiParam.modelName }}"
+            {{- if eq .Values.inference.mode "s3"}}
+              - name: AWS_ENDPOINT_URL
+                value: {{ .Values.inference.s3Model.endpoint }}
+              - name: AWS_ACCESS_KEY_ID
+                value: {{ .Values.inference.s3Model.accessKey }}
+              - name: AWS_SECRET_ACCESS_KEY
+                value: {{ .Values.inference.s3Model.secretKey }}
+              - name: RUNAI_STREAMER_S3_USE_VIRTUAL_ADDRESSING
+                value: "0"
+              - name: AWS_EC2_METADATA_DISABLED
+                value: true
+            {{- end }}
+              - name: MIES_CONTAINER_IP
+                valueFrom:
+                  fieldRef:
+                    fieldPath: status.podIP
+              - name: WORLD_SIZE
+                value: "32"
+              - name: RANK_TABLE_FILE
+                value: /rank_table_file.json
+              - name: ATB_LLM_HCCL_ENABLE
+                value: "1"
+              - name: ATB_LLM_COMM_BACKEND
+                value: "hccl"
+              - name: HCCL_CONNECT_TIMEOUT
+                value: "7200"
+              - name: HCCL_EXEC_TIMEOUT
+                value: "0"
+              - name: OMP_NUM_THREADS
+                value: "1"
+              - name: NPU_MEMORY_FRACTION
+                value: "0.95"
+              - name: MODEL_PATH
+                value: "/datas/models"
+            {{- if eq .Values.inference.mode "online" }}
+              {{- if eq .Values.inference.onlineModel.model_hub "ModelScope" }}
+              - name: VLLM_USE_MODELSCOPE
+                value: True
+                {{- if .Values.inference.onlineModel.token }}
+              - name: MODELSCOPE_API_TOKEN
+                value: {{ .Values.inference.onlineModel.token | default "" }}
+                {{- end }}
+              {{- else if eq .Values.inference.onlineModel.model_hub "HuggingFace" }}
+              - name: HF_TOKEN
+                value: {{ .Values.inference.onlineModel.token | default "" }}
+              {{- end }}
+            {{- end }}
+            shmSize: 8Gi
+            command:
+              - /bin/bash
+              - /startup/run.sh
+  description: 华为MindIE
+  displayName: MindIE
+  kind: inference
+  name: MindIE
+- annotations:
     pai.kubegems.io/icon: /icon/jupyter.svg
   config:
     schema:
@@ -1993,7 +2931,7 @@ items:
       config:
         roles:
         - name: job
-          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/ollama:0.6.2"
+          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/ollama:0.11.10"
           replicas: 1
           sku: {{ .Values.inference.sku }}
           ports:
@@ -2229,6 +3167,713 @@ items:
   displayName: 重排序模型服务
   kind: llm
   name: rerank
+- annotations:
+    pai.kubegems.io/description-markdown: <p>SGLang is a fast serving framework for
+      large language models and vision language models.</p>
+  config:
+    schema:
+      properties:
+        inference:
+          properties:
+            MEM_FRACTION_STATIC:
+              default: "0.9"
+              enum:
+              - "0.7"
+              - "0.75"
+              - "0.8"
+              - "0.85"
+              - "0.9"
+              - "0.95"
+              - "1"
+              title: ' MEM_FRACTION_STATIC(模型+kvcache占用的gpu内存比例)'
+              type: string
+              x-enum:
+              - text: ' 70% VRAM'
+                value: "0.7"
+              - text: ' 75% VRAM'
+                value: "0.75"
+              - text: ' 80% VRAM'
+                value: "0.8"
+              - text: ' 85% VRAM'
+                value: "0.85"
+              - text: ' 90% VRAM'
+                value: "0.9"
+              - text: ' 95% VRAM'
+                value: "0.95"
+              - text: ' 100% VRAM'
+                value: "1"
+              x-order: 5
+            apiParam:
+              properties:
+                api-key:
+                  title: 兼容openai规范的token(非必填)
+                  type: string
+                servedModelName:
+                  title: API中使用的模型名称(modelName，非必填)
+                  type: string
+              title: API设置
+              type: object
+              x-order: 12
+            customParam:
+              items:
+                properties:
+                  key:
+                    description: 如 `max-model-len`
+                    form: "true"
+                    title: SGLang参数名
+                    type: string
+                  value:
+                    description: 如 `32768`
+                    form: "true"
+                    title: SGLang参数值
+                    type: string
+                type: object
+              title: 其他SGLang参数配置
+              type: array
+              x-order: 13
+            inferenceParam:
+              properties:
+                contextLength:
+                  hidden:
+                    conditions:
+                    - path: inference/inferenceParam/enabled
+                      value: true
+                    operator: not
+                  title: contextLength(默认使用模型config.json中的context length)
+                  type: number
+                  x-order: 2
+                enabled:
+                  default: false
+                  title: 启用额外参数
+                  type: boolean
+                  x-order: 1
+                pipelineParallelSize:
+                  hidden:
+                    conditions:
+                    - path: inference/inferenceParam/enabled
+                      value: true
+                    operator: not
+                  title: pp并行size
+                  type: number
+                  x-order: 3
+                tensorParallelSize:
+                  hidden:
+                    conditions:
+                    - path: inference/inferenceParam/enabled
+                      value: true
+                    operator: not
+                  title: tp并行size
+                  type: number
+                  x-order: 4
+              title: 推理参数设置
+              type: object
+              x-order: 11
+            maxRunningRequests:
+              title: 最大running的请求数
+              type: number
+              x-order: 3
+            mode:
+              default: online
+              enum:
+              - online
+              - offline
+              - xpai
+              - s3
+              render: card
+              title: (必填)运行模式,默认为离线版,在线版需保证网络畅通
+              type: string
+              x-enum:
+              - text: 在线模型
+                value: online
+              - text: 我的模型
+                value: offline
+              - text: 模型广场
+                value: xpai
+              - text: 对象存储
+                value: s3
+              x-order: 1
+            offlineModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: offline
+                operator: not
+              title: 选择模型集
+              type: string
+              x-order: 2
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 模型名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 模型详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  - description: 是否公开
+                    jsonPath: $.public
+                    title: 公开
+                    type: boolean
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/modelsets?page=1&size=1000
+                  key: $.name
+            onlineModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: online
+                operator: not
+              properties:
+                model:
+                  description: 注意模型保存在临时目录，任务每次启动都要重新下载模型文件
+                  title: 模型名称, 如meta-llama/Meta-Llama-3-70B
+                  type: string
+                model_hub:
+                  default: HuggingFace
+                  enum:
+                  - HuggingFace
+                  render: card
+                  title: 模型市场,默认HF社区
+                  type: string
+                  x-enum:
+                  - text: |-
+                      HuggingFace
+                      全球最大AI社区
+                    value: HuggingFace
+                token:
+                  title: (选填)下载Token
+                  type: string
+              title: 模型市场设置
+              type: object
+              x-order: 2
+            s3Model:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: s3
+                operator: not
+              properties:
+                accessKey:
+                  title: (必填)Access Key
+                  type: string
+                bucket:
+                  title: (必填)模型存储桶名
+                  type: string
+                endpoint:
+                  title: (必填)数据访问地址
+                  type: string
+                secretKey:
+                  title: (必填)Secret Key
+                  type: string
+              title: 对象存储设置
+              type: object
+              x-order: 2
+            sku:
+              title: (必填)SKU规格
+              type: string
+              x-order: 1
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+            xpaiModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: xpai
+                operator: not
+              title: 选择模型
+              type: string
+              x-order: 2
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 模型名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 模型详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/regions/{.region}/modelsets?page=1&size=1000
+                  key: $.name
+          title: SGLang 推理服务配置
+          type: object
+      type: object
+  description: SGLang is a fast serving framework for large language models and vision
+    language models.
+  displayName: sglang
+  kind: inference
+  name: sglang
+- annotations:
+    pai.kubegems.io/description-markdown: <p>todo</p>
+  config:
+    schema:
+      properties:
+        inference:
+          properties:
+            GpuUtilization:
+              default: "0.9"
+              enum:
+              - "0.7"
+              - "0.75"
+              - "0.8"
+              - "0.85"
+              - "0.9"
+              - "0.95"
+              - "1"
+              title: (必填)模型推理服务占用显存比例(gpu-memory-utilization)
+              type: string
+              x-enum:
+              - text: ' 70% VRAM'
+                value: "0.7"
+              - text: ' 75% VRAM'
+                value: "0.75"
+              - text: ' 80% VRAM'
+                value: "0.8"
+              - text: ' 85% VRAM'
+                value: "0.85"
+              - text: ' 90% VRAM'
+                value: "0.9"
+              - text: ' 95% VRAM'
+                value: "0.95"
+              - text: ' 100% VRAM'
+                value: "1"
+            apiParam:
+              properties:
+                modelName:
+                  title: (必填)API中使用的模型名称
+                  type: string
+                token:
+                  hidden:
+                    conditions:
+                    - path: inference/apiParam/tokenEnabled
+                      value: true
+                    operator: not
+                  title: 输入你的Token
+                  type: string
+                tokenEnabled:
+                  default: false
+                  title: 是否启用API Token
+                  type: boolean
+              title: API设置
+              type: object
+            customParam:
+              items:
+                properties:
+                  key:
+                    description: 如 `max-model-len`
+                    form: "true"
+                    title: vLLM参数名
+                    type: string
+                  value:
+                    description: 如 `32768`
+                    form: "true"
+                    title: vLLM参数值
+                    type: string
+                type: object
+              title: 自定义配置
+              type: array
+              x-order: 13
+            inferenceParam:
+              properties:
+                enabled:
+                  default: false
+                  title: 启用限制参数
+                  type: boolean
+                epSize:
+                  default: "1"
+                  hidden:
+                    conditions:
+                    - path: inference/inferenceParam/enabled
+                      value: true
+                    operator: not
+                  title: 专家并行size
+                  type: number
+                maxNumBatchedTokens:
+                  default: "32768"
+                  enum:
+                  - "1024"
+                  - "4096"
+                  - "8192"
+                  - "16384"
+                  - "32768"
+                  - "65536"
+                  - "131072"
+                  hidden:
+                    conditions:
+                    - path: inference/inferenceParam/enabled
+                      value: true
+                    operator: not
+                  title: 每个推理阶段处理的Token总数上限(max-num-batched-tokens)
+                  type: string
+                  x-enum:
+                  - text: 1K
+                    value: "1024"
+                  - text: 4K
+                    value: "4096"
+                  - text: 8K
+                    value: "8192"
+                  - text: 16K
+                    value: "16384"
+                  - text: 32K
+                    value: "32768"
+                  - text: 64K
+                    value: "65536"
+                  - text: 128K
+                    value: "131072"
+                maxNumSeqs:
+                  default: "256"
+                  hidden:
+                    conditions:
+                    - path: inference/inferenceParam/enabled
+                      value: true
+                    operator: not
+                  title: 单批次允许的序列并行处理(max-num-seqs)
+                  type: string
+                ppSize:
+                  default: "1"
+                  hidden:
+                    conditions:
+                    - path: inference/inferenceParam/enabled
+                      value: true
+                    operator: not
+                  title: 流水线并行size
+                  type: number
+                tpSize:
+                  default: "1"
+                  hidden:
+                    conditions:
+                    - path: inference/inferenceParam/enabled
+                      value: true
+                    operator: not
+                  title: 张量并行size
+                  type: number
+              title: 推理参数设置
+              type: object
+              x-order: 11
+            maxBatchSize:
+              default: 2
+              title: 最大批处理数(max_batch_size,越大越能处理更大并发请求，但是oom可能性增大)
+              type: number
+            maxNumTokens:
+              default: 4096
+              title: 最大输入token数(max_num_tokens)
+              type: number
+            maxSeqLen:
+              default: 8192
+              title: 最大序列token数(max_seq_len, 输入+输出的总token长度)
+              type: number
+            mode:
+              default: online
+              enum:
+              - online
+              - offline
+              - xpai
+              - s3
+              render: card
+              title: (必填)运行模式,默认为离线版,在线版需保证网络畅通
+              type: string
+              x-enum:
+              - text: 在线模型
+                value: online
+              - text: 我的模型
+                value: offline
+              - text: 模型广场
+                value: xpai
+              - text: 对象存储
+                value: s3
+              x-order: 1
+            modelParam:
+              properties:
+                blockSize:
+                  default: 128
+                  enum:
+                  - 8
+                  - 16
+                  - 32
+                  - 64
+                  - 128
+                  hidden:
+                    conditions:
+                    - path: inference/modelParam/enabled
+                      value: true
+                    operator: not
+                  title: 连续Token块大小(block-size)
+                  type: integer
+                enabled:
+                  default: false
+                  title: 启用配置
+                  type: boolean
+                maxModelLen:
+                  default: "32768"
+                  enum:
+                  - "512"
+                  - "1024"
+                  - "4096"
+                  - "8192"
+                  - "16384"
+                  - "32768"
+                  - "65536"
+                  - "131072"
+                  hidden:
+                    conditions:
+                    - path: inference/modelParam/enabled
+                      value: true
+                    operator: not
+                  title: 模型最大支持的上下文长度(max-model-len)
+                  type: string
+                  x-enum:
+                  - text: 0.5k
+                    value: "512"
+                  - text: 1K
+                    value: "1024"
+                  - text: 4K
+                    value: "4096"
+                  - text: 8K
+                    value: "8192"
+                  - text: 16K
+                    value: "16384"
+                  - text: 32K
+                    value: "32768"
+                  - text: 64K
+                    value: "65536"
+                  - text: 128K
+                    value: "131072"
+              title: 模型基础参数
+              type: object
+            offlineModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: offline
+                operator: not
+              title: 选择模型集
+              type: string
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 模型名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 模型详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  - description: 是否公开
+                    jsonPath: $.public
+                    title: 公开
+                    type: boolean
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/modelsets?page=1&size=1000
+                  key: $.name
+            onlineModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: online
+                operator: not
+              properties:
+                model:
+                  description: 注意模型保存在临时目录，任务每次启动都要重新下载模型文件
+                  title: 模型名称, 如meta-llama/Meta-Llama-3-70B
+                  type: string
+                model_hub:
+                  default: HuggingFace
+                  enum:
+                  - HuggingFace
+                  render: card
+                  title: 模型市场,默认HF社区
+                  type: string
+                  x-enum:
+                  - text: |-
+                      HuggingFace
+                      全球最大AI社区
+                    value: HuggingFace
+                token:
+                  title: (选填)下载Token
+                  type: string
+              title: 模型市场设置
+              type: object
+            replicas:
+              default: 1
+              title: (必填)服务实例数量
+              type: integer
+            s3Model:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: s3
+                operator: not
+              properties:
+                accessKey:
+                  title: (必填)Access Key
+                  type: string
+                bucket:
+                  title: (必填)模型存储桶名
+                  type: string
+                endpoint:
+                  title: (必填)数据访问地址
+                  type: string
+                secretKey:
+                  title: (必填)Secret Key
+                  type: string
+              title: 对象存储设置
+              type: object
+            sku:
+              title: (必填)SKU规格
+              type: string
+              x-remote-enum:
+                table:
+                  columns:
+                  - jsonPath: $.resources[2].name
+                    title: GPU
+                  - jsonPath: $.resources[2].resourceQuantity
+                    title: GPU数量
+                  - jsonPath: $.resources[0].resourceQuantity
+                    title: CPU
+                  - jsonPath: $.resources[1].resourceQuantity
+                    title: 内存
+                  - jsonPath: $.onSale
+                    title: 是否可用
+                    type: boolean
+                  http:
+                    jsonPath: $.data
+                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
+                  key: $.name
+            xpaiModel:
+              hidden:
+                conditions:
+                - path: inference/mode
+                  value: xpai
+                operator: not
+              title: 选择模型
+              type: string
+              x-remote-enum:
+                table:
+                  columns:
+                  - description: 模型名称
+                    jsonPath: $.displayName
+                    title: 名称
+                    type: string
+                  - description: 模型详情
+                    jsonPath: $.description
+                    title: 描述
+                    type: string
+                  http:
+                    jsonPath: $.data.list
+                    url: /api/v1/pai/regions/{.region}/modelsets?page=1&size=1000
+                  key: $.name
+          title: TensorRT-LLM 推理服务配置
+          type: object
+      type: object
+    template: |-
+      labels:
+        llm-job-type: inference
+        framework: tensorrt-llm
+      config:
+        roles:
+          - name: job
+            image: "nvcr.io/nvidia/tensorrt-llm/release:0.21.0rc1"
+            replicas: {{ .Values.inference.replicas }}
+            sku: "{{ .Values.inference.sku }}"
+            ports:
+              - name: api
+                port: 8000
+            {{- if eq .Values.inference.mode "offline" }}
+            volumeMountSets:
+              - name: "{{ .Values.inference.offlineModel }}"
+                kind: modelset
+                targetPath: /workspace/models
+            {{- else if eq .Values.inference.mode "xpai" }}
+            volumeMountSets:
+              - name: "{{ .Values.inference.xpaiModel }}"
+                kind: modelset
+                targetPath: /workspace/models
+                source: default
+            {{- end }}
+            env:
+              - name: XPAI_MODEL_NAME
+                value: "{{ .Values.inference.apiParam.modelName }}"
+            {{- if eq .Values.inference.mode "s3"}}
+              - name: AWS_ENDPOINT_URL
+                value: {{ .Values.inference.s3Model.endpoint }}
+              - name: AWS_ACCESS_KEY_ID
+                value: {{ .Values.inference.s3Model.accessKey }}
+              - name: AWS_SECRET_ACCESS_KEY
+                value: {{ .Values.inference.s3Model.secretKey }}
+              - name: RUNAI_STREAMER_S3_USE_VIRTUAL_ADDRESSING
+                value: "0"
+              - name: AWS_EC2_METADATA_DISABLED
+                value: true
+            {{- end }}
+            {{- if eq .Values.inference.mode "online" }}
+              {{- if eq .Values.inference.onlineModel.model_hub "ModelScope" }}
+              - name: VLLM_USE_MODELSCOPE
+                value: True
+                {{- if .Values.inference.onlineModel.token }}
+              - name: MODELSCOPE_API_TOKEN
+                value: {{ .Values.inference.onlineModel.token | default "" }}
+                {{- end }}
+              {{- else if eq .Values.inference.onlineModel.model_hub "HuggingFace" }}
+              - name: HF_TOKEN
+                value: {{ .Values.inference.onlineModel.token | default "" }}
+              {{- end }}
+            {{- end }}
+            shmSize: 4Gi
+            command:
+              - "sh"
+              - "-c"
+              - >-
+                {{- if eq .Values.inference.mode "online" }}
+                  {{- if eq .Values.inference.onlineModel.model_hub "ModelScope" }}
+                modelscope login --token {{ .Values.inference.onlineModel.token }} &&
+                modelscope download {{ .Values.inference.onlineModel.model }} --local_dir /workspace/models &&
+                trtllm-serve serve /workspace/models
+                  {{- else if eq .Values.inference.onlineModel.model_hub "HuggingFace" }}
+                trtllm-serve serve {{ .Values.inference.onlineModel.model }}
+                  {{- end }}
+                {{- else if eq .Values.inference.mode "s3" }}
+                pip3 install vllm[runai] &&
+                vllm serve s3://{{ .Values.inference.s3Model.bucket }}
+                {{- else }}
+                trtllm-serve serve /workspace/models
+                {{- end }}
+                --kv_cache_free_gpu_memory_fraction {{ .Values.inference.GpuUtilization }}
+                --trust_remote_code true
+                --host 0.0.0.0
+                --port 8000
+                --max_num_tokens {{ .Values.inference.maxNumTokens }}
+                --max_batch_size {{ .Values.inference.maxBatchSize }}
+                --max_seq_len {{ .Values.inference.maxSeqLen }}
+  description: TensorRT-LLM provides users with an easy-to-use Python API to define
+    Large Language Models (LLMs) and support state-of-the-art optimizations to perform
+    inference efficiently on NVIDIA GPUs.
+  displayName: TensorRT-LLM
+  kind: inference
+  name: TensorRT-LLM
 - config:
     schema:
       properties:
@@ -2694,7 +4339,6 @@ items:
               - online
               - offline
               - xpai
-              - s3
               render: card
               title: (必填)运行模式,默认为离线版,在线版需保证网络畅通
               type: string
@@ -2705,8 +4349,6 @@ items:
                 value: offline
               - text: 模型广场
                 value: xpai
-              - text: 对象存储
-                value: s3
               x-order: 1
             modelParam:
               properties:
@@ -2884,28 +4526,6 @@ items:
               title: (必填)服务实例数量
               type: integer
               x-order: 6
-            s3Model:
-              hidden:
-                conditions:
-                - path: inference/mode
-                  value: s3
-                operator: not
-              properties:
-                accessKey:
-                  title: (必填)Access Key
-                  type: string
-                bucket:
-                  title: (必填)模型存储桶名
-                  type: string
-                endpoint:
-                  title: (必填)数据访问地址
-                  type: string
-                secretKey:
-                  title: (必填)Secret Key
-                  type: string
-              title: 对象存储设置
-              type: object
-              x-order: 4
             sku:
               title: (必填)SKU规格
               type: string
@@ -3027,7 +4647,7 @@ items:
               - name: RUNAI_STREAMER_S3_USE_VIRTUAL_ADDRESSING
                 value: "0"
               - name: AWS_EC2_METADATA_DISABLED
-                value: true
+                value: "true"
             {{- end }}
             {{- if eq .Values.inference.mode "online" }}
               {{- if eq .Values.inference.onlineModel.model_hub "ModelScope" }}
@@ -3056,8 +4676,7 @@ items:
                 vllm serve {{ .Values.inference.onlineModel.model }}
                   {{- end }}
                 {{- else if eq .Values.inference.mode "s3" }}
-                pip3 install vllm[runai] &&
-                vllm serve s3://{{ .Values.inference.s3Model.bucket }}
+                vllm serve s3://{{ .Values.inference.s3Model.bucket }} --load-format runai_streamer
                 {{- else }}
                 vllm serve /workspace/models
                 {{- end }}
@@ -3088,7 +4707,11 @@ items:
                 --disable-log-requests
                 {{- if .Values.inference.customParam }}
                 {{- range .Values.inference.customParam }}
+                {{- if .value }}
                 --{{ .key }} {{ .value }}
+                {{- else }}
+                --{{ .key }}
+                {{- end }}
                 {{- end }}
                 {{- end }}
   description: vLLM（Vectorized Large Language Model Serving System）是一个大型语言模型推理加速工具，它通过优化内存管理、连续批处理、CUDA核心优化和分布式推理支持等技术手段，显著提高了大型语言模型的推理速度和效率
@@ -3557,517 +5180,7 @@ items:
                 --disable-log-requests
                 --enforce-eager
           - name: worker
-            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.8.2"
-            replicas: {{ sub .Values.inference.replicas 1 }}
-            sku: "{{ .Values.inference.sku }}"
-            {{- if eq .Values.inference.mode "offline" }}
-            volumeMountSets:
-              - name: "{{ .Values.inference.offlineModel }}"
-                kind: modelset
-                targetPath: /workspace/models
-            {{- else if eq .Values.inference.mode "xpai" }}
-            volumeMountSets:
-              - name: "{{ .Values.inference.xpaiModel }}"
-                kind: modelset
-                targetPath: /workspace/models
-                source: default
-            {{- end }}
-            env:
-              - name: XPAI_MODEL_NAME
-                value: "{{ .Values.inference.apiParam.modelName }}"
-            {{- if eq .Values.inference.mode "online" }}
-              {{- if eq .Values.inference.onlineModel.model_hub "ModelScope" }}
-              - name: VLLM_USE_MODELSCOPE
-                value: True
-                {{- if .Values.inference.onlineModel.token }}
-              - name: MODELSCOPE_API_TOKEN
-                value: {{ .Values.inference.onlineModel.token | default "" }}
-                {{- end }}
-              {{- else if eq .Values.inference.onlineModel.model_hub "HuggingFace" }}
-              - name: HF_TOKEN
-                value: {{ .Values.inference.onlineModel.token | default "" }}
-              {{- end }}
-            {{- end }}
-            shmSize: 8Gi
-            command:
-              - "sh"
-              - "-c"
-              - >-
-                {{- if eq .Values.inference.mode "online" }}
-                  {{- if eq .Values.inference.onlineModel.model_hub "ModelScope" }}
-                modelscope login --token {{ .Values.inference.onlineModel.token }} &&
-                modelscope download {{ .Values.inference.onlineModel.model }} --local_dir /workspace/models &&
-                  {{- end }}
-                {{- end }}
-                bash /vllm-workspace/examples/online_serving/multi-node-serving.sh worker --ray_address={{ .Release.Tenant }}-{{ .Release.Name }}-master-0.{{ .Release.Tenant }}-{{ .Release.Name }}
-  description: vLLM推理服务配置(分布式版)
-  displayName: vLLM集群版
-  kind: inference
-  name: vLLM-Cluster
-- config:
-    schema:
-      properties:
-        inference:
-          properties:
-            GpuUtilization:
-              default: "0.9"
-              enum:
-              - "0.7"
-              - "0.75"
-              - "0.8"
-              - "0.85"
-              - "0.9"
-              - "0.95"
-              - "1"
-              title: (必填)模型推理服务占用显存比例(gpu-memory-utilization)
-              type: string
-              x-enum:
-              - text: ' 70% VRAM'
-                value: "0.7"
-              - text: ' 75% VRAM'
-                value: "0.75"
-              - text: ' 80% VRAM'
-                value: "0.8"
-              - text: ' 85% VRAM'
-                value: "0.85"
-              - text: ' 90% VRAM'
-                value: "0.9"
-              - text: ' 95% VRAM'
-                value: "0.95"
-              - text: ' 100% VRAM'
-                value: "1"
-              x-order: 7
-            apiParam:
-              properties:
-                modelName:
-                  title: (必填)API中使用的模型名称
-                  type: string
-                token:
-                  hidden:
-                    conditions:
-                    - path: inference/apiParam/tokenEnabled
-                      value: true
-                    operator: not
-                  title: 输入你的Token
-                  type: string
-                tokenEnabled:
-                  default: false
-                  title: 是否启用API Token
-                  type: boolean
-              title: API设置
-              type: object
-              x-order: 8
-            inferenceParam:
-              properties:
-                enabled:
-                  default: false
-                  title: 启用限制参数
-                  type: boolean
-                maxNumBatchedTokens:
-                  default: "32768"
-                  enum:
-                  - "1024"
-                  - "4096"
-                  - "8192"
-                  - "16384"
-                  - "32768"
-                  - "65536"
-                  - "131072"
-                  hidden:
-                    conditions:
-                    - path: inference/inferenceParam/enabled
-                      value: true
-                    operator: not
-                  title: 每个推理阶段处理的Token总数上限(max-num-batched-tokens)
-                  type: string
-                  x-enum:
-                  - text: 1K
-                    value: "1024"
-                  - text: 4K
-                    value: "4096"
-                  - text: 8K
-                    value: "8192"
-                  - text: 16K
-                    value: "16384"
-                  - text: 32K
-                    value: "32768"
-                  - text: 64K
-                    value: "65536"
-                  - text: 128K
-                    value: "131072"
-                maxNumSeqs:
-                  default: "256"
-                  hidden:
-                    conditions:
-                    - path: inference/inferenceParam/enabled
-                      value: true
-                    operator: not
-                  title: 单批次允许的序列并行处理(max-num-seqs)
-                  type: string
-              title: 推理参数设置
-              type: object
-              x-order: 10
-            mode:
-              default: online
-              enum:
-              - online
-              - offline
-              - xpai
-              render: card
-              title: (必填)运行模式,默认为离线版,在线版需保证网络畅通
-              type: string
-              x-enum:
-              - text: 在线模型
-                value: online
-              - text: 我的模型
-                value: offline
-              - text: 模型广场
-                value: xpai
-              x-order: 1
-            modelParam:
-              properties:
-                blockSize:
-                  default: 128
-                  enum:
-                  - 8
-                  - 16
-                  - 32
-                  - 64
-                  - 128
-                  hidden:
-                    conditions:
-                    - path: inference/modelParam/enabled
-                      value: true
-                    operator: not
-                  title: 连续Token块大小(block-size)
-                  type: integer
-                dtype:
-                  default: auto
-                  enum:
-                  - auto
-                  - half
-                  - float16
-                  - bfloat16
-                  - float
-                  - float32
-                  hidden:
-                    conditions:
-                    - path: inference/modelParam/enabled
-                      value: true
-                    operator: not
-                  render: radio
-                  title: 计算精度控制(dtype)
-                  type: string
-                enabled:
-                  default: false
-                  title: 启用配置
-                  type: boolean
-                maxModelLen:
-                  default: "32768"
-                  enum:
-                  - "512"
-                  - "1024"
-                  - "4096"
-                  - "8192"
-                  - "16384"
-                  - "32768"
-                  - "65536"
-                  - "131072"
-                  hidden:
-                    conditions:
-                    - path: inference/modelParam/enabled
-                      value: true
-                    operator: not
-                  title: 模型最大支持的上下文长度(max-model-len)
-                  type: string
-                  x-enum:
-                  - text: 0.5k
-                    value: "512"
-                  - text: 1K
-                    value: "1024"
-                  - text: 4K
-                    value: "4096"
-                  - text: 8K
-                    value: "8192"
-                  - text: 16K
-                    value: "16384"
-                  - text: 32K
-                    value: "32768"
-                  - text: 64K
-                    value: "65536"
-                  - text: 128K
-                    value: "131072"
-              title: 模型基础参数
-              type: object
-              x-order: 9
-            offlineModel:
-              hidden:
-                conditions:
-                - path: inference/mode
-                  value: offline
-                operator: not
-              title: 选择模型集
-              type: string
-              x-order: 2
-              x-remote-enum:
-                table:
-                  columns:
-                  - description: 模型名称
-                    jsonPath: $.displayName
-                    title: 名称
-                    type: string
-                  - description: 模型详情
-                    jsonPath: $.description
-                    title: 描述
-                    type: string
-                  - description: 是否公开
-                    jsonPath: $.public
-                    title: 公开
-                    type: boolean
-                  http:
-                    jsonPath: $.data.list
-                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/modelsets?page=1&size=1000
-                  key: $.name
-            onlineModel:
-              hidden:
-                conditions:
-                - path: inference/mode
-                  value: online
-                operator: not
-              properties:
-                model:
-                  description: 注意模型保存在临时目录，任务每次启动都要重新下载模型文件
-                  title: 模型名称, 如meta-llama/Meta-Llama-3-70B
-                  type: string
-                model_hub:
-                  default: ModelScope
-                  enum:
-                  - ModelScope
-                  - HuggingFace
-                  render: card
-                  title: 模型市场,默认魔塔社区
-                  type: string
-                  x-enum:
-                  - text: |-
-                      ModelScope
-                      阿里云魔塔社区
-                    value: ModelScope
-                  - text: |-
-                      HuggingFace
-                      全球最大AI社区
-                    value: HuggingFace
-                token:
-                  title: (选填)下载Token
-                  type: string
-              title: 模型市场设置
-              type: object
-              x-order: 4
-            quantifyParam:
-              properties:
-                enabled:
-                  default: false
-                  title: 是否启用量化配
-                  type: boolean
-                kvCacheDtype:
-                  default: auto
-                  enum:
-                  - auto
-                  - fp8
-                  - fp8_e5m2
-                  - fp8_e4m3
-                  hidden:
-                    conditions:
-                    - path: inference/quantifyParam/enabled
-                      value: true
-                    operator: not
-                  render: radio
-                  title: KV缓存量化类型(kvCacheDtype)
-                  type: string
-                quantization:
-                  defaut: None
-                  hidden:
-                    conditions:
-                    - path: inference/quantifyParam/enabled
-                      value: true
-                    operator: not
-                  title: 权重量化方法(aqlm,awq,deepspeedfp,tpu_int8,fp8,fbgemm_fp8,modelopt,marlin,gguf,gptq_marlin_24,gptq_marlin,awq_marlin,gptq,compressed-tensors,bitsandbytes,qqq,hqq,experts_int8,neuron_quant,ipex,quark,moe_wna16,None}
-                  type: string
-              title: 量化配置
-              type: object
-            replicas:
-              default: 2
-              minimum: 2
-              title: (必填)集群数量,至少满足2个实例
-              type: integer
-              x-order: 6
-            sku:
-              title: (必填)SKU规格
-              type: string
-              x-order: 6
-              x-remote-enum:
-                table:
-                  columns:
-                  - jsonPath: $.resources[2].name
-                    title: GPU
-                  - jsonPath: $.resources[2].resourceQuantity
-                    title: GPU数量
-                  - jsonPath: $.resources[0].resourceQuantity
-                    title: CPU
-                  - jsonPath: $.resources[1].resourceQuantity
-                    title: 内存
-                  - jsonPath: $.onSale
-                    title: 是否可用
-                    type: boolean
-                  http:
-                    jsonPath: $.data
-                    url: /api/v1/pai/tenants/{.tenant}/regions/{.region}/sku-infos?resource-name=gpu
-                  key: $.name
-            task:
-              default: generate
-              description: 每个vLLM实例仅支持一个任务,即使相同的模型可以用于多个任务
-              enum:
-              - generate
-              - embed
-              - classify
-              - score
-              - reward
-              render: card
-              title: (必填)推理任务类型
-              type: string
-              x-enum:
-              - text: |-
-                  generate
-                  生成
-                value: generate
-              - text: |-
-                  embed
-                  嵌入
-                value: embed
-              - text: |-
-                  classify
-                  分类
-                value: classify
-              - text: |-
-                  score
-                  评分
-                value: score
-              - text: |-
-                  reward
-                  奖励
-                value: reward
-              x-order: 5
-            xpaiModel:
-              hidden:
-                conditions:
-                - path: inference/mode
-                  value: xpai
-                operator: not
-              title: 选择模型
-              type: string
-              x-order: 3
-              x-remote-enum:
-                table:
-                  columns:
-                  - description: 模型名称
-                    jsonPath: $.displayName
-                    title: 名称
-                    type: string
-                  - description: 模型详情
-                    jsonPath: $.description
-                    title: 描述
-                    type: string
-                  http:
-                    jsonPath: $.data.list
-                    url: /api/v1/pai/regions/{.region}/modelsets?page=1&size=1000
-                  key: $.name
-          title: vLLM推理服务配置(分布式版)
-          type: object
-      type: object
-    template: |-
-      labels:
-        llm-job-type: inference
-        framework: vllm
-      config:
-        roles:
-          - name: master
             image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.8.5"
-            replicas: 1
-            sku: "{{ .Values.inference.sku }}"
-            ports:
-              - name: api
-                port: 8000
-            {{- if eq .Values.inference.mode "offline" }}
-            volumeMountSets:
-              - name: "{{ .Values.inference.offlineModel }}"
-                kind: modelset
-                targetPath: /workspace/models
-            {{- else if eq .Values.inference.mode "xpai" }}
-            volumeMountSets:
-              - name: "{{ .Values.inference.xpaiModel }}"
-                kind: modelset
-                targetPath: /workspace/models
-                source: default
-            {{- end }}
-            env:
-              - name: XPAI_MODEL_NAME
-                value: "{{ .Values.inference.apiParam.modelName }}"
-            {{- if eq .Values.inference.mode "online" }}
-              {{- if eq .Values.inference.onlineModel.model_hub "ModelScope" }}
-              - name: VLLM_USE_MODELSCOPE
-                value: True
-                {{- if .Values.inference.onlineModel.token }}
-              - name: MODELSCOPE_API_TOKEN
-                value: {{ .Values.inference.onlineModel.token | default "" }}
-                {{- end }}
-              {{- else if eq .Values.inference.onlineModel.model_hub "HuggingFace" }}
-              - name: HF_TOKEN
-                value: {{ .Values.inference.onlineModel.token | default "" }}
-              {{- end }}
-            {{- end }}
-            shmSize: 8Gi
-            command:
-              - "sh"
-              - "-c"
-              - >-
-                {{- if eq .Values.inference.mode "online" }}
-                  {{- if eq .Values.inference.onlineModel.model_hub "ModelScope" }}
-                modelscope login --token {{ .Values.inference.onlineModel.token }} &&
-                modelscope download {{ .Values.inference.onlineModel.model }} --local_dir /workspace/models &&
-                bash /vllm-workspace/examples/online_serving/multi-node-serving.sh leader --ray_cluster_size={{.Values.inference.replicas }} &&
-                vllm serve /workspace/models
-                  {{- else if eq .Values.inference.onlineModel.model_hub "HuggingFace" }}
-                bash /vllm-workspace/examples/online_serving/multi-node-serving.sh leader --ray_cluster_size={{.Values.inference.replicas }} &&
-                vllm serve {{ .Values.inference.onlineModel.model }}
-                  {{- end }}
-                {{- else }}
-                bash /vllm-workspace/examples/online_serving/multi-node-serving.sh leader --ray_cluster_size={{.Values.inference.replicas }} &&
-                vllm serve /workspace/models
-                {{- end }}
-                --tensor-parallel-size {{ mul .Values.inference.replicas .Values.inference.gpuNums | default 1 }}
-                --task {{ .Values.inference.task }}
-                --gpu_memory_utilization {{ .Values.inference.GpuUtilization }}
-                {{- if .Values.inference.modelParam.enabled }}
-                --max-model-len {{ .Values.inference.modelParam.maxModelLen }}
-                --dtype {{ .Values.inference.modelParam.dtype }}
-                --block-size {{ .Values.inference.modelParam.blockSize }}
-                {{- end }}
-                --served-model-name {{ .Values.inference.apiParam.modelName }}
-                {{- if .Values.inference.apiParam.tokenEnabled }}
-                --api-key {{ .Values.inference.apiParam.token }}
-                {{- end }}
-                {{- if .Values.inference.inferenceParam.enabled }}
-                --max-num-seqs {{ .Values.inference.inferenceParam.maxNumSeqs }}
-                --max-num-batched-tokens {{ .Values.inference.inferenceParam.maxNumBatchedTokens }}
-                {{- end }}
-                {{- if .Values.inference.quantifyParam.enabled }}
-                --quantization {{ .Values.inference.quantifyParam.quantization }}
-                --kv-cache-dtype {{ .Values.inference.quantifyParam.kvCacheDtype }}
-                {{- end}}
-                --trust-remote-code
-                --disable-log-requests
-                --enforce-eager
-          - name: worker
-            image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vllm-openai:v0.8.2"
             replicas: {{ sub .Values.inference.replicas 1 }}
             sku: "{{ .Values.inference.sku }}"
             {{- if eq .Values.inference.mode "offline" }}
