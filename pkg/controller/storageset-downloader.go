@@ -355,7 +355,7 @@ func (r *StorageSetReconciler) CreateDownloaderPod(ctx context.Context,
 		for _, i := range strings.Split(condaresource, ";") {
 			source += fmt.Sprintf("%s ", i)
 		}
-		command := fmt.Sprintf("/conda.sh %s %s %s requirements.txt %s", workDir, pythonVersion, pipServer, source)
+		command := fmt.Sprintf("/datas/conda/conda.sh %s %s %s requirements.txt %s", workDir, pythonVersion, pipServer, source)
 		c.Args = []string{command}
 	case paiv1beta1.StorageDownloaderKindCopyData: // copy data job
 		c.Image = tryKeysDef(r.images.CopyData, downloader.Config, "image")
