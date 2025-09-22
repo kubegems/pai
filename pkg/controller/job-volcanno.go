@@ -357,6 +357,7 @@ func (r *VolcanoJobProvider) toVolcannoJob(
 			task.Template.Spec = *role.PodSpec
 		}
 		task.Template.Spec.Affinity = role.Affinity
+		task.Template.Spec.NodeSelector = role.NodeSelector
 		// apply priority class on pod spec
 		if task.Template.Spec.PriorityClassName == "" {
 			task.Template.Spec.PriorityClassName = vjob.Spec.PriorityClassName
