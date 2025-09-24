@@ -573,6 +573,13 @@ func completeModelScopeContainer(c *corev1.Container, image string, config map[s
 	}
 	c.Image = tryKeysDef(image, config, "image", "docker")
 	c.Args = []string{gitu.String()}
+	c.Env = append(c.Env, corev1.EnvVar{
+		Name: "MODELSCOPE_CACHE", Value: "./.modelscope-cache",
+	},
+		corev1.EnvVar{
+			Name: "MODELSCOPE_CREDENTIALS_PATH", Value: "./.modelscope-credentials",
+		},
+	)
 	return nil
 }
 
@@ -591,6 +598,9 @@ func completeHFContainer(c *corev1.Container, hfimage string, config map[string]
 	gitu.User = url.UserPassword(tryKeys(config, "username", "user"), tryKeys(config, "password", "token"))
 	c.Image = tryKeysDef(hfimage, config, "image", "docker")
 	c.Args = []string{gitu.String()}
+	c.Env = append(c.Env, corev1.EnvVar{
+		Name: "HF_HOME", Value: "./.huggingface-home",
+	})
 	return nil
 }
 
