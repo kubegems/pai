@@ -43,10 +43,10 @@ import (
 )
 
 func (m *CoreService) GetDataManager(ctx context.Context, ss *StorageSet, action *DataManagerAction) error {
-	ns := m.options.StoragNamespace
-	if ns == "cephfs-system" {
+	if m.options.StoragNamespace == "cephfs-system" {
 		return fmt.Errorf("cephfs unsupported")
 	}
+	ns := m.options.Namespace
 	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err
@@ -93,11 +93,11 @@ type DataManagerAction struct {
 func (m *CoreService) UpdateDataManager(
 	ctx context.Context, ss *StorageSet, opts *DataManagerAction,
 ) error {
-	ns := m.options.StoragNamespace
-	if ns == "cephfs-system" {
+
+	if m.options.StoragNamespace == "cephfs-system" {
 		return fmt.Errorf("cephfs unsupported")
 	}
-
+	ns := m.options.Namespace
 	cli, err := m.c.ClientOf(ss.Region)
 	if err != nil {
 		return err
