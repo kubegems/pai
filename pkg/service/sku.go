@@ -163,6 +163,7 @@ type RegionSKUItemsFilter struct {
 	GPUName  string
 	SGPUName string
 	NPUName  string
+	VNPUName string
 }
 
 func (m *CoreService) RegionSKUItems(ctx context.Context,
@@ -221,11 +222,12 @@ func (m *CoreService) RegionSKUItems(ctx context.Context,
 		// cpu
 		cpudevs := GetSKUResources(node, pai.LabelCPUModelName, pai.AnnotationFeatureCPUModelNameRaw, "", corev1.ResourceCPU)
 		// filter by gpu or sgpu exists on same node
-		if filter.GPUName != "" || filter.SGPUName != "" || filter.NPUName != "" {
+		if filter.GPUName != "" || filter.SGPUName != "" || filter.NPUName != "" || filter.VNPUName != "" {
 			if hasDeviceNames(gpudevs, filter.GPUName) ||
 				hasDeviceNames(hexadevs, filter.GPUName) ||
 				hasDeviceNames(sgpudevs, filter.SGPUName) ||
 				hasDeviceNames(huawei310npu, filter.NPUName) ||
+				hasDeviceNames(vnpudevs, filter.VNPUName) ||
 				hasDeviceNames(huawei910npu, filter.NPUName) {
 				reducefun(ret, "cpu", cpudevs)
 			}

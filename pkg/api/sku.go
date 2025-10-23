@@ -34,9 +34,10 @@ type (
 func (a *API) ListRegionSKUResources(resp http.ResponseWriter, req *http.Request) {
 	region := api.Path(req, "region", "")
 	gpuNames, sgpuNames, npuNames := api.Query(req, "gpu-name", ""), api.Query(req, "sgpu-name", ""), api.Query(req, "npu-name", "")
+	vnpuName := api.Query(req, "vnpu-name", "")
 
 	resources, err := a.service.RegionSKUItems(req.Context(), region, service.RegionSKUItemsFilter{
-		GPUName: gpuNames, SGPUName: sgpuNames, NPUName: npuNames,
+		GPUName: gpuNames, SGPUName: sgpuNames, NPUName: npuNames, VNPUName: vnpuName,
 	})
 	if err != nil {
 		api.Error(resp, err)
