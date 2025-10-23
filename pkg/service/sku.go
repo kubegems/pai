@@ -142,12 +142,13 @@ func skusContains(resources []paiv1beta1.StockKeepingUnitResource, resourceName 
 }
 
 type SKUResource struct {
-	Name             string              `json:"name"`             // device name
-	ResourceQuantity resource.Quantity   `json:"resourceQuantity"` // same as resource limit
-	ResourceRequest  resource.Quantity   `json:"resourceRequest"`  //
-	ResourceName     corev1.ResourceName `json:"resourceName"`     // cpu, memory, gpu
-	Labels           map[string]string   `json:"labels"`           // node selector labels
-	Annotations      map[string]string   `json:"annotations"`      // node annotations
+	Name             string              `json:"name"`              // device name
+	ResourceQuantity resource.Quantity   `json:"resourceQuantity"`  // same as resource limit
+	ResourceRequest  resource.Quantity   `json:"resourceRequest"`   //
+	ResourceName     corev1.ResourceName `json:"resourceName"`      // cpu, memory, gpu
+	Labels           map[string]string   `json:"labels"`            // node selector labels
+	Annotations      map[string]string   `json:"annotations"`       // node annotations
+	Choices          []string            `json:"choices,omitempty"` // possible choices for this resource
 }
 
 type SKUConfig struct {
@@ -212,6 +213,10 @@ func (m *CoreService) RegionSKUItems(ctx context.Context,
 		// sgpu
 		sgpudevs := GetSGPUMemoryResources(node)
 		reducefun(ret, "sgpu", sgpudevs)
+
+		// vnpu
+		vnpudevs := m.hamiConfigAccessor.GetVnpuSKUs(ctx, cli, node)
+		reducefun(ret, "vnpu", vnpudevs)
 
 		// cpu
 		cpudevs := GetSKUResources(node, pai.LabelCPUModelName, pai.AnnotationFeatureCPUModelNameRaw, "", corev1.ResourceCPU)

@@ -128,9 +128,10 @@ const (
 	AnnotationVMemorySize         = "kubegems.io/vgpu-memory-size" // per vgpu memory size, 1 * volcano.sh/vgpu-memory = AnnotationPerVMemorySize
 	AnnotationVolcanoVGPURegister = "volcano.sh/node-vgpu-register"
 
-	NvdiaGPUResourceName          = corev1.ResourceName("nvidia.com/gpu")
-	HuaweiNPUResourceName910      = corev1.ResourceName("huawei.com/Ascend910")
-	HuaweiNPUResourceName310      = corev1.ResourceName("huawei.com/Ascend310")
+	NvdiaGPUResourceName     = corev1.ResourceName("nvidia.com/gpu")
+	HuaweiNPUResourceName910 = corev1.ResourceName("huawei.com/Ascend910")
+	HuaweiNPUResourceName310 = corev1.ResourceName("huawei.com/Ascend310")
+
 	HexaflakeGPUResourceName      = corev1.ResourceName("hexaflake/gpu")
 	VolcanoVGPUNumberResourceName = corev1.ResourceName("volcano.sh/vgpu-number")
 	VolcanoVGPUMemoryResourceName = corev1.ResourceName("volcano.sh/vgpu-memory")

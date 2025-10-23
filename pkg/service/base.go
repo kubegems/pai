@@ -173,20 +173,23 @@ type Options struct {
 }
 
 type CoreService struct {
-	s         storage.Storage
-	c         RegionClients
-	options   *Options
-	someCache *SomeCaches
+	s                  storage.Storage
+	c                  RegionClients
+	options            *Options
+	someCache          *SomeCaches
+	hamiConfigAccessor *HAMIConfigAccessor
 }
 
 func NewService(s storage.Storage, options *Options) *CoreService {
 	regionscli := NewKubegemsClients(options.RegionsAddr, s)
 	s = NewSetCreatorStorage(s)
+
 	return &CoreService{
-		s:         s,
-		c:         regionscli,
-		options:   options,
-		someCache: &SomeCaches{},
+		s:                  s,
+		c:                  regionscli,
+		options:            options,
+		someCache:          &SomeCaches{},
+		hamiConfigAccessor: NewHamiConfigAccessor(),
 	}
 }
 
