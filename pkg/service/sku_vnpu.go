@@ -174,7 +174,7 @@ func (a *HAMIConfigAccessor) ProcessVNPUSKUs(cfg *HAMIDeviceConfig, node corev1.
 	var results []SKUResource
 	for _, vnpu := range cfg.VNPUs {
 		resname := corev1.ResourceName(vnpu.ResourceName)
-		total := node.Status.Capacity.Name(resname, resource.BinarySI)
+		total := node.Status.Capacity.Name(resname, resource.DecimalSI)
 		if total.IsZero() {
 			continue
 		}
@@ -185,6 +185,7 @@ func (a *HAMIConfigAccessor) ProcessVNPUSKUs(cfg *HAMIDeviceConfig, node corev1.
 			choices = append(choices, fmt.Sprintf("%d", template.Memory))
 		}
 		instance := SKUResource{
+			Name:             vnpu.ResourceName,
 			ResourceName:     memoryResname,
 			ResourceQuantity: totalMemoryQty,
 			Choices:          choices,
