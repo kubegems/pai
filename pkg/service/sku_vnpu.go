@@ -192,7 +192,9 @@ func (a *HAMIConfigAccessor) ProcessVNPUSKUs(cfg *HAMIDeviceConfig, node corev1.
 		}
 		if labels := node.Labels; labels != nil {
 			if product, ok := labels[pai.LabelHuaweiNPUProductName]; ok {
-				instance.Name = product
+				if instance.Name == "" {
+					instance.Name = product
+				}
 				instance.Labels = map[string]string{pai.LabelHuaweiNPUProductName: product}
 			}
 		}
