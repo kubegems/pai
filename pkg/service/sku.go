@@ -366,6 +366,7 @@ type ListSKUOptions struct {
 	ExcludeResources  []corev1.ResourceName // exclude resource name
 	WithDisabled      bool                  // list with disabled sku
 	Tenant            string                // filter by tenant can use sku
+	WithVNPU          bool                  // include vnpu sku
 }
 
 func (o *ListSKUOptions) ApplyResourceName(name string) {
@@ -384,7 +385,13 @@ func (o *ListSKUOptions) ApplyResourceName(name string) {
 		o.IncludeResources = append(o.IncludeResources, pai.VolcanoVGPUMemoryResourceName)
 	case "npu":
 		o.IncludeResources = append(o.IncludeResources, pai.HuaweiNPUResourceName310, pai.HuaweiNPUResourceName910)
+	case "vnpu":
+		o.WithVNPU = true
 	}
+}
+
+func (o *ListSKUOptions) AddIncludeResources(names []corev1.ResourceName) {
+	o.IncludeResources = append(o.IncludeResources, names...)
 }
 
 func (m *CoreService) ListSKUs(ctx context.Context, region string, opts ListSKUOptions) ([]SKU, error) {
@@ -394,6 +401,9 @@ func (m *CoreService) ListSKUs(ctx context.Context, region string, opts ListSKUO
 	}
 	listOpts := []client.ListOption{
 		client.InNamespace(m.options.Namespace),
+	}
+	if opts.WithVNPU {
+		opts.AddIncludeResources(m.hamiConfigAccessor.GetVNPUResources(ctx, cli))
 	}
 	if !opts.WithDisabled {
 		listOpts = append(listOpts, client.MatchingLabels{pai.LabelEnabled: "true"})

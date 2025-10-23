@@ -213,3 +213,18 @@ func (a *HAMIConfigAccessor) GetVnpuSKUs(ctx context.Context, cli client.Client,
 	}
 	return a.ProcessVNPUSKUs(cfg, node)
 }
+
+func (a *HAMIConfigAccessor) GetVNPUResources(ctx context.Context, cli client.Client) []corev1.ResourceName {
+	if a.disabled {
+		return nil
+	}
+	cfg, err := a.getConfig(ctx, cli)
+	if err != nil {
+		return nil
+	}
+	vnpuResources := []corev1.ResourceName{}
+	for _, vnpu := range cfg.VNPUs {
+		vnpuResources = append(vnpuResources, corev1.ResourceName(vnpu.ResourceMemoryName))
+	}
+	return vnpuResources
+}
