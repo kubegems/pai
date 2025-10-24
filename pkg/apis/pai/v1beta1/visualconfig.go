@@ -77,7 +77,7 @@ type TensorBoardSpec struct {
 	ImagePullPolicy corev1.PullPolicy `json:"imagePullPolicy,omitempty"`
 	// +kubebuilder:validation:Required
 	PVCReference PVCReference `json:"pvcRef,omitempty"`
-	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:Optional
 	Command []string `json:"command,omitempty"`
 }
 

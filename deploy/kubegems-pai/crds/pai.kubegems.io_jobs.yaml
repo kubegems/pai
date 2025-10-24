@@ -9566,6 +9566,9 @@ spec:
                     user:
                       properties:
                         gid:
+                          description: |-
+                            GID is optional, if not set, will be the same as UID
+                            if set, auto set fsGroup to GID
                           format: int64
                           type: integer
                         uid:

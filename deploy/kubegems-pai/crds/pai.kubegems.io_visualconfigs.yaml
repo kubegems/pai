@@ -235,7 +235,6 @@ spec:
                         type: object
                     type: object
                 required:
-                - command
                 - logDir
                 - pvcRef
                 type: object
