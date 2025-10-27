@@ -156,7 +156,7 @@ func (r *NativeJobProvider) toNativeJob(ctx context.Context, nativeJob *batchv1.
 				Labels: JobRolePodLabel(job, job.Spec.Roles[0]),
 			},
 			Spec: corev1.PodSpec{
-				RestartPolicy: corev1.RestartPolicyOnFailure, // K8s Job 只支持 OnFailure 和 Never
+				RestartPolicy: corev1.RestartPolicyNever, // 默认使用 Never，更安全
 			},
 		},
 	}
@@ -243,7 +243,15 @@ func (r *NativeJobProvider) rolesToPodSpec(ctx context.Context, podSpec *corev1.
 	if primaryRole.RestartPolicy == "" {
 		podSpec.RestartPolicy = corev1.RestartPolicyNever
 	} else {
-		podSpec.RestartPolicy = primaryRole.RestartPolicy
+		// 验证 RestartPolicy 是否为 K8s Job 支持的值
+		switch primaryRole.RestartPolicy {
+		case corev1.RestartPolicyNever, corev1.RestartPolicyOnFailure:
+			podSpec.RestartPolicy = primaryRole.RestartPolicy
+		default:
+			// 不支持的策略，记录警告并使用默认值
+			fmt.Printf("Warning: restart policy '%s' is not supported for K8s Job, using 'Never' instead\n", primaryRole.RestartPolicy)
+			podSpec.RestartPolicy = corev1.RestartPolicyNever
+		}
 	}
 	podSpec.NodeSelector = primaryRole.NodeSelector
 	podSpec.Affinity = primaryRole.Affinity
