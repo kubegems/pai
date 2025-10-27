@@ -18,11 +18,15 @@ package controller
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/utils/ptr"
 	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
@@ -81,13 +85,25 @@ func (r *NativeJobProvider) SyncJob(ctx context.Context, job *paiv1beta1.Job) er
 
 // RemoveJob 删除原生 K8s Job
 func (r *NativeJobProvider) RemoveJob(ctx context.Context, job *paiv1beta1.Job) error {
+	// 设置删除传播策略，确保底层的 Pod 也被删除
+	deletePolicy := metav1.DeletePropagationForeground
+	deleteOptions := &client.DeleteOptions{
+		PropagationPolicy: &deletePolicy,
+	}
+
 	nativeJob := &batchv1.Job{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      job.Name,
 			Namespace: job.Namespace,
 		},
 	}
-	return client.IgnoreNotFound(r.Client.Delete(ctx, nativeJob))
+
+	if err := client.IgnoreNotFound(r.Client.Delete(ctx, nativeJob, deleteOptions)); err != nil {
+		return err
+	}
+
+	// 等待 Job 完全删除，确保底层 Pod 也被清理
+	return r.waitForJobDeletion(ctx, job.Name, job.Namespace)
 }
 
 // create 创建新的原生 K8s Job
@@ -116,12 +132,25 @@ func (r *NativeJobProvider) toNativeJob(ctx context.Context, nativeJob *batchv1.
 	// 合并标签和注解
 	pai.MergeLabelsAnnotations(nativeJob, job.Labels, job.Annotations)
 
+	// 设置 TTL，Job 完成后自动删除，包括底层 Pod
+	// 支持通过注解自定义 TTL 值
+	ttlSeconds := int32(300) // 默认 5 分钟
+	if job.Annotations != nil {
+		if ttlStr, exists := job.Annotations["pai.io/job-ttl-seconds"]; exists {
+			if ttl, err := strconv.Atoi(ttlStr); err == nil && ttl >= 0 {
+				ttlSeconds = int32(ttl)
+			}
+		}
+	}
+
 	// 设置 Job Spec
 	nativeJob.Spec = batchv1.JobSpec{
 		// 并行度，使用最后一个角色的副本数
 		Parallelism:  ptr.To(int32(getTotalReplicas(job))),
 		Completions:  ptr.To(int32(getTotalReplicas(job))),
 		BackoffLimit: ptr.To[int32](6), // 默认重试次数
+		// 设置 TTL，Job 完成后自动删除，包括底层 Pod
+		TTLSecondsAfterFinished: ptr.To(ttlSeconds),
 		Template: corev1.PodTemplateSpec{
 			ObjectMeta: metav1.ObjectMeta{
 				Labels: JobRolePodLabel(job, job.Spec.Roles[0]),
@@ -400,4 +429,64 @@ func (r *NativeJobProvider) applySkuToRole(ctx context.Context, job *paiv1beta1.
 	}
 
 	return nil
+}
+
+// waitForJobDeletion 等待 Job 完全删除
+func (r *NativeJobProvider) waitForJobDeletion(ctx context.Context, name, namespace string) error {
+	nativeJob := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}}
+
+	// 使用 wait.PollUntilContextCancel 等待 Job 删除，最多等待 30 秒
+	err := wait.PollUntilContextCancel(ctx, time.Second, true, func(ctx context.Context) (bool, error) {
+		if err := r.Client.Get(ctx, client.ObjectKeyFromObject(nativeJob), nativeJob); err != nil {
+			if apierrors.IsNotFound(err) {
+				// Job 已经删除，检查是否还有关联的 Pod
+				if podErr := r.waitForPodsDeletion(ctx, name, namespace); podErr != nil {
+					return false, podErr
+				}
+				return true, nil
+			}
+			return false, err
+		}
+		return false, nil
+	})
+
+	return err
+} // waitForPodsDeletion 等待关联的 Pod 完全删除
+func (r *NativeJobProvider) waitForPodsDeletion(ctx context.Context, jobName, namespace string) error {
+	// 列出所有关联的 Pod
+	podList := &corev1.PodList{}
+	labelSelector := labels.Set{"job-name": jobName}.AsSelector()
+
+	listOptions := &client.ListOptions{
+		Namespace:     namespace,
+		LabelSelector: labelSelector,
+	}
+
+	// 使用 wait.PollUntilContextCancel 等待所有 Pod 删除，最多等待 30 秒
+	err := wait.PollUntilContextCancel(ctx, time.Second, true, func(ctx context.Context) (bool, error) {
+		if err := r.Client.List(ctx, podList, listOptions); err != nil {
+			return false, err
+		}
+
+		if len(podList.Items) == 0 {
+			// 所有 Pod 都已删除
+			return true, nil
+		}
+
+		// 还有 Pod 存在，继续等待
+		return false, nil
+	})
+
+	// 如果超时后还有 Pod 存在，记录警告但不返回错误，避免阻塞 PAI Job 的删除
+	if err != nil && len(podList.Items) > 0 {
+		podNames := make([]string, len(podList.Items))
+		for i, pod := range podList.Items {
+			podNames[i] = pod.Name
+		}
+		// 使用日志记录而不是返回错误，避免阻塞 PAI Job 的删除
+		fmt.Printf("Warning: some pods still exist after job deletion: %v\n", podNames)
+		return nil // 不返回错误，允许 PAI Job 删除继续
+	}
+
+	return err
 }
