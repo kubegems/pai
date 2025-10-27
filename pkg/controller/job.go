@@ -89,10 +89,10 @@ func (r *JobReconciler) getJobProvider(ctx context.Context, job *paiv1beta1.Job)
 		if provider, exists := annotations["pai.kubegems.io/job-provider"]; exists {
 			switch provider {
 			case "native":
-				log.Info("Using Native Job Provider")
+				log.Info("Using Native Job Provider due to annotation")
 				return r.NativeProvider
 			case "volcano":
-				log.Info("Using Volcano Job Provider")
+				log.Info("Using Volcano Job Provider due to annotation")
 				return r.VolcanoProvider
 			}
 		}
@@ -103,10 +103,10 @@ func (r *JobReconciler) getJobProvider(ctx context.Context, job *paiv1beta1.Job)
 		if provider, exists := labels["pai.kubegems.io/job-provider"]; exists {
 			switch provider {
 			case "native":
-				log.Info("Using Native Job Provider")
+				log.Info("Using Native Job Provider due to label")
 				return r.NativeProvider
 			case "volcano":
-				log.Info("Using Volcano Job Provider")
+				log.Info("Using Volcano Job Provider due to label")
 				return r.VolcanoProvider
 			}
 		}
