@@ -84,12 +84,15 @@ type JobReconciler struct {
 // 默认使用 Volcano Provider
 func (r *JobReconciler) getJobProvider(ctx context.Context, job *paiv1beta1.Job) JobProvider {
 	// 检查注解
+	log := logr.FromContextOrDiscard(ctx)
 	if annotations := job.GetAnnotations(); annotations != nil {
 		if provider, exists := annotations["pai.kubegems.io/job-provider"]; exists {
 			switch provider {
 			case "native":
+				log.Info("Using Native Job Provider")
 				return r.NativeProvider
 			case "volcano":
+				log.Info("Using Volcano Job Provider")
 				return r.VolcanoProvider
 			}
 		}
@@ -100,8 +103,10 @@ func (r *JobReconciler) getJobProvider(ctx context.Context, job *paiv1beta1.Job)
 		if provider, exists := labels["pai.kubegems.io/job-provider"]; exists {
 			switch provider {
 			case "native":
+				log.Info("Using Native Job Provider")
 				return r.NativeProvider
 			case "volcano":
+				log.Info("Using Volcano Job Provider")
 				return r.VolcanoProvider
 			}
 		}
@@ -109,10 +114,12 @@ func (r *JobReconciler) getJobProvider(ctx context.Context, job *paiv1beta1.Job)
 
 	// 检查 SKU 是否有 VNPU 资源，如果有则使用 Native Provider
 	if r.hasVNPUResource(ctx, job) {
+		log.Info("Job requires VNPU resources, using Native Job Provider")
 		return r.NativeProvider
 	}
 
 	// 默认使用 Volcano Provider
+	log.Info("No specific job provider found, using Volcano Job Provider")
 	return r.VolcanoProvider
 }
 
