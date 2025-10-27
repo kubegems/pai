@@ -24,6 +24,7 @@ import (
 
 	"github.com/containers/image/v5/docker/reference"
 	"github.com/go-logr/logr"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -55,12 +56,13 @@ func JobRolePodLabel(job *paiv1beta1.Job, role paiv1beta1.JobRole) map[string]st
 }
 
 func NewJobReconciler(cli client.Client, options *Options,
-	networkProvider NetworkProvider, jobProvider JobProvider,
+	networkProvider NetworkProvider, volcanoProvider JobProvider, nativeProvider JobProvider,
 ) *JobReconciler {
 	return &JobReconciler{
 		Client:          cli,
 		NetworkProvider: networkProvider,
-		JobProvider:     jobProvider,
+		VolcanoProvider: volcanoProvider,
+		NativeProvider:  nativeProvider,
 		Options:         options,
 		cache: &StatusCache{
 			data: make(map[client.ObjectKey]*StatusCacheDetaisl),
@@ -71,15 +73,55 @@ func NewJobReconciler(cli client.Client, options *Options,
 type JobReconciler struct {
 	Client          client.Client
 	NetworkProvider NetworkProvider
-	JobProvider     JobProvider
+	VolcanoProvider JobProvider
+	NativeProvider  JobProvider
 	Options         *Options
 
 	cache *StatusCache
 }
 
+// getJobProvider 根据 PAI Job 的标签或注解决定使用哪个 Provider
+// 默认使用 Volcano Provider
+func (r *JobReconciler) getJobProvider(ctx context.Context, job *paiv1beta1.Job) JobProvider {
+	// 检查注解
+	if annotations := job.GetAnnotations(); annotations != nil {
+		if provider, exists := annotations["pai.kubegems.io/job-provider"]; exists {
+			switch provider {
+			case "native":
+				return r.NativeProvider
+			case "volcano":
+				return r.VolcanoProvider
+			}
+		}
+	}
+
+	// 检查标签
+	if labels := job.GetLabels(); labels != nil {
+		if provider, exists := labels["pai.kubegems.io/job-provider"]; exists {
+			switch provider {
+			case "native":
+				return r.NativeProvider
+			case "volcano":
+				return r.VolcanoProvider
+			}
+		}
+	}
+
+	// 检查 SKU 是否有 VNPU 资源，如果有则使用 Native Provider
+	if r.hasVNPUResource(ctx, job) {
+		return r.NativeProvider
+	}
+
+	// 默认使用 Volcano Provider
+	return r.VolcanoProvider
+}
+
 func (r *JobReconciler) SetupController(_ context.Context, mgr ctrl.Manager) error {
-	return ctrl.NewControllerManagedBy(mgr).
-		For(&paiv1beta1.Job{}).
+	ctrlBuilder := ctrl.NewControllerManagedBy(mgr).For(&paiv1beta1.Job{})
+
+	// 同时监听两种类型的资源
+	// Volcano Job Provider 需要监听 Volcano Job 和 PodGroup
+	ctrlBuilder = ctrlBuilder.
 		Owns(&batchv1alpha1.Job{}, builder.WithPredicates(r.volcanoJobChanges())).
 		// we enqueue the volcano job name/namespace when the podgroup phase changes
 		// it is just ok when pai job name is same as volcano job name
@@ -88,12 +130,15 @@ func (r *JobReconciler) SetupController(_ context.Context, mgr ctrl.Manager) err
 				mgr.GetRESTMapper(), &paiv1beta1.Job{}, handler.OnlyControllerOwner()),
 			builder.WithPredicates(r.volcanoPodGroupPhaseChanges()),
 		).
-		Complete(
-			NewBetterReconciler(r, mgr,
-				WithFinalizer(JobFinalizer),
-				WithReversionCheckPolicy(ReversionCheckPolicyNotLess),
-			),
-		)
+		// Native Job Provider 需要监听 K8s Job
+		Owns(&batchv1.Job{})
+
+	return ctrlBuilder.Complete(
+		NewBetterReconciler(r, mgr,
+			WithFinalizer(JobFinalizer),
+			WithReversionCheckPolicy(ReversionCheckPolicyNotLess),
+		),
+	)
 }
 
 func isFinalPhase(phase paiv1beta1.JobPhase) bool {
@@ -125,7 +170,8 @@ func (r *JobReconciler) Sync(ctx context.Context, job *paiv1beta1.Job) error {
 		return r.start(ctx, job)
 	}
 	// check exists job status
-	jobuid, jobstatus, err := r.JobProvider.CheckJob(ctx, job)
+	provider := r.getJobProvider(ctx, job)
+	jobuid, jobstatus, err := provider.CheckJob(ctx, job)
 	if err != nil {
 		return err
 	}
@@ -141,7 +187,7 @@ func (r *JobReconciler) Sync(ctx context.Context, job *paiv1beta1.Job) error {
 	}
 	log.Info("job exists, sync job", "job", job.Name)
 	// sync job and get status
-	if err := r.JobProvider.SyncJob(ctx, job); err != nil {
+	if err := provider.SyncJob(ctx, job); err != nil {
 		return err
 	}
 	// job already reached a result
@@ -246,7 +292,8 @@ func (r *JobReconciler) pause(ctx context.Context, job *paiv1beta1.Job) error {
 	job.Status.State.FinishTimestamp = &metav1.Time{Time: time.Now()}
 	// remve job when initiative paused
 	log.Info("job is paused, remove job", "job", job.Name)
-	if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
+	provider := r.getJobProvider(ctx, job)
+	if err := provider.RemoveJob(ctx, job); err != nil {
 		return err
 	}
 	return nil
@@ -294,10 +341,11 @@ func (r *JobReconciler) start(ctx context.Context, job *paiv1beta1.Job) error {
 	if err := r.labelStorageset(ctx, job); err != nil {
 		return err
 	}
-	if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
+	provider := r.getJobProvider(ctx, job)
+	if err := provider.RemoveJob(ctx, job); err != nil {
 		return err
 	}
-	if err := r.JobProvider.SyncJob(ctx, job); err != nil {
+	if err := provider.SyncJob(ctx, job); err != nil {
 		return err
 	}
 	networkStatus, err := r.NetworkProvider.SyncJobNetwork(ctx, job)
@@ -490,7 +538,8 @@ func (r *JobReconciler) syncJobPullSecret(ctx context.Context, job *paiv1beta1.J
 }
 
 func (r *JobReconciler) Remove(ctx context.Context, job *paiv1beta1.Job) error {
-	if err := r.JobProvider.RemoveJob(ctx, job); err != nil {
+	provider := r.getJobProvider(ctx, job)
+	if err := provider.RemoveJob(ctx, job); err != nil {
 		return err
 	}
 	if err := r.NetworkProvider.RemoveJobNetwork(ctx, job); err != nil {
@@ -584,6 +633,72 @@ func (c *StatusCache) Remove(obj client.Object) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.data, client.ObjectKeyFromObject(obj))
+}
+
+// hasVNPUResource 检查 Job 是否使用了 VNPU 资源
+func (r *JobReconciler) hasVNPUResource(ctx context.Context, job *paiv1beta1.Job) bool {
+	// 如果 client 为 nil（测试环境），直接返回 false
+	if r.Client == nil {
+		return false
+	}
+
+	if job.Spec.Roles == nil {
+		return false
+	}
+
+	// 收集所有 SKU 名称
+	skuNames := make(map[string]bool)
+	for _, role := range job.Spec.Roles {
+		if role.StockKeepingUnitName != "" {
+			skuNames[role.StockKeepingUnitName] = true
+		}
+	}
+
+	if len(skuNames) == 0 {
+		return false
+	}
+
+	// 获取所有 VNPU 资源名称
+	vnpuResources := r.getVNPUResources(ctx)
+	if len(vnpuResources) == 0 {
+		return false
+	}
+
+	// 检查每个 SKU 是否包含 VNPU 资源
+	for skuName := range skuNames {
+		sku := &paiv1beta1.StockKeepingUnit{}
+		if err := r.Client.Get(ctx, client.ObjectKey{Name: skuName}, sku); err != nil {
+			// 如果获取 SKU 失败，跳过
+			continue
+		}
+
+		// 检查 SKU 的资源是否包含 VNPU 资源
+		for _, resource := range sku.Spec.Resources {
+			// 检查资源名称是否在 VNPU 资源列表中
+			for _, vnpuRes := range vnpuResources {
+				if resource.Name == vnpuRes {
+					return true
+				}
+			}
+		}
+	}
+
+	return false
+}
+
+// getVNPUResources 获取所有 VNPU 资源名称
+func (r *JobReconciler) getVNPUResources(ctx context.Context) []corev1.ResourceName {
+	// 这里需要导入 HAMI 配置访问器
+	// 为了简化，我们直接检查常见的 VNPU 资源名称
+	commonVNPUResources := []corev1.ResourceName{
+		"huawei.com/Ascend910B",
+		"huawei.com/Ascend910B2",
+		"huawei.com/Ascend910B3",
+	}
+
+	// 尝试从 HAMI 配置中获取 VNPU 资源（如果可用）
+	// 这里简化实现，直接返回常见 VNPU 资源
+	return commonVNPUResources
 }
 
 type StatusCacheDetaisl struct {

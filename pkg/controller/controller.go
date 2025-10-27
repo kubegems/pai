@@ -200,6 +200,7 @@ func Setup(ctx context.Context, mgr ctrl.Manager, options *Options) error {
 			options,
 			&IngressNetworkProvider{Client: cli, Options: ingressoptions},
 			&VolcanoJobProvider{Client: cli, Images: options.Images},
+			&NativeJobProvider{Client: cli, Images: options.Images},
 		),
 		&QueueReconciler{Client: cli, PaiNamespace: options.Namespace},
 		&SkuReconciler{Client: cli, RequestPercentage: options.RequestPercentage},
