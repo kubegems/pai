@@ -674,7 +674,7 @@ func (r *JobReconciler) hasVNPUResource(ctx context.Context, job *paiv1beta1.Job
 	// 检查每个 SKU 是否包含 VNPU 资源
 	for skuName := range skuNames {
 		sku := &paiv1beta1.StockKeepingUnit{}
-		if err := r.Client.Get(ctx, client.ObjectKey{Name: skuName}, sku); err != nil {
+		if err := r.Client.Get(ctx, client.ObjectKey{Namespace: job.Namespace, Name: skuName}, sku); err != nil {
 			// 如果获取 SKU 失败，跳过
 			continue
 		}
