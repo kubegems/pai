@@ -127,7 +127,7 @@ func (r *NativeJobProvider) toNativeJob(ctx context.Context, nativeJob *batchv1.
 				Labels: JobRolePodLabel(job, job.Spec.Roles[0]),
 			},
 			Spec: corev1.PodSpec{
-				RestartPolicy: corev1.RestartPolicyOnFailure,
+				RestartPolicy: corev1.RestartPolicyOnFailure, // K8s Job 只支持 OnFailure 和 Never
 			},
 		},
 	}
@@ -157,7 +157,13 @@ func (r *NativeJobProvider) rolesToPodSpec(ctx context.Context, podSpec *corev1.
 	}
 
 	// 使用第一个角色作为主要容器
-	primaryRole := job.Spec.Roles[0]
+	primaryRole := &job.Spec.Roles[0] // 使用指针，这样修改会反映到原始数据
+
+	// 应用 SKU 资源
+	roleResources := primaryRole.Resources.DeepCopy()
+	if err := r.applySkuToRole(ctx, job, primaryRole, roleResources); err != nil {
+		return fmt.Errorf("failed to apply sku to role [%s]: %w", primaryRole.Name, err)
+	}
 
 	// 设置容器
 	container := corev1.Container{
@@ -167,17 +173,24 @@ func (r *NativeJobProvider) rolesToPodSpec(ctx context.Context, podSpec *corev1.
 		Command:         primaryRole.Command,
 		Args:            primaryRole.Args,
 		WorkingDir:      primaryRole.WorkingDir,
-		Resources:       primaryRole.Resources,
+		Resources:       *roleResources,
 		Env:             primaryRole.Env,
-		Ports:           r.roleToPorts(primaryRole),
-		VolumeMounts:    r.roleToVolumeMounts(primaryRole),
-		SecurityContext: r.roleToSecurityContext(primaryRole),
+		Ports:           r.roleToPorts(*primaryRole),
+		VolumeMounts:    r.roleToVolumeMounts(*primaryRole),
+		SecurityContext: r.roleToSecurityContext(*primaryRole),
 		Lifecycle:       primaryRole.Lifecycle,
 	}
 
 	// 添加其他角色作为 sidecar 容器
 	for i := 1; i < len(job.Spec.Roles); i++ {
-		role := job.Spec.Roles[i]
+		role := &job.Spec.Roles[i] // 使用指针，这样修改会反映到原始数据
+
+		// 应用 SKU 资源到 sidecar
+		sidecarResources := role.Resources.DeepCopy()
+		if err := r.applySkuToRole(ctx, job, role, sidecarResources); err != nil {
+			return fmt.Errorf("failed to apply sku to sidecar role [%s]: %w", role.Name, err)
+		}
+
 		sidecar := corev1.Container{
 			Name:            role.Name,
 			Image:           role.Image,
@@ -185,11 +198,11 @@ func (r *NativeJobProvider) rolesToPodSpec(ctx context.Context, podSpec *corev1.
 			Command:         role.Command,
 			Args:            role.Args,
 			WorkingDir:      role.WorkingDir,
-			Resources:       role.Resources,
+			Resources:       *sidecarResources,
 			Env:             role.Env,
-			Ports:           r.roleToPorts(role),
-			VolumeMounts:    r.roleToVolumeMounts(role),
-			SecurityContext: r.roleToSecurityContext(role),
+			Ports:           r.roleToPorts(*role),
+			VolumeMounts:    r.roleToVolumeMounts(*role),
+			SecurityContext: r.roleToSecurityContext(*role),
 			Lifecycle:       role.Lifecycle,
 		}
 		podSpec.Containers = append(podSpec.Containers, sidecar)
@@ -197,15 +210,19 @@ func (r *NativeJobProvider) rolesToPodSpec(ctx context.Context, podSpec *corev1.
 
 	podSpec.Containers = append(podSpec.Containers, container)
 
-	// 设置 Pod 级别配置
-	podSpec.RestartPolicy = primaryRole.RestartPolicy
+	// 设置 Pod 级别配置（在应用 SKU 之后，这样能获取到更新后的 NodeSelector）
+	if primaryRole.RestartPolicy == "" {
+		podSpec.RestartPolicy = corev1.RestartPolicyNever
+	} else {
+		podSpec.RestartPolicy = primaryRole.RestartPolicy
+	}
 	podSpec.NodeSelector = primaryRole.NodeSelector
 	podSpec.Affinity = primaryRole.Affinity
 	podSpec.HostNetwork = primaryRole.HostNetwork
 	podSpec.ImagePullSecrets = primaryRole.ImagePullSecrets
 
 	// 设置卷
-	podSpec.Volumes = r.roleToVolumes(primaryRole)
+	podSpec.Volumes = r.roleToVolumes(*primaryRole)
 
 	return nil
 }
@@ -337,6 +354,49 @@ func (r *NativeJobProvider) roleToSecurityContext(role paiv1beta1.JobRole) *core
 		}
 
 		return ctx
+	}
+
+	return nil
+}
+
+// applySkuToRole 将 SKU 资源和调度配置应用到角色
+func (r *NativeJobProvider) applySkuToRole(ctx context.Context, job *paiv1beta1.Job, role *paiv1beta1.JobRole, resources *corev1.ResourceRequirements) error {
+	if role.StockKeepingUnitName == "" {
+		return nil
+	}
+
+	sku := &paiv1beta1.StockKeepingUnit{}
+	if err := r.Client.Get(ctx, client.ObjectKey{
+		Name: role.StockKeepingUnitName, Namespace: job.Namespace,
+	}, sku); err != nil {
+		return err
+	}
+
+	// 初始化资源列表
+	if resources.Requests == nil {
+		resources.Requests = corev1.ResourceList{}
+	}
+	if resources.Limits == nil {
+		resources.Limits = corev1.ResourceList{}
+	}
+
+	// 应用 SKU 中的资源和调度配置
+	for _, resource := range sku.Spec.Resources {
+		// 应用资源限制和请求
+		resourceName := corev1.ResourceName(resource.Name)
+		resources.Limits[resourceName] = resource.Limit
+		resources.Requests[resourceName] = resource.Request
+
+		// 应用节点选择标签（合并到角色的 NodeSelector 中）
+		if len(resource.Labels) > 0 {
+			if role.NodeSelector == nil {
+				role.NodeSelector = make(map[string]string)
+			}
+			// 合并标签，SKU 标签优先级更高
+			for k, v := range resource.Labels {
+				role.NodeSelector[k] = v
+			}
+		}
 	}
 
 	return nil
