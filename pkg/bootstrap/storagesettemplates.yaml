@@ -197,8 +197,8 @@ items:
   - config:
       name: BAAI/bge-m3
       type: modelset
-    kind: HuggingFace
-    name: huggingface
+    kind: ModelScope
+    name: modelscope
   isSystem: true
   kind: modelset
   labels:
@@ -207,7 +207,7 @@ items:
     pai.kubegems.io/task-embedding: "true"
   name: bge-m3
   public: true
-  source: huggingface
+  source: modelscope
 - annotations:
     pai.kubegems.io/default-mount-path: /datas/models
   config:
