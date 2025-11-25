@@ -5345,7 +5345,7 @@ items:
       config:
         roles:
         - name: job
-          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vscode:v4.100.1-cuda12.6.3-cudnn8""
+          image: "registry.cn-hangzhou.aliyuncs.com/xiaoshiai/vscode:v4.100.1-cuda12.6.3-cudnn8"
           replicas: 1
           sku: {{ .Values.sku }}
           shmSize: {{ .Values.shmSize }}
