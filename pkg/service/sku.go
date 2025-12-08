@@ -164,6 +164,7 @@ type RegionSKUItemsFilter struct {
 	SGPUName string
 	NPUName  string
 	VNPUName string
+	DCUName  string
 }
 
 func (m *CoreService) RegionSKUItems(ctx context.Context,
@@ -211,6 +212,10 @@ func (m *CoreService) RegionSKUItems(ctx context.Context,
 		huawei310npu := GetSKUResources(node, pai.LabelHuaweiNPUProductName, "", "", pai.HuaweiNPUResourceName310)
 		reducefun(ret, "npu", huawei310npu)
 
+		// hygon dcu
+		hygondcu := GetSKUResources(node, pai.LabelHygonDCUProductName, "", "", pai.HygonDCUResourceName)
+		reducefun(ret, "dcu", hygondcu)
+
 		// sgpu
 		sgpudevs := GetSGPUMemoryResources(node)
 		reducefun(ret, "sgpu", sgpudevs)
@@ -222,13 +227,14 @@ func (m *CoreService) RegionSKUItems(ctx context.Context,
 		// cpu
 		cpudevs := GetSKUResources(node, pai.LabelCPUModelName, pai.AnnotationFeatureCPUModelNameRaw, "", corev1.ResourceCPU)
 		// filter by gpu or sgpu exists on same node
-		if filter.GPUName != "" || filter.SGPUName != "" || filter.NPUName != "" || filter.VNPUName != "" {
+		if filter.GPUName != "" || filter.SGPUName != "" || filter.NPUName != "" || filter.VNPUName != "" || filter.DCUName != "" {
 			if hasDeviceNames(gpudevs, filter.GPUName) ||
 				hasDeviceNames(hexadevs, filter.GPUName) ||
 				hasDeviceNames(sgpudevs, filter.SGPUName) ||
 				hasDeviceNames(huawei310npu, filter.NPUName) ||
 				hasDeviceNames(vnpudevs, filter.VNPUName) ||
-				hasDeviceNames(huawei910npu, filter.NPUName) {
+				hasDeviceNames(huawei910npu, filter.NPUName) ||
+				hasDeviceNames(hygondcu, filter.DCUName) {
 				reducefun(ret, "cpu", cpudevs)
 			}
 		} else {

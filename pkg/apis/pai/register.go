@@ -124,6 +124,7 @@ const (
 	LabelHuaweiNPUProductName    = "feature.node.kubernetes.io/ascend-accelerator"
 	LabelNvdiaGPUProductName     = "nvidia.com/gpu.product"
 	LabelHexaflakeGPUProductName = "hexaflake.com/aigpu.product"
+	LabelHygonDCUProductName     = "feature.node.kubernetes.io/hygon-accelerator"
 
 	AnnotationVMemorySize         = "kubegems.io/vgpu-memory-size" // per vgpu memory size, 1 * volcano.sh/vgpu-memory = AnnotationPerVMemorySize
 	AnnotationVolcanoVGPURegister = "volcano.sh/node-vgpu-register"
@@ -133,6 +134,7 @@ const (
 	HuaweiNPUResourceName310 = corev1.ResourceName("huawei.com/Ascend310")
 
 	HexaflakeGPUResourceName      = corev1.ResourceName("hexaflake/gpu")
+	HygonDCUResourceName          = corev1.ResourceName("hygon.com/dcu")
 	VolcanoVGPUNumberResourceName = corev1.ResourceName("volcano.sh/vgpu-number")
 	VolcanoVGPUMemoryResourceName = corev1.ResourceName("volcano.sh/vgpu-memory")
 	VolcanoVGPUCoresResourceName  = corev1.ResourceName("volcano.sh/vgpu-cores")
