@@ -384,6 +384,7 @@ func (o *ListSKUOptions) ApplyResourceName(name string) {
 			pai.HuaweiNPUResourceName310,      // no npu
 			pai.HuaweiNPUResourceName910,      // no npu
 			pai.HexaflakeGPUResourceName,      // no hexaflake gpu
+			pai.HygonDCUResourceName,          // no hygon dcu
 		)
 	case "gpu": // select contains gpu
 		o.IncludeResources = append(o.IncludeResources, pai.NvdiaGPUResourceName, pai.HexaflakeGPUResourceName)
@@ -393,6 +394,8 @@ func (o *ListSKUOptions) ApplyResourceName(name string) {
 		o.IncludeResources = append(o.IncludeResources, pai.HuaweiNPUResourceName310, pai.HuaweiNPUResourceName910)
 	case "vnpu":
 		o.WithVNPU = true
+	case "dcu": // select contains dcu
+		o.IncludeResources = append(o.IncludeResources, pai.HygonDCUResourceName)
 	}
 }
 

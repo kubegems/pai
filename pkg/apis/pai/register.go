@@ -124,7 +124,7 @@ const (
 	LabelHuaweiNPUProductName    = "feature.node.kubernetes.io/ascend-accelerator"
 	LabelNvdiaGPUProductName     = "nvidia.com/gpu.product"
 	LabelHexaflakeGPUProductName = "hexaflake.com/aigpu.product"
-	LabelHygonDCUProductName     = "feature.node.kubernetes.io/hygon-accelerator"
+	LabelHygonDCUProductName     = "hygon.com/dcu.name"
 
 	AnnotationVMemorySize         = "kubegems.io/vgpu-memory-size" // per vgpu memory size, 1 * volcano.sh/vgpu-memory = AnnotationPerVMemorySize
 	AnnotationVolcanoVGPURegister = "volcano.sh/node-vgpu-register"
