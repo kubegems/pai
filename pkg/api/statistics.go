@@ -21,7 +21,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"kubegems.io/pai/pkg/service"
 	"xiaoshiai.cn/common/rest/api"
-	route "xiaoshiai.cn/common/rest/api"
 )
 
 type Summary = service.ResourcesSummary
@@ -43,9 +42,6 @@ func (a *API) SummaryResource(resp http.ResponseWriter, req *http.Request) {
 	region, tenant, resource := api.Path(req, "region", ""),
 		api.Path(req, "tenant", ""), api.Path(req, "resource", "")
 	ctx := req.Context()
-	if resource == "gpu" { // compatibility
-		resource = "nvidia.com/gpu"
-	}
 	resources, err := a.service.SummaryResource(ctx, region, tenant, resource)
 	if err != nil {
 		api.Error(resp, err)
@@ -80,25 +76,25 @@ func (a *API) SummaryCluster(resp http.ResponseWriter, req *http.Request) {
 }
 
 func (a *API) routeTenantSummary() api.Group {
-	return route.NewGroup("/summary").Tag("Statistics").Route(
-		route.GET("").To(a.Summary).Response(Summary{}).Doc("summary of tenant resources"),
-		route.GET("/{resource}").To(a.SummaryResource).
-			Param(route.PathParam("resource", "resource name").In("cpu", "memory", "gpu", "job")).
+	return api.NewGroup("/summary").Tag("Statistics").Route(
+		api.GET("").To(a.Summary).Response(Summary{}).Doc("summary of tenant resources"),
+		api.GET("/{resource}").To(a.SummaryResource).
+			Param(api.PathParam("resource", "resource name").In("cpu", "memory", "gpu", "job")).
 			Response(ResourceSummary{}),
 	)
 }
 
 func (a *API) routeregionSummary() api.Group {
-	return route.NewGroup("/summary").Tag("Statistics").Route(
-		route.GET("").To(a.SummaryCluster).Response(Summary{}).Doc("summary of region resources"),
-		route.GET("/{resource}").To(a.SummaryResource).
-			Param(route.PathParam("resource", "resource name").In("cpu", "memory", "gpu", "job")).
+	return api.NewGroup("/summary").Tag("Statistics").Route(
+		api.GET("").To(a.SummaryCluster).Response(Summary{}).Doc("summary of region resources"),
+		api.GET("/{resource}").To(a.SummaryResource).
+			Param(api.PathParam("resource", "resource name").In("cpu", "memory", "gpu", "job")).
 			Response(ResourceSummary{}),
 	)
 }
 
 func (a *API) routeRegionCapacity() api.Group {
-	return route.NewGroup("/capacity").Tag("Statistics").Route(
-		route.GET("").To(a.SummaryClusterCapacity).Response(ClusterCapacity{}),
+	return api.NewGroup("/capacity").Tag("Statistics").Route(
+		api.GET("").To(a.SummaryClusterCapacity).Response(ClusterCapacity{}),
 	)
 }

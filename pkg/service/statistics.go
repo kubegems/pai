@@ -17,10 +17,12 @@ package service
 
 import (
 	"context"
+	"maps"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"kubegems.io/pai/pkg/apis/pai"
 	paiv1beta1 "kubegems.io/pai/pkg/apis/pai/v1beta1"
 	"kubegems.io/pai/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -53,27 +55,27 @@ func (m *CoreService) Summary(ctx context.Context, region string, tenant string)
 
 	for _, job := range jobs {
 		jobkindresoruce := corev1.ResourceName("job." + job.Config.Kind)
-		controller.AddResourceList(declared.Limits, corev1.ResourceList{
+		AddResourceList(declared.Limits, corev1.ResourceList{
 			jobkindresoruce: *resource.NewQuantity(1, resource.DecimalSI),
 			ResourceNameJob: *resource.NewQuantity(1, resource.DecimalSI),
 		})
 		// tenant hard limit is not set, so total is same as declared
-		controller.AddResourceList(total.Limits, corev1.ResourceList{
+		AddResourceList(total.Limits, corev1.ResourceList{
 			jobkindresoruce: *resource.NewQuantity(1, resource.DecimalSI),
 			ResourceNameJob: *resource.NewQuantity(1, resource.DecimalSI),
 		})
 		if job.Status.State.Phase == paiv1beta1.JobPhaseRunning {
-			controller.AddResourceList(inuse.Limits, corev1.ResourceList{
+			AddResourceList(inuse.Limits, corev1.ResourceList{
 				jobkindresoruce: *resource.NewQuantity(1, resource.DecimalSI),
 				ResourceNameJob: *resource.NewQuantity(1, resource.DecimalSI),
 			})
 		}
 		for _, role := range job.Status.Roles {
-			controller.AddResourceList(declared.Limits, role.Resources.Limits)
-			controller.AddResourceList(declared.Requests, role.Resources.Requests)
+			AddResourceList(declared.Limits, role.Resources.Limits)
+			AddResourceList(declared.Requests, role.Resources.Requests)
 			if job.Status.State.Phase == paiv1beta1.JobPhaseRunning {
-				controller.AddResourceList(inuse.Limits, role.Resources.Limits)
-				controller.AddResourceList(inuse.Requests, role.Resources.Requests)
+				AddResourceList(inuse.Limits, role.Resources.Limits)
+				AddResourceList(inuse.Requests, role.Resources.Requests)
 			}
 		}
 	}
@@ -83,12 +85,12 @@ func (m *CoreService) Summary(ctx context.Context, region string, tenant string)
 	// get tenant queue resource, ignore error
 	if tenant != "" {
 		if queue, _ := m.GetQueue(ctx, region, tenant); queue != nil {
-			controller.AddResourceList(total.Limits, queue.Capability)
+			AddResourceList(total.Limits, queue.Capability)
 		}
 	} else {
 		queues, _ := m.ListQueues(ctx, region)
 		for _, queue := range queues {
-			controller.AddResourceList(total.Limits, queue.Capability)
+			AddResourceList(total.Limits, queue.Capability)
 		}
 	}
 	return ResourcesSummaryFrom(total.Limits, declared.Limits, inuse.Limits), nil
@@ -98,14 +100,16 @@ type ResourceSummary struct {
 	Jobs []JobDetail `json:"jobs"`
 }
 type JobDetail struct {
-	Base     `json:",inline"`    // job name
-	Kind     string              `json:"kind"`
-	Priority string              `json:"priority"`
-	Queue    string              `json:"queue"`
-	Phase    string              `json:"phase"`
-	Tenant   string              `json:"tenant"`
-	Resource ResourceRequirement `json:"resource"`
+	Base      `json:",inline"`            // job name
+	Kind      string                      `json:"kind"`
+	Priority  string                      `json:"priority"`
+	Queue     string                      `json:"queue"`
+	Phase     string                      `json:"phase"`
+	Tenant    string                      `json:"tenant"`
+	Resource  ResourceRequirement         `json:"resource"`
+	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
 }
+
 type ResourceRequirement struct {
 	Limit   resource.Quantity `json:"limit"`
 	Request resource.Quantity `json:"request"`
@@ -122,8 +126,8 @@ func (m *CoreService) SummaryResource(
 	for _, job := range jobs {
 		requirements := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
 		for _, role := range job.Status.Roles {
-			controller.AddResourceList(requirements.Limits, role.Resources.Limits)
-			controller.AddResourceList(requirements.Requests, role.Resources.Requests)
+			AddResourceList(requirements.Limits, role.Resources.Limits)
+			AddResourceList(requirements.Requests, role.Resources.Requests)
 		}
 		requirements.Limits[ResourceNameJob] = *resource.NewQuantity(int64(1), resource.DecimalSI)
 		if job.Status.State.Phase == paiv1beta1.JobPhaseRunning {
@@ -135,13 +139,14 @@ func (m *CoreService) SummaryResource(
 			continue
 		}
 		jobdetails = append(jobdetails, JobDetail{
-			Base:     job.Base,
-			Tenant:   job.Tenant,
-			Kind:     job.Config.Kind,
-			Priority: job.Config.Priority,
-			Queue:    job.Config.Queue,
-			Phase:    string(job.Status.State.Phase),
-			Resource: ResourceRequirement{Limit: limit, Request: request},
+			Base:      job.Base,
+			Tenant:    job.Tenant,
+			Kind:      job.Config.Kind,
+			Priority:  job.Config.Priority,
+			Queue:     job.Config.Queue,
+			Phase:     string(job.Status.State.Phase),
+			Resource:  ResourceRequirement{Limit: limit, Request: request},
+			Resources: requirements,
 		})
 	}
 	return &ResourceSummary{Jobs: jobdetails}, nil
@@ -160,24 +165,22 @@ func (m *CoreService) SummaryCluster(ctx context.Context, region string) (Resour
 	// inuse
 	jobsSummary, _ := m.Summary(ctx, region, "")
 	for resourceName, sum := range jobsSummary {
-		controller.AddResourceList(inuse.Limits, corev1.ResourceList{resourceName: sum.Used})
-		controller.AddResourceList(total.Limits, corev1.ResourceList{resourceName: sum.Total})
+		AddResourceList(inuse.Limits, corev1.ResourceList{resourceName: sum.Used})
+		AddResourceList(total.Limits, corev1.ResourceList{resourceName: sum.Total})
 	}
 	inuse.Limits[corev1.ResourceStorage] = m.sumStorageSet(ctx, cli)
 
 	// total is hard limit of tenant,override total with cluster capacity
 	clustercap, _ := m.SummaryClusterCapacity(ctx, region)
-	for resourceName, sum := range clustercap {
-		total.Limits[resourceName] = sum
-	}
+	maps.Copy(total.Limits, clustercap)
 
 	// declared is the resource declared by jobs but may not be in use
 	tenants := &paiv1beta1.TenantList{}
 	_ = cli.List(ctx, tenants, client.InNamespace(m.options.Namespace))
 	tenantsDeclared := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
 	for _, tenant := range tenants.Items {
-		controller.AddResourceList(tenantsDeclared.Limits, tenant.Spec.Resources.Limits)
-		controller.AddResourceList(tenantsDeclared.Requests, tenant.Spec.Resources.Requests)
+		AddResourceList(tenantsDeclared.Limits, tenant.Spec.Resources.Limits)
+		AddResourceList(tenantsDeclared.Requests, tenant.Spec.Resources.Requests)
 	}
 	declared = tenantsDeclared
 
@@ -219,7 +222,7 @@ func (m *CoreService) SummaryClusterCapacity(ctx context.Context, region string)
 	_ = cli.List(ctx, nodelist)
 	for _, node := range nodelist.Items {
 		// use allocatable as capacity, not capacity, k8s preserve some for system
-		controller.AddResourceList(ret, node.Status.Allocatable)
+		AddResourceList(ret, node.Status.Allocatable)
 	}
 	return ret, nil
 }
@@ -242,4 +245,31 @@ func ResourcesSummaryFrom(total, declared, used corev1.ResourceList) ResourcesSu
 		ret[resname] = val
 	}
 	return ret
+}
+
+func AddResourceList(dest corev1.ResourceList, src corev1.ResourceList) {
+	controller.AddResourceList(dest, src)
+	// special handle for gpu
+	for resname, quantity := range src {
+		if gpuName, gpuQuantity, ok := VGpuAsGpu(resname, quantity); ok {
+			controller.AddResourceList(dest, corev1.ResourceList{gpuName: gpuQuantity})
+		}
+	}
+}
+
+func VGpuAsGpu(resourceName corev1.ResourceName, quantity resource.Quantity) (corev1.ResourceName, resource.Quantity, bool) {
+	// vgpu resource as gpu
+	if resourceName == pai.VolcanoVGPUCoresResourceName {
+		// return quantity/100
+		ret := quantity.DeepCopy()
+		ret.SetScaled(quantity.Value(), -2)
+		return "gpu", ret, true
+	}
+	// gpu resources
+	if resourceName == pai.NvdiaGPUResourceName ||
+		resourceName == pai.HuaweiNPUResourceName310 ||
+		resourceName == pai.HuaweiNPUResourceName910 {
+		return "gpu", quantity, true
+	}
+	return "gpu", resource.Quantity{}, false
 }
