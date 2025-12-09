@@ -93,6 +93,8 @@ func (m *CoreService) Summary(ctx context.Context, region string, tenant string)
 			AddResourceList(total.Limits, queue.Capability)
 		}
 	}
+	AddResourceAsGpu(inuse.Limits)
+	AddVGPUAsGpu(inuse.Limits)
 	return ResourcesSummaryFrom(total.Limits, declared.Limits, inuse.Limits), nil
 }
 
@@ -129,6 +131,13 @@ func (m *CoreService) SummaryResource(
 			AddResourceList(requirements.Limits, role.Resources.Limits)
 			AddResourceList(requirements.Requests, role.Resources.Requests)
 		}
+
+		// convert special resources to gpu
+		AddResourceAsGpu(requirements.Requests)
+		AddResourceAsGpu(requirements.Limits)
+		AddVGPUAsGpu(requirements.Requests)
+		AddVGPUAsGpu(requirements.Limits)
+
 		requirements.Limits[ResourceNameJob] = *resource.NewQuantity(int64(1), resource.DecimalSI)
 		if job.Status.State.Phase == paiv1beta1.JobPhaseRunning {
 			requirements.Requests[ResourceNameJob] = *resource.NewQuantity(int64(1), resource.DecimalSI)
@@ -224,6 +233,8 @@ func (m *CoreService) SummaryClusterCapacity(ctx context.Context, region string)
 		// use allocatable as capacity, not capacity, k8s preserve some for system
 		AddResourceList(ret, node.Status.Allocatable)
 	}
+	// special handle for gpu
+	AddResourceAsGpu(ret)
 	return ret, nil
 }
 
@@ -249,27 +260,25 @@ func ResourcesSummaryFrom(total, declared, used corev1.ResourceList) ResourcesSu
 
 func AddResourceList(dest corev1.ResourceList, src corev1.ResourceList) {
 	controller.AddResourceList(dest, src)
-	// special handle for gpu
-	for resname, quantity := range src {
-		if gpuName, gpuQuantity, ok := VGpuAsGpu(resname, quantity); ok {
-			controller.AddResourceList(dest, corev1.ResourceList{gpuName: gpuQuantity})
+}
+
+func AddResourceAsGpu(dest corev1.ResourceList) {
+	for resname, quantity := range dest {
+		if resname == pai.NvdiaGPUResourceName ||
+			resname == pai.HuaweiNPUResourceName310 ||
+			resname == pai.HuaweiNPUResourceName910 {
+			controller.AddResourceList(dest, corev1.ResourceList{"gpu": quantity})
 		}
 	}
 }
 
-func VGpuAsGpu(resourceName corev1.ResourceName, quantity resource.Quantity) (corev1.ResourceName, resource.Quantity, bool) {
-	// vgpu resource as gpu
-	if resourceName == pai.VolcanoVGPUCoresResourceName {
-		// return quantity/100
-		ret := quantity.DeepCopy()
-		ret.SetScaled(quantity.Value(), -2)
-		return "gpu", ret, true
+func AddVGPUAsGpu(dest corev1.ResourceList) {
+	for resname, quantity := range dest {
+		if resname == pai.VolcanoVGPUCoresResourceName {
+			// return quantity/100
+			ret := quantity.DeepCopy()
+			ret.SetScaled(quantity.Value(), -2)
+			controller.AddResourceList(dest, corev1.ResourceList{"gpu": ret})
+		}
 	}
-	// gpu resources
-	if resourceName == pai.NvdiaGPUResourceName ||
-		resourceName == pai.HuaweiNPUResourceName310 ||
-		resourceName == pai.HuaweiNPUResourceName910 {
-		return "gpu", quantity, true
-	}
-	return "gpu", resource.Quantity{}, false
 }
