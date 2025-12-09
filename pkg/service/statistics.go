@@ -93,6 +93,10 @@ func (m *CoreService) Summary(ctx context.Context, region string, tenant string)
 			AddResourceList(total.Limits, queue.Capability)
 		}
 	}
+	AddResourceAsGpu(total.Limits)
+	AddResourceAsGpu(declared.Limits)
+
+	// convert special resources to gpu
 	AddResourceAsGpu(inuse.Limits)
 	AddVGPUAsGpu(inuse.Limits)
 	return ResourcesSummaryFrom(total.Limits, declared.Limits, inuse.Limits), nil
@@ -184,16 +188,28 @@ func (m *CoreService) SummaryCluster(ctx context.Context, region string) (Resour
 	maps.Copy(total.Limits, clustercap)
 
 	// declared is the resource declared by jobs but may not be in use
+	tenantsDeclared, _ := m.SummaryTenantsDeclared(ctx, cli)
+	maps.Copy(declared.Limits, tenantsDeclared.Limits)
+
+	return ResourcesSummaryFrom(total.Limits, declared.Limits, inuse.Limits), nil
+}
+
+func (m *CoreService) SummaryTenantsDeclared(ctx context.Context, cli client.Client) (corev1.ResourceRequirements, error) {
+	// declared is the resource declared by jobs but may not be in use
 	tenants := &paiv1beta1.TenantList{}
-	_ = cli.List(ctx, tenants, client.InNamespace(m.options.Namespace))
+	if err := cli.List(ctx, tenants, client.InNamespace(m.options.Namespace)); err != nil {
+		return corev1.ResourceRequirements{}, err
+	}
 	tenantsDeclared := corev1.ResourceRequirements{Limits: corev1.ResourceList{}, Requests: corev1.ResourceList{}}
 	for _, tenant := range tenants.Items {
 		AddResourceList(tenantsDeclared.Limits, tenant.Spec.Resources.Limits)
 		AddResourceList(tenantsDeclared.Requests, tenant.Spec.Resources.Requests)
 	}
-	declared = tenantsDeclared
 
-	return ResourcesSummaryFrom(total.Limits, declared.Limits, inuse.Limits), nil
+	AddResourceAsGpu(tenantsDeclared.Limits)
+	AddResourceAsGpu(tenantsDeclared.Requests)
+
+	return tenantsDeclared, nil
 }
 
 func (m *CoreService) sumStorageSet(ctx context.Context, cli client.Client) resource.Quantity {
