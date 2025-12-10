@@ -693,19 +693,27 @@ func (r *JobReconciler) hasVNPUResource(ctx context.Context, job *paiv1beta1.Job
 	return false
 }
 
-// getVNPUResources 获取所有 VNPU 资源名称
+// getVNPUResources 获取所有 VNPU/vDCU 资源名称
+// 这些资源通过 HAMI webhook 方式调度，需要使用 Native Job Provider
 func (r *JobReconciler) getVNPUResources(ctx context.Context) []corev1.ResourceName {
-	// 这里需要导入 HAMI 配置访问器
-	// 为了简化，我们直接检查常见的 VNPU 资源名称
+	// 华为 VNPU 资源
 	commonVNPUResources := []corev1.ResourceName{
 		"huawei.com/Ascend910B",
 		"huawei.com/Ascend910B2",
 		"huawei.com/Ascend910B3",
 	}
 
-	// 尝试从 HAMI 配置中获取 VNPU 资源（如果可用）
-	// 这里简化实现，直接返回常见 VNPU 资源
-	return commonVNPUResources
+	// 海光 vDCU 资源
+	vDCUResources := []corev1.ResourceName{
+		pai.HygonVDCUNumberResourceName, // hygon.com/dcunum
+		pai.HygonVDCUMemoryResourceName, // hygon.com/dcumem
+		pai.HygonVDCUCoresResourceName,  // hygon.com/dcucores
+	}
+
+	// 合并所有虚拟化资源
+	allResources := append(commonVNPUResources, vDCUResources...)
+
+	return allResources
 }
 
 type StatusCacheDetaisl struct {
