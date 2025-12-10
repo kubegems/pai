@@ -36,9 +36,10 @@ func (a *API) ListRegionSKUResources(resp http.ResponseWriter, req *http.Request
 	gpuNames, sgpuNames, npuNames := api.Query(req, "gpu-name", ""), api.Query(req, "sgpu-name", ""), api.Query(req, "npu-name", "")
 	vnpuName := api.Query(req, "vnpu-name", "")
 	dcuName := api.Query(req, "dcu-name", "")
+	vdcuName := api.Query(req, "vdcu-name", "")
 
 	resources, err := a.service.RegionSKUItems(req.Context(), region, service.RegionSKUItemsFilter{
-		GPUName: gpuNames, SGPUName: sgpuNames, NPUName: npuNames, VNPUName: vnpuName, DCUName: dcuName,
+		GPUName: gpuNames, SGPUName: sgpuNames, NPUName: npuNames, VNPUName: vnpuName, DCUName: dcuName, VDCUName: vdcuName,
 	})
 	if err != nil {
 		api.Error(resp, err)
@@ -189,7 +190,7 @@ func (a *API) routesTenantSkus() api.Group {
 						"filter by device name. e.g. device-name=A100").Optional(),
 					route.QueryParam("resource-name",
 						"filter by resource name. e.g. resource-name=cpu").Optional().
-						In("cpu", "gpu", "sgpu", "npu", "vnpu", "dcu"),
+						In("cpu", "gpu", "sgpu", "npu", "vnpu", "dcu", "vdcu"),
 				).
 				Response([]SKUInfo{}),
 		)
@@ -206,6 +207,7 @@ func (a *API) routesSkus() []api.Group {
 						route.QueryParam("sgpu-name", "filter by sgpu name.").Optional(),
 						route.QueryParam("npu-name", "filter by npu name.").Optional(),
 						route.QueryParam("dcu-name", "filter by dcu name. e.g. dcu-name=K100AI").Optional(),
+						route.QueryParam("vdcu-name", "filter by vdcu name. e.g. vdcu-name=DCU-K100 AI").Optional(),
 					).
 					Response(SKUClusterResources{}),
 			),
@@ -218,7 +220,7 @@ func (a *API) routesSkus() []api.Group {
 							"filter by device name. e.g. device-name=A100").Optional(),
 						route.QueryParam("resource-name",
 							"filter by resource name. e.g. resource-name=cpu").Optional().
-							In("cpu", "gpu", "sgpu", "npu", "vnpu", "dcu"),
+							In("cpu", "gpu", "sgpu", "npu", "vnpu", "dcu", "vdcu"),
 					).
 					Response([]SKUInfo{}),
 			),
@@ -232,7 +234,7 @@ func (a *API) routesSkus() []api.Group {
 							"filter by device name. e.g. device-name=A100").Optional(),
 						route.QueryParam("resource-name",
 							"filter by resource name. e.g. resource-name=cpu").Optional().
-							In("cpu", "gpu", "sgpu", "npu", "vnpu", "dcu"),
+							In("cpu", "gpu", "sgpu", "npu", "vnpu", "dcu", "vdcu"),
 					).
 					Response([]SKU{}),
 				route.POST("").Doc("create sku").

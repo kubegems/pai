@@ -128,6 +128,10 @@ const (
 
 	AnnotationVMemorySize         = "kubegems.io/vgpu-memory-size" // per vgpu memory size, 1 * volcano.sh/vgpu-memory = AnnotationPerVMemorySize
 	AnnotationVolcanoVGPURegister = "volcano.sh/node-vgpu-register"
+	AnnotationHamiDCURegister     = "hami.io/node-dcu-register" // hami DCU register annotation
+
+	AnnotationVDCUMemorySize = "kubegems.io/vdcu-memory-size" // per vdcu memory size (total memory of single DCU card)
+	AnnotationVDCUCoresSize  = "kubegems.io/vdcu-cores-size"  // per vdcu cores size (total cores of single DCU card, typically 100)
 
 	NvdiaGPUResourceName     = corev1.ResourceName("nvidia.com/gpu")
 	HuaweiNPUResourceName910 = corev1.ResourceName("huawei.com/Ascend910")
@@ -138,6 +142,11 @@ const (
 	VolcanoVGPUNumberResourceName = corev1.ResourceName("volcano.sh/vgpu-number")
 	VolcanoVGPUMemoryResourceName = corev1.ResourceName("volcano.sh/vgpu-memory")
 	VolcanoVGPUCoresResourceName  = corev1.ResourceName("volcano.sh/vgpu-cores")
+
+	// Hygon vDCU resources (managed by hami scheduler)
+	HygonVDCUNumberResourceName = corev1.ResourceName("hygon.com/dcunum")
+	HygonVDCUMemoryResourceName = corev1.ResourceName("hygon.com/dcumem")
+	HygonVDCUCoresResourceName  = corev1.ResourceName("hygon.com/dcucores")
 
 	GPUCoreUtilizationPolicyEnv     = "GPU_CORE_UTILIZATION_POLICY"
 	GPUCoreUtilizationPolicyForce   = "FORCE"
