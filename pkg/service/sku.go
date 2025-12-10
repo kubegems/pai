@@ -165,6 +165,7 @@ type RegionSKUItemsFilter struct {
 	NPUName  string
 	VNPUName string
 	DCUName  string
+	VDCUName string
 }
 
 func (m *CoreService) RegionSKUItems(ctx context.Context,
@@ -216,6 +217,10 @@ func (m *CoreService) RegionSKUItems(ctx context.Context,
 		hygondcu := GetSKUResources(node, pai.LabelHygonDCUProductName, "", "", pai.HygonDCUResourceName)
 		reducefun(ret, "dcu", hygondcu)
 
+		// vdcu (hygon virtual dcu via hami)
+		vdcudevs := GetVDCUResources(node)
+		reducefun(ret, "vdcu", vdcudevs)
+
 		// sgpu
 		sgpudevs := GetSGPUMemoryResources(node)
 		reducefun(ret, "sgpu", sgpudevs)
@@ -227,14 +232,15 @@ func (m *CoreService) RegionSKUItems(ctx context.Context,
 		// cpu
 		cpudevs := GetSKUResources(node, pai.LabelCPUModelName, pai.AnnotationFeatureCPUModelNameRaw, "", corev1.ResourceCPU)
 		// filter by gpu or sgpu exists on same node
-		if filter.GPUName != "" || filter.SGPUName != "" || filter.NPUName != "" || filter.VNPUName != "" || filter.DCUName != "" {
+		if filter.GPUName != "" || filter.SGPUName != "" || filter.NPUName != "" || filter.VNPUName != "" || filter.DCUName != "" || filter.VDCUName != "" {
 			if hasDeviceNames(gpudevs, filter.GPUName) ||
 				hasDeviceNames(hexadevs, filter.GPUName) ||
 				hasDeviceNames(sgpudevs, filter.SGPUName) ||
 				hasDeviceNames(huawei310npu, filter.NPUName) ||
 				hasDeviceNames(vnpudevs, filter.VNPUName) ||
 				hasDeviceNames(huawei910npu, filter.NPUName) ||
-				hasDeviceNames(hygondcu, filter.DCUName) {
+				hasDeviceNames(hygondcu, filter.DCUName) ||
+				hasDeviceNames(vdcudevs, filter.VDCUName) {
 				reducefun(ret, "cpu", cpudevs)
 			}
 		} else {
@@ -329,6 +335,111 @@ func GetSKUResources(node corev1.Node,
 	return []SKUResource{instance}
 }
 
+// DCUDevice represents a Hygon DCU device parsed from hami.io/node-dcu-register annotation
+// Format: 'DCU-0,4,65520,100,DCU-K100 AI,0,true:DCU-1,4,65520,100,DCU-K100 AI,0,true:'
+// Fields: Id, Count, Devmem(MB), Devcore(percentage base), Type, Numa, Health
+type DCUDevice struct {
+	ID     int
+	UUID   string // e.g. DCU-0
+	Count  uint   // vDCU count per physical card
+	Memory uint   // total memory in MB
+	Cores  uint   // total cores (percentage base, typically 100)
+	Type   string // e.g. DCU-K100 AI
+	Numa   int
+	Health bool
+}
+
+// GetVDCUResources parses node annotation hami.io/node-dcu-register and returns vDCU SKU resources
+func GetVDCUResources(node corev1.Node) []SKUResource {
+	if node.Annotations == nil {
+		return nil
+	}
+	val, ok := node.Annotations[pai.AnnotationHamiDCURegister]
+	if !ok || val == "" {
+		return nil
+	}
+	dcus := ParseHamiNodeDCUAnnotations(val)
+	if len(dcus) == 0 {
+		return nil
+	}
+	// Aggregate by device type
+	typeMap := make(map[string]DCUDevice)
+	for _, dcu := range dcus {
+		if !dcu.Health {
+			continue
+		}
+		if existing, ok := typeMap[dcu.Type]; ok {
+			// Use the max memory/cores as the baseline
+			if dcu.Memory > existing.Memory {
+				existing.Memory = dcu.Memory
+			}
+			if dcu.Cores > existing.Cores {
+				existing.Cores = dcu.Cores
+			}
+			typeMap[dcu.Type] = existing
+		} else {
+			typeMap[dcu.Type] = dcu
+		}
+	}
+
+	ret := make([]SKUResource, 0, len(typeMap))
+	for _, dcu := range typeMap {
+		res := SKUResource{
+			Name:             dcu.Type,
+			ResourceQuantity: *resource.NewQuantity(int64(dcu.Memory), resource.DecimalSI),
+			ResourceName:     pai.HygonVDCUMemoryResourceName,
+			Annotations: map[string]string{
+				pai.AnnotationVDCUMemorySize: strconv.FormatInt(int64(dcu.Memory), 10),
+				pai.AnnotationVDCUCoresSize:  strconv.FormatInt(int64(dcu.Cores), 10),
+			},
+		}
+		// Try to get product name from node label
+		if labels := node.Labels; labels != nil {
+			if product, ok := labels[pai.LabelHygonDCUProductName]; ok {
+				res.Labels = map[string]string{pai.LabelHygonDCUProductName: product}
+				res.Name = product
+			}
+		}
+		ret = append(ret, res)
+	}
+	return ret
+}
+
+// ParseHamiNodeDCUAnnotations parses the hami.io/node-dcu-register annotation
+// Format: 'DCU-0,4,65520,100,DCU-K100 AI,0,true:DCU-1,4,65520,100,DCU-K100 AI,0,true:'
+// Fields: Id, Count, Devmem(MB), Devcore, Type, Numa, Health
+func ParseHamiNodeDCUAnnotations(str string) []DCUDevice {
+	if !strings.Contains(str, ":") {
+		return nil
+	}
+	retval := []DCUDevice{}
+	for i, val := range strings.Split(str, ":") {
+		if !strings.Contains(val, ",") {
+			continue
+		}
+		items := strings.Split(val, ",")
+		if len(items) < 7 {
+			continue
+		}
+		count, _ := strconv.Atoi(items[1])
+		devmem, _ := strconv.Atoi(items[2])
+		devcore, _ := strconv.Atoi(items[3])
+		numa, _ := strconv.Atoi(items[5])
+		health, _ := strconv.ParseBool(items[6])
+		retval = append(retval, DCUDevice{
+			ID:     i,
+			UUID:   items[0],
+			Count:  uint(count),
+			Memory: uint(devmem),
+			Cores:  uint(devcore),
+			Type:   items[4],
+			Numa:   numa,
+			Health: health,
+		})
+	}
+	return retval
+}
+
 type GPUDevice struct {
 	ID     int
 	UUID   string
@@ -385,6 +496,7 @@ func (o *ListSKUOptions) ApplyResourceName(name string) {
 			pai.HuaweiNPUResourceName910,      // no npu
 			pai.HexaflakeGPUResourceName,      // no hexaflake gpu
 			pai.HygonDCUResourceName,          // no hygon dcu
+			pai.HygonVDCUMemoryResourceName,   // no hygon vdcu
 		)
 	case "gpu": // select contains gpu
 		o.IncludeResources = append(o.IncludeResources, pai.NvdiaGPUResourceName, pai.HexaflakeGPUResourceName)
@@ -396,6 +508,8 @@ func (o *ListSKUOptions) ApplyResourceName(name string) {
 		o.WithVNPU = true
 	case "dcu": // select contains dcu
 		o.IncludeResources = append(o.IncludeResources, pai.HygonDCUResourceName)
+	case "vdcu": // select contains vdcu
+		o.IncludeResources = append(o.IncludeResources, pai.HygonVDCUMemoryResourceName)
 	}
 }
 
