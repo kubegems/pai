@@ -218,6 +218,9 @@ func (m *CoreService) getClusterDetail(ctx context.Context, clustername string) 
 				if vgpu := GetDeviceInstance(node, "", "sgpu", pai.VolcanoVGPUNumberResourceName); vgpu != nil {
 					resources[vgpu.Name.String()] = *vgpu
 				}
+				if vdcu := GetDeviceInstance(node, pai.LabelHygonDCUProductName, "vdcu", pai.HygonVDCUNumberResourceName); vdcu != nil {
+					resources[vdcu.Name.String()] = *vdcu
+				}
 				return resources
 			}(),
 			Role: node.Status.Labels[pai.LabelNodeRole],
