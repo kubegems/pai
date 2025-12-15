@@ -96,6 +96,9 @@ const (
 
 	AnnotationNetworkAttachmentName = "k8s.v1.cni.cncf.io/networks"
 
+	// AnnotationRDMAMode is used to store RDMA mode (shared/multus)
+	AnnotationRDMAMode = "pai.kubegems.io/rdma-mode"
+
 	// is virtual tenant which is not create related resources
 	AnnotationTenanIsVirtual = "tenant.pai.kubegems.io/is-virtual"
 
