@@ -73,21 +73,36 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 		}
 	)
 	if j.Config.RDMAEabaled {
-		rdmaSpec = &paiv1beta1.JobDistributionSpec{
-			Enabled: true,
-		}
-		if region.RDMANetworkAttachmentName != "" {
-			networkAttachmentName = region.RDMANetworkAttachmentName
-		}
-		if region.RDMANetworkDeviceName != "" {
-			rdmaSpec.Env = []v1.EnvVar{
-				{
-					Name:  "TARGET_CIDR",
-					Value: region.RDMANetworkCIDR,
-				},
+		// 根据 RDMAMode 选择不同的配置方式
+		switch j.Config.RDMAMode {
+		case RDMAModeMultus:
+			// Multus CNI 模式：配置第二张网卡 + 设备资源 + DistributionSpec
+			rdmaSpec = &paiv1beta1.JobDistributionSpec{
+				Enabled: true,
 			}
-			resources.Limits[v1.ResourceName(region.RDMANetworkDeviceName)] = resource.MustParse("1")
-			resources.Requests[v1.ResourceName(region.RDMANetworkDeviceName)] = resource.MustParse("1")
+			if region.RDMANetworkAttachmentName != "" {
+				networkAttachmentName = region.RDMANetworkAttachmentName
+			}
+			if region.RDMANetworkCIDR != "" {
+				rdmaSpec.Env = []v1.EnvVar{
+					{
+						Name:  "TARGET_CIDR",
+						Value: region.RDMANetworkCIDR,
+					},
+				}
+			}
+			if region.RDMANetworkDeviceName != "" {
+				resources.Limits[v1.ResourceName(region.RDMANetworkDeviceName)] = resource.MustParse("1")
+				resources.Requests[v1.ResourceName(region.RDMANetworkDeviceName)] = resource.MustParse("1")
+			}
+		case RDMAModeShared:
+			fallthrough
+		default:
+			// Shared 模式（默认）：只申请设备资源，不注入 DistributionSpec
+			if region.RDMANetworkDeviceName != "" {
+				resources.Limits[v1.ResourceName(region.RDMANetworkDeviceName)] = resource.MustParse("1")
+				resources.Requests[v1.ResourceName(region.RDMANetworkDeviceName)] = resource.MustParse("1")
+			}
 		}
 	}
 
@@ -95,6 +110,16 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 	paijob.Labels[pai.LabelJobKind] = string(j.Config.Kind)
 	if j.Config.Deschedule {
 		paijob.Labels[pai.LabelDescheduler] = "true"
+	}
+	// 存储 RDMA 模式到 Annotation
+	if j.Config.RDMAEabaled {
+		if paijob.Annotations == nil {
+			paijob.Annotations = map[string]string{}
+		}
+		if j.Config.RDMAMode == "" {
+			j.Config.RDMAMode = RDMAModeShared // 默认 shared 模式
+		}
+		paijob.Annotations[pai.AnnotationRDMAMode] = string(j.Config.RDMAMode)
 	}
 	paijob.Spec = paiv1beta1.JobSpec{
 		PriorityName: func() string {
@@ -206,12 +231,13 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 	j.Config.Priority, j.Config.Queue = paijob.Spec.PriorityName, paijob.Spec.QueueName
 	j.Config.Preempt = paijob.Spec.PriorityName == controller.PreemptPriorityClassName
 	j.Config.TTL = paijob.Spec.TTL
-	j.Config.RDMAEabaled = func() bool {
-		if paijob.Spec.DistributionSpec == nil {
-			return false
+	// 从 Annotation 读取 RDMA 配置
+	if paijob.Annotations != nil {
+		if rdmaMode := paijob.Annotations[pai.AnnotationRDMAMode]; rdmaMode != "" {
+			j.Config.RDMAMode = RDMAMode(rdmaMode)
+			j.Config.RDMAEabaled = true
 		}
-		return paijob.Spec.DistributionSpec.Enabled
-	}()
+	}
 
 	// network requirement
 	j.Config.NetworkRequirement = NetworkRequirementPolicyNone
@@ -270,6 +296,15 @@ func (j *Job) From(paijob *paiv1beta1.Job) {
 	}
 }
 
+type RDMAMode string
+
+const (
+	// RDMAModeShared 共享模式：只申请设备资源，Pod 使用主网卡
+	RDMAModeShared RDMAMode = "shared"
+	// RDMAModeMultus Multus 模式：挂载第二张网卡，独立 RDMA 网络平面
+	RDMAModeMultus RDMAMode = "multus"
+)
+
 type JobConfig struct {
 	Kind               string                   `json:"kind"`
 	Preempt            bool                     `json:"preempt"`
@@ -279,6 +314,7 @@ type JobConfig struct {
 	Paused             bool                     `json:"paused"`
 	TTL                *metav1.Duration         `json:"ttl"`
 	RDMAEabaled        bool                     `json:"rdmaEnabled"`
+	RDMAMode           RDMAMode                 `json:"rdmaMode"` // shared 或 multus
 	Roles              []JobRole                `json:"roles"`
 	NetworkRequirement NetworkRequirementPolicy `json:"networkRequirement"` // 网络要求
 }

@@ -32,10 +32,11 @@ import (
 
 type Region struct {
 	Base
-	ClusterName               string `json:"clusterName"`               // Region cluster name
-	RDMANetworkAttachmentName string `json:"rdmaNetworkAttachmentName"` // 默认rdma网络名字， 例如 iboip/ib_shared_network_a
+	ClusterName               string   `json:"clusterName"`               // Region cluster name
+	RDMAMode                  RDMAMode `json:"rdmaMode"`                  // RDMA模式: shared 或 multus
+	RDMANetworkAttachmentName string   `json:"rdmaNetworkAttachmentName"` // 默认rdma网络名字， 例如 iboip/ib_shared_network_a (仅 multus 模式)
 	// nolint tagliatelle
-	RDMANetworkCIDR       string `json:"rdmaNetworkCIDR"`       // 默认rdma网络CIDR， 例如 192.168.5.0/24
+	RDMANetworkCIDR       string `json:"rdmaNetworkCIDR"`       // 默认rdma网络CIDR， 例如 192.168.5.0/24 (仅 multus 模式)
 	RDMANetworkDeviceName string `json:"rdmaNetworkDeviceName"` // 默认rdma网络设备名字, 例如 rdma/rdma_shared_device_a
 }
 
