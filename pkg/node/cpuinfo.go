@@ -20,7 +20,6 @@ import (
 	"reflect"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/go-logr/logr"
 	"github.com/klauspost/cpuid/v2"
@@ -107,32 +106,51 @@ func (a *CPUInfoAnnotator) getPredefinedCPUName(ctx context.Context) string {
 }
 
 func encodeCPUModelName(raw string) string {
-	var parts []string
-	for _, part := range strings.Split(raw, " ") {
-		part = strings.TrimSpace(part)
-		part = removeBettwenBrackets(part)
-		if strings.Contains(part, "@") {
-			break
-		}
-		// allow A-z0-9 . _ - only
-		part = strings.TrimFunc(part, func(r rune) bool {
-			return !unicode.IsLetter(r) && !unicode.IsNumber(r) && r != '.' && r != '_' && r != '-'
-		})
-		if part != "" {
-			parts = append(parts, part)
-		}
+	// 1. Remove frequency info (anything after @)
+	if idx := strings.Index(raw, "@"); idx != -1 {
+		raw = raw[:idx]
 	}
-	return strings.Join(parts, "-")
-}
 
-func removeBettwenBrackets(s string) string {
-	r := strings.NewReplacer(
+	// 2. Remove common noise
+	noise := strings.NewReplacer(
 		"(R)", "",
 		"(TM)", "",
-		"(", "",
-		")", "",
-		",", "",
-		"+", "",
+		"(tm)", "",
+		"®", "",
+		"™", "",
 	)
-	return r.Replace(s)
+	raw = noise.Replace(raw)
+
+	// 3. Replace non-alphanumeric characters with '-' and collapse
+	var builder strings.Builder
+	lastIsDash := false
+	isAlphaNum := func(r rune) bool {
+		return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')
+	}
+
+	for _, r := range raw {
+		// K8s label values allow [a-z0-9A-Z], '.', '_', '-'
+		if isAlphaNum(r) || r == '.' || r == '_' {
+			builder.WriteRune(r)
+			lastIsDash = false
+		} else {
+			if builder.Len() > 0 && !lastIsDash {
+				builder.WriteRune('-')
+				lastIsDash = true
+			}
+		}
+	}
+
+	result := builder.String()
+	// 4. Trim separators from ends
+	result = strings.Trim(result, "-._")
+
+	// 5. Truncate to 63 characters
+	if len(result) > 63 {
+		result = result[:63]
+		// Ensure it doesn't end with a separator after truncation
+		result = strings.TrimRight(result, "-._")
+	}
+
+	return result
 }

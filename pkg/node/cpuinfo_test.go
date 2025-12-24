@@ -15,7 +15,11 @@
 
 package node
 
-import "testing"
+import (
+	"testing"
+
+	"k8s.io/apimachinery/pkg/util/validation"
+)
 
 func Test_encodeCPUModelName(t *testing.T) {
 	tests := []struct {
@@ -42,13 +46,78 @@ func Test_encodeCPUModelName(t *testing.T) {
 			raw:  "QEMU Virtual CPU version 2.5+",
 			want: "QEMU-Virtual-CPU-version-2.5",
 		},
+		{
+			raw:  "AMD EPYC 7742 64-Core Processor",
+			want: "AMD-EPYC-7742-64-Core-Processor",
+		},
+		{
+			raw:  "Hygon C86 7185 32-core Processor",
+			want: "Hygon-C86-7185-32-core-Processor",
+		},
+		{
+			raw:  "Apple M1",
+			want: "Apple-M1",
+		},
+		{
+			raw:  "---Intel Xeon---",
+			want: "Intel-Xeon",
+		},
+		{
+			raw:  "Intel  Xeon   Gold",
+			want: "Intel-Xeon-Gold",
+		},
+		{
+			raw:  "This is a very long CPU model name that might exceed the sixty three character limit of a kubernetes label value",
+			want: "This-is-a-very-long-CPU-model-name-that-might-exceed-the-sixty",
+		},
+		{
+			raw:  "Intel® Xeon® Gold 6248R",
+			want: "Intel-Xeon-Gold-6248R",
+		},
+		{
+			raw:  "",
+			want: "",
+		},
+		{
+			raw:  "!!!",
+			want: "",
+		},
+		{
+			raw:  "123 456",
+			want: "123-456",
+		},
+		{
+			raw:  "Hygon-C86-4G-0PN:7490",
+			want: "Hygon-C86-4G-0PN-7490",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.raw, func(t *testing.T) {
 			if got := encodeCPUModelName(tt.raw); got != tt.want {
-				t.Errorf("encodeCPUModelName() = %v, want %v", got, tt.want)
+				t.Errorf("encodeCPUModelName(%q) = %q, want %q", tt.raw, got, tt.want)
 			}
-
 		})
 	}
+}
+
+func FuzzEncodeCPUModelName(f *testing.F) {
+	seeds := []string{
+		"Intel(R) Xeon(R) CPU E5-2680 v4 @ 2.40GHz",
+		"AMD EPYC 7742 64-Core Processor",
+		"Hygon-C86-4G-0PN:7490",
+		"---Intel Xeon---",
+		"This is a very long CPU model name that might exceed the sixty three character limit",
+		"Intel® Xeon® Gold 6248R",
+		"!!!",
+		"",
+	}
+	for _, seed := range seeds {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		got := encodeCPUModelName(raw)
+		if errs := validation.IsValidLabelValue(got); len(errs) > 0 {
+			t.Errorf("invalid label value %q (raw: %q): %v", got, raw, errs)
+		}
+	})
 }
