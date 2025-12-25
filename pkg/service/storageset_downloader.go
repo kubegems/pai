@@ -120,9 +120,10 @@ func (m *CoreService) ListStorageSetDownloaders(ctx context.Context, region stri
 		}
 	}
 	list := []Downloader{}
-	for _, ss := range sslist.Items {
+	for i := range sslist.Items {
+		ss := &sslist.Items[i]
 		sset := StorageSet{Base: Base{Name: ss.Name}, Tenant: opts.Tenant}
-		sset.FromWithOptions(&ss, false)
+		sset.FromWithOptions(ss, false)
 		for _, d := range sset.Downloaders {
 			if opts.Tenant != "" && d.Tenant != opts.Tenant {
 				continue

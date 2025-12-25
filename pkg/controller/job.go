@@ -303,7 +303,8 @@ func (r *JobReconciler) start(ctx context.Context, job *paiv1beta1.Job) error {
 }
 
 func (r *JobReconciler) syncVisual(ctx context.Context, job *paiv1beta1.Job) error {
-	for _, role := range job.Spec.Roles {
+	for i := range job.Spec.Roles {
+		role := &job.Spec.Roles[i]
 		if role.Annotations == nil {
 			continue
 		}
@@ -311,7 +312,7 @@ func (r *JobReconciler) syncVisual(ctx context.Context, job *paiv1beta1.Job) err
 		if logdir == "" {
 			continue
 		}
-		if err := r.syncVisualForRole(ctx, job, &role, logdir); err != nil {
+		if err := r.syncVisualForRole(ctx, job, role, logdir); err != nil {
 			return err
 		}
 	}

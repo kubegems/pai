@@ -100,9 +100,10 @@ func (m *CoreService) ListVisualConfig(ctx context.Context, region, tenant strin
 		return nil, err
 	}
 	list := []*VisualConfig{}
-	for _, vcCR := range crlist.Items {
+	for i := range crlist.Items {
+		vcCR := &crlist.Items[i]
 		vc := &VisualConfig{}
-		vc.fromCR(&vcCR)
+		vc.fromCR(vcCR)
 		list = append(list, vc)
 	}
 	return list, nil

@@ -77,8 +77,9 @@ func UpdateStorageSetOnTenantUpdate(cli client.Client) handler.EventHandler {
 			}); err != nil {
 				return
 			}
-			for _, ss := range sslist.Items {
-				q.Add(reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&ss)})
+			for i := range sslist.Items {
+				ss := &sslist.Items[i]
+				q.Add(reconcile.Request{NamespacedName: client.ObjectKeyFromObject(ss)})
 			}
 		},
 	}

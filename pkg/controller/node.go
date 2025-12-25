@@ -128,11 +128,12 @@ func (r *NodeReconciler) calcUsage(ctx context.Context, node *paiv1beta1.Node, c
 	if err := r.Client.List(ctx, pods, client.MatchingFields{"spec.nodeName": corenode.Name}); err != nil {
 		return err
 	}
-	for _, pod := range pods.Items {
+	for i := range pods.Items {
+		pod := &pods.Items[i]
 		if pod.Spec.NodeName != corenode.Name {
 			continue
 		}
-		requests, limits := PodUsage(&pod)
+		requests, limits := PodUsage(pod)
 		AddResourceList(noderesource.Requests, requests)
 		AddResourceList(noderesource.Limits, limits)
 		AddResourceList(noderesource.Metrics, corev1.ResourceList{"pods": resource.MustParse("1")})

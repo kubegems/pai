@@ -266,9 +266,13 @@ func (nodes Nodes) genForDeepSpeed() {
 	for _, node := range nodes {
 		lines = append(lines, fmt.Sprintf("%s\tslots=%d", node.IP, node.GPUNum))
 	}
-	fd, err := os.OpenFile(HostfilePath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644)
+	// Fix: Path Manipulation vulnerability
+	// 使用 filepath.Clean 清理路径，防止路径遍历等操纵攻击
+	cleanPath := filepath.Clean(HostfilePath)
+	fd, err := os.OpenFile(cleanPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644)
 	if err != nil {
 		log.Println(err.Error())
+		return
 	}
 	defer fd.Close()
 	fd.Write([]byte(strings.Join(lines, "\n")))

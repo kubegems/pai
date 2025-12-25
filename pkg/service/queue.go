@@ -80,9 +80,10 @@ func (s *CoreService) ListQueues(ctx context.Context, region string) ([]*Queue, 
 		return nil, err
 	}
 	queues := make([]*Queue, 0, len(paiqueues.Items))
-	for _, paiqueue := range paiqueues.Items {
+	for i := range paiqueues.Items {
+		paiqueue := &paiqueues.Items[i]
 		queue := &Queue{}
-		queue.From(&paiqueue, region)
+		queue.From(paiqueue, region)
 		queues = append(queues, queue)
 	}
 	return queues, nil

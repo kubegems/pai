@@ -345,7 +345,8 @@ func (r *VolcanoJobProvider) toVolcannoJob(
 	vjob.Spec.Queue = queuename
 	// tasks
 	tasks := make([]batchv1alpha1.TaskSpec, 0, len(job.Spec.Roles))
-	for _, role := range job.Spec.Roles {
+	for i := range job.Spec.Roles {
+		role := &job.Spec.Roles[i]
 		task := batchv1alpha1.TaskSpec{Name: role.Name}
 		if role.PodSpec != nil {
 			task.Template.Spec = *role.PodSpec
@@ -354,28 +355,28 @@ func (r *VolcanoJobProvider) toVolcannoJob(
 		if task.Template.Spec.PriorityClassName == "" {
 			task.Template.Spec.PriorityClassName = vjob.Spec.PriorityClassName
 		}
-		if err := r.applyBasic(ctx, job, &role, &task); err != nil {
+		if err := r.applyBasic(ctx, job, role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid basic: %w", role.Name, err)
 		}
-		if err := r.applyPorts(ctx, job, &role, &task); err != nil {
+		if err := r.applyPorts(ctx, job, role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid ports: %w", role.Name, err)
 		}
-		if err := r.applyMounts(ctx, job, &role, &task); err != nil {
+		if err := r.applyMounts(ctx, job, role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid mounts: %w", role.Name, err)
 		}
-		if err := r.applyConfigs(ctx, job, &role, &task); err != nil {
+		if err := r.applyConfigs(ctx, job, role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid configs: %w", role.Name, err)
 		}
-		if err := r.applyShm(ctx, job, &role, &task); err != nil {
+		if err := r.applyShm(ctx, job, role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid shm: %w", role.Name, err)
 		}
-		if err := r.applySku(ctx, job, &role, &task); err != nil {
+		if err := r.applySku(ctx, job, role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid sku: %w", role.Name, err)
 		}
-		if err := r.applyDistributionInfo(ctx, job, &role, &task); err != nil {
+		if err := r.applyDistributionInfo(ctx, job, role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid distribution info: %w", role.Name, err)
 		}
-		if err := r.applyPrivileged(ctx, &role, &task); err != nil {
+		if err := r.applyPrivileged(ctx, role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid privileged: %w", role.Name, err)
 		}
 		tasks = append(tasks, task)

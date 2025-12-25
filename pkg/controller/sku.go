@@ -60,9 +60,10 @@ func (r *SkuReconciler) TriggerByNodeMatchedChange() handler.EventHandler {
 			return nil
 		}
 		var ret []reconcile.Request
-		for _, sku := range skuList.Items {
-			if SKUMatchNodeLabels(sku, node) {
-				ret = append(ret, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&sku)})
+		for i := range skuList.Items {
+			sku := &skuList.Items[i]
+			if SKUMatchNodeLabels(*sku, node) {
+				ret = append(ret, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(sku)})
 			}
 		}
 		return ret

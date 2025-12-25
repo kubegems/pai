@@ -51,12 +51,13 @@ func (m *CoreService) ListPriority(ctx context.Context, region string) ([]Priori
 		return nil, err
 	}
 	list := []Priority{}
-	for _, pc := range priorityList.Items {
+	for i := range priorityList.Items {
+		pc := &priorityList.Items[i]
 		if pc.Name == "system-cluster-critical" || pc.Name == "system-node-critical" {
 			continue
 		}
 		priority := Priority{}
-		priority.From(&pc, region)
+		priority.From(pc, region)
 		list = append(list, priority)
 	}
 	return list, nil

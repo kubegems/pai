@@ -67,9 +67,10 @@ func (m *CoreService) ListRegionTenants(ctx context.Context, region string) ([]R
 		return nil, err
 	}
 	list := []RegionTenant{}
-	for _, paitenant := range paitenantList.Items {
+	for i := range paitenantList.Items {
+		paitenant := &paitenantList.Items[i]
 		rt := &RegionTenant{Region: region}
-		rt.From(&paitenant, region)
+		rt.From(paitenant, region)
 		list = append(list, *rt)
 	}
 	return list, nil

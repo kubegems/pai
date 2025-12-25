@@ -51,13 +51,14 @@ func (r *QuotaReconciler) SetupController(_ context.Context, mgr ctrl.Manager) e
 
 func (r *QuotaReconciler) Sync(ctx context.Context, quota *paiv1beta1.Quota) error {
 	limitstatus := make([]paiv1beta1.LimitStatus, len(quota.Spec.Limits))
-	for i, limit := range quota.Spec.Limits {
-		used, err := r.checkLimit(ctx, quota, &limit)
+	for i := range quota.Spec.Limits {
+		limit := &quota.Spec.Limits[i]
+		used, err := r.checkLimit(ctx, quota, limit)
 		if err != nil {
 			return err
 		}
 		status := &paiv1beta1.LimitStatus{
-			Limit: limit,
+			Limit: *limit,
 			Used:  *used,
 		}
 		limitstatus[i] = *status
@@ -79,8 +80,9 @@ func (r *QuotaReconciler) Handle(ctx context.Context, req admission.Request) adm
 	if err := r.Client.List(ctx, quotas, client.InNamespace(req.Namespace)); err != nil {
 		return admission.Errored(http.StatusInternalServerError, err)
 	}
-	for _, quota := range quotas.Items {
-		if err := r.validateLimit(ctx, &quota, uns); err != nil {
+	for i := range quotas.Items {
+		quota := &quotas.Items[i]
+		if err := r.validateLimit(ctx, quota, uns); err != nil {
 			return admission.Denied(fmt.Sprintf("quota %s/%s: %s", quota.Namespace, quota.Name, err.Error()))
 		}
 	}
@@ -90,7 +92,8 @@ func (r *QuotaReconciler) Handle(ctx context.Context, req admission.Request) adm
 func (r *QuotaReconciler) validateLimit(
 	ctx context.Context, quota *paiv1beta1.Quota, obj *unstructured.Unstructured,
 ) error {
-	for _, limit := range quota.Spec.Limits {
+	for i := range quota.Spec.Limits {
+		limit := &quota.Spec.Limits[i]
 		if limit.APIVersion != obj.GetAPIVersion() || limit.Kind != obj.GetKind() {
 			continue
 		}
@@ -101,7 +104,7 @@ func (r *QuotaReconciler) validateLimit(
 		if !selector.Matches(labels.Set(obj.GetLabels())) {
 			continue
 		}
-		if _, err := r.checkLimit(ctx, quota, &limit); err != nil {
+		if _, err := r.checkLimit(ctx, quota, limit); err != nil {
 			return err
 		}
 	}

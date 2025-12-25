@@ -327,13 +327,14 @@ func (m *CoreService) ListJobs(ctx context.Context, region string, tenant string
 		return nil, err
 	}
 	list := make([]Job, 0, len(joblist.Items))
-	for _, item := range joblist.Items {
+	for i := range joblist.Items {
+		item := &joblist.Items[i]
 		jobtenant := tenant
 		if jobtenant == "" {
 			jobtenant = item.Labels[pai.LabelTenant]
 		}
 		job := Job{Tenant: jobtenant, Region: region}
-		job.From(&item)
+		job.From(item)
 		list = append(list, job)
 	}
 	if opts.WithSKUDetails {

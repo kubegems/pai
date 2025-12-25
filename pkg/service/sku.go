@@ -391,9 +391,10 @@ func (m *CoreService) ListSKUs(ctx context.Context, region string, opts ListSKUO
 		}
 	}
 	list := []SKU{}
-	for _, item := range skulist.Items {
+	for i := range skulist.Items {
+		item := &skulist.Items[i]
 		sku := SKU{Region: region}
-		sku.From(&item)
+		sku.From(item)
 		if SkuFilter(sku.Resources, opts.FilterDeviceNames, opts.IncludeResources, opts.ExcludeResources) {
 			list = append(list, sku)
 		}

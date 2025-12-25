@@ -238,9 +238,10 @@ func (m *CoreService) ListStorageSet(
 		}
 	}
 	list := []StorageSet{}
-	for _, ss := range sslist.Items {
+	for i := range sslist.Items {
+		ss := &sslist.Items[i]
 		s := StorageSet{Region: region, Tenant: options.Tenant}
-		s.FromWithOptions(&ss, options.WithS3Credential)
+		s.FromWithOptions(ss, options.WithS3Credential)
 		if statistics != nil {
 			s.Status.Size = statistics[ss.Name].Size
 			s.Status.ObjectsCount = statistics[ss.Name].ObjectsCount
