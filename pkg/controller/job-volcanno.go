@@ -386,6 +386,9 @@ func (r *VolcanoJobProvider) toVolcannoJob(
 		if err := r.applyPrivileged(ctx, &role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid privileged: %w", role.Name, err)
 		}
+		if err := r.applyIPCLock(ctx, &role, &task); err != nil {
+			return fmt.Errorf("job role [%s] invalid ipc_lock: %w", role.Name, err)
+		}
 		if err := r.applyLifecycle(ctx, &role, &task); err != nil {
 			return fmt.Errorf("job role [%s] invalid lifecycle: %w", role.Name, err)
 		}
@@ -731,6 +734,13 @@ func (r *VolcanoJobProvider) applySku(ctx context.Context,
 		container.Resources.Limits[corev1.ResourceName(resource.Name)] = resource.Limit
 		container.Resources.Requests[corev1.ResourceName(resource.Name)] = resource.Request
 
+		// RDMA 需要 Guaranteed QoS 以匹配 Kubelet NUMA static 策略：CPU/内存 request = limit
+		if job.Spec.DistributionSpec != nil && job.Spec.DistributionSpec.Enabled {
+			if rn := corev1.ResourceName(resource.Name); rn == corev1.ResourceCPU || rn == corev1.ResourceMemory {
+				container.Resources.Requests[rn] = resource.Limit
+			}
+		}
+
 		task.Template.Spec.NodeSelector = pai.MergeMap(task.Template.Spec.NodeSelector, resource.Labels)
 	}
 	return nil
@@ -794,6 +804,35 @@ func (r *VolcanoJobProvider) applyPrivileged(
 			task.Template.Spec.Containers[i].SecurityContext.Privileged = ptr.To(true)
 		}
 	}
+	return nil
+}
+
+func (r *VolcanoJobProvider) applyIPCLock(
+	_ context.Context, role *paiv1beta1.JobRole, task *batchv1alpha1.TaskSpec,
+) error {
+	if role.Annotations[pai.AnnotationRDMAIPCLock] != "true" {
+		return nil
+	}
+
+	addCap := func(sc **corev1.SecurityContext) {
+		if *sc == nil {
+			*sc = &corev1.SecurityContext{}
+		}
+		if (*sc).Capabilities == nil {
+			(*sc).Capabilities = &corev1.Capabilities{}
+		}
+		(*sc).Capabilities.Add = append((*sc).Capabilities.Add, corev1.Capability("IPC_LOCK"))
+	}
+
+	for i := range task.Template.Spec.Containers {
+		sc := &task.Template.Spec.Containers[i].SecurityContext
+		addCap(sc)
+	}
+	for i := range task.Template.Spec.InitContainers {
+		sc := &task.Template.Spec.InitContainers[i].SecurityContext
+		addCap(sc)
+	}
+
 	return nil
 }
 

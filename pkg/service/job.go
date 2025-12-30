@@ -22,6 +22,8 @@ import (
 	"sort"
 	"strings"
 
+	"golang.org/x/exp/maps"
+
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -149,6 +151,9 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 		TTL:                   j.Config.TTL,
 		Paused:                j.Config.Paused,
 		Roles: func() []paiv1beta1.JobRole {
+			// Propagate RDMA IPC_LOCK flag onto each job role when RDMA is enabled
+			// This block modifies the annotations for each role based on RDMA configuration
+
 			roles := []paiv1beta1.JobRole{}
 			for _, r := range j.Config.Roles {
 				roles = append(roles, paiv1beta1.JobRole{
@@ -172,7 +177,17 @@ func (j Job) To(paijob *paiv1beta1.Job, namespace string, region *Region) {
 						}
 						return ""
 					}(),
-					Annotations:   pai.MergeMap(r.Annotations, map[string]string{RawSKUName: r.SKU}),
+					Annotations: func() map[string]string {
+						ret := maps.Clone(r.Annotations)
+						if ret == nil {
+							ret = map[string]string{}
+						}
+						if j.Config.RDMAEabaled {
+							ret[pai.AnnotationRDMAIPCLock] = "true"
+						}
+						ret[RawSKUName] = r.SKU
+						return ret
+					}(),
 					Labels:        r.Labels,
 					SHMSize:       r.SHMSize,
 					Env:           r.Env,

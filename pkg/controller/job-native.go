@@ -374,26 +374,34 @@ func (r *NativeJobProvider) roleToVolumes(role paiv1beta1.JobRole) []corev1.Volu
 }
 
 func (r *NativeJobProvider) roleToSecurityContext(role paiv1beta1.JobRole) *corev1.SecurityContext {
-	if role.Privileged || role.User != nil {
-		ctx := &corev1.SecurityContext{}
+	var ctx *corev1.SecurityContext
 
-		if role.Privileged {
-			ctx.Privileged = ptr.To(true)
-		}
-
-		if role.User != nil {
-			if role.User.UID != nil {
-				ctx.RunAsUser = role.User.UID
-			}
-			if role.User.GID != nil {
-				ctx.RunAsGroup = role.User.GID
-			}
-		}
-
-		return ctx
+	if role.Privileged || role.User != nil || role.Annotations[pai.AnnotationRDMAIPCLock] == "true" {
+		ctx = &corev1.SecurityContext{}
 	}
 
-	return nil
+	if role.Privileged {
+		ctx.Privileged = ptr.To(true)
+	}
+
+	if role.User != nil {
+		if role.User.UID != nil {
+			ctx.RunAsUser = role.User.UID
+		}
+		if role.User.GID != nil {
+			ctx.RunAsGroup = role.User.GID
+		}
+	}
+
+	if role.Annotations[pai.AnnotationRDMAIPCLock] == "true" {
+		if ctx.Capabilities == nil {
+			ctx.Capabilities = &corev1.Capabilities{}
+		}
+		// ensure IPC_LOCK is present
+		ctx.Capabilities.Add = append(ctx.Capabilities.Add, corev1.Capability("IPC_LOCK"))
+	}
+
+	return ctx
 }
 
 // applySkuToRole 将 SKU 资源和调度配置应用到角色
@@ -423,6 +431,12 @@ func (r *NativeJobProvider) applySkuToRole(ctx context.Context, job *paiv1beta1.
 		resourceName := corev1.ResourceName(resource.Name)
 		resources.Limits[resourceName] = resource.Limit
 		resources.Requests[resourceName] = resource.Request
+
+		// RDMA 需要静态 NUMA 策略，保证 CPU/内存 requests=limits 以达成 Guaranteed QoS
+		if job.Spec.DistributionSpec != nil && job.Spec.DistributionSpec.Enabled &&
+			(resourceName == corev1.ResourceCPU || resourceName == corev1.ResourceMemory) {
+			resources.Requests[resourceName] = resource.Limit
+		}
 
 		// 应用节点选择标签（合并到角色的 NodeSelector 中）
 		if len(resource.Labels) > 0 {
