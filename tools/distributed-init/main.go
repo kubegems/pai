@@ -41,6 +41,13 @@ var (
 	MasterRole   = defaultEnv("MASTER_ROLE", "master")
 )
 
+// 定义允许写入的安全目录白名单
+var allowedBaseDirs = []string{
+	"/distribution",
+	"/tmp",
+	"/var/run",
+}
+
 func defaultEnv(key string, defaultV string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -103,11 +110,21 @@ func (d *DistributedBuilder) Serv(serverCh chan struct{}) error {
 
 	registFunc := func(resp http.ResponseWriter, req *http.Request) {
 		var node NodeInfo
-		json.NewDecoder(req.Body).Decode(&node)
+		if err := json.NewDecoder(req.Body).Decode(&node); err != nil {
+			http.Error(resp, err.Error(), http.StatusBadRequest)
+			return
+		}
 		d.nodes.RegisterNode(node)
 		d.nodes.WatiAllRegistedDone()
-		bts, _ := json.Marshal(d.nodes)
-		resp.Write(bts)
+		bts, err := json.Marshal(d.nodes)
+		if err != nil {
+			http.Error(resp, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if _, err := resp.Write(bts); err != nil {
+			http.Error(resp, err.Error(), http.StatusInternalServerError)
+			return
+		}
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/reg", registFunc)
@@ -185,16 +202,36 @@ func gpuCount() int {
 			return count
 		}
 	} else {
-		target, err := exec.LookPath("nvidia-smi")
-		if err != nil {
+		allowedBins := []string{"/usr/bin/nvidia-smi", "/usr/local/bin/nvidia-smi"}
+		var target string
+		for _, bin := range allowedBins {
+			if _, err := os.Stat(bin); err == nil {
+				target = bin
+				break
+			}
+		}
+		if target == "" {
 			return 0
 		}
+		// 明确参数，不拼接字符串
 		cmd := exec.Command(target, "--list-gpus")
+		// 清理环境变量，防止注入
+		cmd.Env = []string{"PATH=/usr/bin:/usr/local/bin"}
 		out, err := cmd.Output()
 		if err != nil {
 			return 0
 		}
 		return len(strings.Split(string(out), "\n")) - 1
+		// target, err := exec.LookPath("nvidia-smi")
+		// if err != nil {
+		// 	return 0
+		// }
+		// cmd := exec.Command(target, "--list-gpus")
+		// out, err := cmd.Output()
+		// if err != nil {
+		// 	return 0
+		// }
+		// return len(strings.Split(string(out), "\n")) - 1
 	}
 }
 
@@ -260,22 +297,56 @@ func (nodes Nodes) show() {
 	}
 }
 
+// validatePath 验证路径是否在允许的目录内
+func validatePath(inputPath string) (string, error) {
+	// 清理路径
+	cleanPath := filepath.Clean(inputPath)
+	// 转换为绝对路径
+	absPath, err := filepath.Abs(cleanPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve path: %w", err)
+	}
+	// 检查路径是否在允许的目录白名单内
+	for _, baseDir := range allowedBaseDirs {
+		absBase, err := filepath.Abs(baseDir)
+		if err != nil {
+			continue
+		}
+		// 确保路径在允许的基础目录下
+		if strings.HasPrefix(absPath, absBase+string(filepath.Separator)) || absPath == absBase {
+			return absPath, nil
+		}
+	}
+	return "", fmt.Errorf("path %s is not in allowed directories", absPath)
+}
+
 // 生成hostfile文件，用于deepseed
 func (nodes Nodes) genForDeepSpeed() {
 	lines := []string{}
 	for _, node := range nodes {
 		lines = append(lines, fmt.Sprintf("%s\tslots=%d", node.IP, node.GPUNum))
 	}
-	// Fix: Path Manipulation vulnerability
-	// 使用 filepath.Clean 清理路径，防止路径遍历等操纵攻击
-	cleanPath := filepath.Clean(HostfilePath)
-	fd, err := os.OpenFile(cleanPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644)
+
+	// 验证并清理路径
+	safePath, err := validatePath(HostfilePath)
+	if err != nil {
+		log.Printf("invalid hostfile path: %v", err)
+		return
+	}
+
+	// 使用固定的安全权限 0600，不允许外部指定
+	const safeFileMode os.FileMode = 0600
+	fd, err := os.OpenFile(safePath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, safeFileMode)
 	if err != nil {
 		log.Println(err.Error())
 		return
 	}
 	defer fd.Close()
-	fd.Write([]byte(strings.Join(lines, "\n")))
+	_, err = fd.Write([]byte(strings.Join(lines, "\n")))
+	if err != nil {
+		log.Println(err.Error())
+		return
+	}
 }
 
 // WatiAllRegistedDone 阻塞等待所有节点注册完成

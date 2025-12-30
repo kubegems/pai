@@ -167,7 +167,9 @@ func getUsageFactory() func(ctx context.Context,
 	mutex := &sync.Mutex{}
 	fnHash := func(r, t string) uint32 {
 		confHash := fnv.New32a()
-		confHash.Write([]byte(r + t))
+		if _, err := confHash.Write([]byte(r + t)); err != nil {
+			return 0
+		}
 		return confHash.Sum32()
 	}
 	return func(ctx context.Context, cli client.Client, transport http.RoundTripper, region, tenant, name, ns string) (map[string]UsageInfo, error) {
@@ -514,7 +516,9 @@ func (m *CoreService) UploadStorageSetObject(ctx context.Context, ss *StorageSet
 	if err != nil {
 		return err
 	}
-	req.ParseMultipartForm(32 << 20)
+	if err := req.ParseMultipartForm(32 << 20); err != nil {
+		return err
+	}
 	mForm := req.MultipartForm
 	if mForm == nil {
 		return fmt.Errorf("no file found in form")
@@ -660,7 +664,9 @@ var newS3Client = newS3Factory()
 
 func getClientHash(a, b, c string) uint32 {
 	confHash := fnv.New32a()
-	confHash.Write([]byte(a + b + c))
+	if _, err := confHash.Write([]byte(a + b + c)); err != nil {
+		return 0
+	}
 	confSum := confHash.Sum32()
 	return confSum
 }

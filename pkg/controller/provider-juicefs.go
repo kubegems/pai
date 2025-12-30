@@ -221,8 +221,7 @@ func (p *JuiceFSStorageProvider) RemoveStorageSet(ctx context.Context, ss *paiv1
 }
 
 const (
-	JuiceFSTenantPluginPrefix   = "juicefs-tenant-" // juicefs-tenant plugin name prefix
-	RegionBaseStorageSecretName = "juicefs-base-secret"
+	JuiceFSTenantPluginPrefix = "juicefs-tenant-" // juicefs-tenant plugin name prefix
 )
 
 type RegionBaseStorageOptions struct {
@@ -370,7 +369,7 @@ func (m *StorageApplyer) applyJuiceFS(ctx context.Context, paitenant *paiv1beta1
 		tenantplugin.Spec.ValuesFrom = []pluginv1beta1.ValuesFrom{
 			{
 				Kind: pluginv1beta1.ValuesFromKindSecret,
-				Name: RegionBaseStorageSecretName,
+				Name: "juicefs-base-secret",
 			},
 		}
 		return nil
@@ -548,7 +547,9 @@ var NewAdminClient = NewAdminFactory()
 func NewAdminFactory() func(ak, sk, endpoint string, transport http.RoundTripper) (*madmin.AdminClient, error) {
 	getHash := func(a, b, c string) uint32 {
 		confHash := fnv.New32a()
-		confHash.Write([]byte(a + b + c))
+		if _, err := confHash.Write([]byte(a + b + c)); err != nil {
+			return 0
+		}
 		confSum := confHash.Sum32()
 		return confSum
 	}

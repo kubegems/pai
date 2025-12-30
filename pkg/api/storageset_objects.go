@@ -62,11 +62,20 @@ func (a *API) PreviewStorageSetObject(resp http.ResponseWriter, req *http.Reques
 		// it's a  hack to make streaming work with json wrap.
 		resp.Header().Set("Content-Type", "application/json")
 		resp.WriteHeader(http.StatusOK)
-		resp.Write([]byte(`{"data":"`))
+		if _, err := resp.Write([]byte(`{"data":"`)); err != nil {
+			return nil, err
+		}
 		b64enc := base64.NewEncoder(base64.StdEncoding, resp)
-		io.Copy(b64enc, data)
-		b64enc.Close()
-		resp.Write([]byte(`"}`))
+		if _, err := io.Copy(b64enc, data); err != nil {
+			b64enc.Close()
+			return nil, err
+		}
+		if err := b64enc.Close(); err != nil {
+			return nil, err
+		}
+		if _, err := resp.Write([]byte(`"}`)); err != nil {
+			return nil, err
+		}
 		return nil, nil
 	})
 }

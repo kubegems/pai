@@ -16,9 +16,10 @@
 package controller
 
 import (
-	"crypto/md5"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
-	"math/rand"
+	"math/big"
 	"strings"
 	"unicode"
 
@@ -78,10 +79,22 @@ func tryKeys(m map[string]string, keys ...string) string {
 
 func RandString(n int) string {
 	b := make([]byte, n)
+	lettersLen := big.NewInt(int64(len(letters)))
 	for i := range b {
-		b[i] = letters[rand.Intn(len(letters))]
+		num, err := rand.Int(rand.Reader, lettersLen)
+		if err != nil {
+			// 发生错误时，回退为 'a'
+			b[i] = 'a'
+			continue
+		}
+		b[i] = letters[num.Int64()]
 	}
 	return string(b)
+	// b := make([]byte, n)
+	// for i := range b {
+	// 	b[i] = letters[rand.Intn(len(letters))]
+	// }
+	// return string(b)
 }
 
 func GetCapacityDef(m map[string]string, def resource.Quantity) resource.Quantity {
@@ -162,7 +175,8 @@ func LimitNameLen(name string) string {
 		return name
 	}
 	i := maxlen - hashlen - 1
-	sha := md5.Sum([]byte(name[i:]))
+	// 使用 SHA-256 替代 MD5，提供更强的哈希安全性
+	sha := sha256.Sum256([]byte(name[i:]))
 	shastr := hex.EncodeToString(sha[:])
 	return name[:i] + "-" + string(shastr[:hashlen])
 }

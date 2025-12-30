@@ -418,5 +418,8 @@ func (d *restDecoder) Decode() (action watch.EventType, object runtime.Object, e
 }
 
 func (d *restDecoder) Close() {
-	d.r.Close()
+	if err := d.r.Close(); err != nil {
+		// handle error if needed
+		return
+	}
 }
