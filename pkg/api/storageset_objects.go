@@ -67,8 +67,7 @@ func (a *API) PreviewStorageSetObject(resp http.ResponseWriter, req *http.Reques
 		}
 		b64enc := base64.NewEncoder(base64.StdEncoding, resp)
 		if _, err := io.Copy(b64enc, data); err != nil {
-			b64enc.Close()
-			return nil, err
+			return nil, b64enc.Close()
 		}
 		if err := b64enc.Close(); err != nil {
 			return nil, err
