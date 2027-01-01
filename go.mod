@@ -1,6 +1,6 @@
 module kubegems.io/pai
 
-go 1.24.1
+go 1.25
 
 require (
 	github.com/Masterminds/sprig/v3 v3.3.0
@@ -16,7 +16,7 @@ require (
 	github.com/golang-migrate/migrate/v4 v4.18.3
 	github.com/jackc/pgx/v5 v5.7.5
 	github.com/jinzhu/inflection v1.0.0
-	github.com/klauspost/compress v1.18.0
+	github.com/klauspost/compress v1.20.2
 	github.com/klauspost/cpuid/v2 v2.2.10
 	github.com/lib/pq v1.10.9
 	github.com/minio/madmin-go v1.7.5
